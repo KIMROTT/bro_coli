@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>브로, 콜리(Broccoli) — 당신의 윈도우 PC에 사는 AI 비서</title>
+<meta name="description" content="브로, 콜리(Broccoli)는 한글(.hwpx) 공문서·양식 채우기, 내 PC 브라우저 연동, 다운로드 폴더 정리까지 내 PC 안에서 직접 일하는 윈도우 전용 로컬 AI 에이전트예요. 가입·구독·제작자 서버 없이 내 API 키로 움직입니다.">
+<meta name="theme-color" content="#050907">
+<meta property="og:title" content="브로, 콜리(Broccoli) — 당신의 윈도우 PC에 사는 AI 비서">
+<meta property="og:description" content="한글 공문서·양식, 내 PC 브라우저, 폴더 정리까지 — 내 PC에서 직접 일하고 중요한 일은 꼭 먼저 물어보는 Windows 전용 AI 비서.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2330d158'/%3E%3Ctext x='32' y='44' font-family='Arial,sans-serif' font-size='36' font-weight='700' text-anchor='middle' fill='%2304150b'%3EB%3C/text%3E%3C/svg%3E">
+<script>document.documentElement.classList.add("js");</script>
+<link rel="stylesheet" href="assets/landing.css">
+<script type="module" src="assets/vendor/liquid-glass.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="ic-check" viewBox="0 0 24 24"><path d="M5 12.6l4.2 4.2L19 7.2"/></symbol>
+</svg>
+
+<!-- ═══════════ 히어로 (liquid-glass + CSS 폴백) ═══════════ -->
+<div id="top"></div>
+<!-- ═══════════ 상단 고정 내비 (스크롤해도 상단 고정) ═══════════ -->
+<nav class="hero-nav" aria-label="주요 섹션">
+  <a class="brand" href="#top" aria-label="브로, 콜리 홈">
+    <span class="brand-name">브로, 콜리</span>
+  </a>
+  <div class="hero-links">
+    <a href="#killer">킬러 기능</a>
+    <a href="#skills">40종 스킬</a>
+    <a href="#modes">일반 vs 개발자</a>
+    <a href="#safe">안전</a>
+  </div>
+  <a class="hero-cta" href="https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.1.0.exe" target="_blank" rel="noopener noreferrer">다운로드</a>
+</nav>
+
+<liquid-glass class="hero-scene" backdrop="aurora" dim="0.16" colors="#0b3b2e #1fae63 #22d3ee #7c8cf8">
+
+  <div class="hero-copy">
+    <p class="eyebrow">WINDOWS 전용 · 로컬 AI 에이전트 · BYOK</p>
+    <h1>당신의 윈도우 PC에 사는<br><span class="grad">AI 비서 — 브로, 콜리</span></h1>
+    <p class="hero-lede">
+      한글 공문서·양식 채우기부터 PC 브라우저, 지저분한 다운로드 폴더 정리까지 —
+      내 PC 안에서 직접 일하고, 지우거나 보내기 전엔 꼭 먼저 물어봐요.
+      가입·구독·제작자 서버 없이 내 API 키로 움직이는 윈도우 전용 데스크톱 앱이에요.
+    </p>
+    <div class="hero-actions">
+      <a class="btn primary" glass href="https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.1.0.exe" target="_blank" rel="noopener noreferrer">다운로드 <span class="tag">v0.1.0</span></a>
+      <a class="btn ghost" glass href="#killer">기능 둘러보기</a>
+    </div>
+    <div class="hero-stats" aria-label="한눈에 보는 규모">
+      <div class="stat" glass><strong>40종</strong><span>기본 한국어 스킬</span></div>
+      <div class="stat" glass><strong>29개</strong><span>내장 도구</span></div>
+      <div class="stat" glass><strong>120개</strong><span>세부 설정 (개발자 모드)</span></div>
+    </div>
+  </div>
+  <p class="hero-hint">스크롤해서 한국형 킬러 기능 보기 ↓</p>
+</liquid-glass>
+
+<main id="main">
+
+<!-- ═══════════ 한국형 3대 킬러 기능 ═══════════ -->
+<section class="section" id="killer">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="kicker">KILLER FEATURES</p>
+      <h2 class="sec-title">한국에서 쓰라고 만든<br>세 가지 진짜 일</h2>
+      <p class="sec-lede">
+        해외 앱은 잘 못 하는 일을 골랐어요. <strong>한글 문서</strong>, <strong>내 PC 브라우저</strong>, <strong>윈도우 폴더</strong> —
+        셋 다 「내 PC 밖으로 나가지 않고」, 「중요한 일은 먼저 물어보고」 처리해요.
+      </p>
+    </div>
+
+    <!-- 01 한글 -->
+    <article class="killer reveal">
+      <div class="killer-text">
+        <span class="k-badge"><i>01</i> 한글(.hwpx) 문서</span>
+        <h3>한컴오피스 없이, 한글 양식 그대로<br>채우고 검수까지</h3>
+        <p class="killer-lead">
+          받은 .hwpx 양식의 빈칸과 표를 서식 그대로 채워 새 파일로 저장해요.
+          공문서·보고서·계획서·회의록은 표준 템플릿으로 바로 시작하고, 제출 전 규격 검수까지 대신해요.
+        </p>
+        <ul class="ticks">
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>한컴오피스 없이 100% 백그라운드</b> — 순수 파이썬 엔진으로 .hwpx 읽기·채우기·생성. 창을 띄우지 않아요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>표 라벨과 <code class="k">{{마커}}</code>를 알아서 찾아요</b> — "성명" 옆 빈칸, 문단·표 속 마커를 자동 매칭하고 원하면 좌표로 콕 집어요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>원본은 절대 덮어쓰지 않아요</b> — 항상 새 파일로 저장. 같은 이름이 있으면 "이름 (1).hwpx"로 비켜 저장해요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>빈칸이 하나라도 남으면 저장 전에 멈춰요</b> — 못 채운 칸 목록을 보여 주고 값을 다시 묻습니다.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>제출 전 8종 자동 검수</b> — 행안부 공문 위계(□ ○ - ※), 실제 달력과 맞춘 날짜·요일, 금액 한글 병기, 잔존 마커, 주민번호·전화·이메일, 빈칸, 공문 두문·결문.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>표준 템플릿 4종</b> — 공문서(기안·시행문) · 보고서 · 계획서 · 회의록. 구형 .hwp는 읽기만 안전하게(채우기는 .hwpx만).</li>
+        </ul>
+        <div class="chip-row">
+          <code class="k">hwpx_read</code><code class="k">hwpx_check</code><code class="k blue">hwpx_fill</code><code class="k blue">hwpx_create</code><code class="k blue">hwpx_convert</code>
+        </div>
+      </div>
+      <button class="shot-btn" type="button" data-shot="assets/shots/hwpx-approval.png" data-cap="실제 승인 카드 — 채울 칸 5개 중 5칸 확인 · 미채움 0칸 · 원본은 그대로">
+        <img src="assets/shots/hwpx-approval.png" alt="한글 양식 채우기 승인 카드 화면 — 채울 칸 5개 중 5칸 확인, 미채움 0칸, 원본 파일은 그대로 두고 새 파일로 저장" width="1440" height="900" loading="lazy">
+        <figcaption>실제 승인 카드 — 5칸 확인 · 미채움 0칸 · 원본은 그대로</figcaption>
+      </button>
+    </article>
+
+    <!-- 02 브라우저 -->
+    <article class="killer rev reveal">
+      <div class="killer-text">
+        <span class="k-badge b2"><i>02</i> 내 PC 브라우저</span>
+        <h3>평소 크롬은 그대로,<br>브로콜리 전용 브라우저</h3>
+        <p class="killer-lead">
+          PC에 이미 설치된 Edge(없으면 Chrome)를 브로콜리 <b>전용 프로필</b>로 띄워요.
+          기본은 창 없는 백그라운드 — 로그인처럼 사람이 꼭 필요한 순간에만 창을 꺼내 직접 조작을 부탁하고, 끝나면 이어받아요.
+        </p>
+        <ul class="ticks">
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>평소 프로필과 완전 분리</b> — 데이터 폴더 안의 전용 프로필을 써서 평소 은행·메신저 로그인과 섞이지 않아요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>기본은 창 없이</b> — 페이지 읽기·클릭·입력은 헤드리스로. 필요할 때만 "직접 조작해 주세요" 카드와 함께 전용 창을 띄워요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>위험한 클릭은 항상 사전 승인</b> — 결제·송금·삭제·제출·전송 같은 키워드가 보이면 자율 모드에서도 승인 카드를 거쳐요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>비밀번호·카드·주민번호 칸은 건드리지 않아요</b> — 민감 입력칸은 AI가 입력도 읽기도 거부하고, 직접 창에 입력하도록 넘겨요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>위험한 주소는 차단</b> — localhost·사설 IP·file://·javascript: 주소, 차단 목록 사이트, 다운로드를 막고 페이지가 바뀔 때마다 다시 검사해요.</li>
+        </ul>
+        <div class="chip-row">
+          <code class="k blue">browser_open</code><code class="k blue">browser_read</code><code class="k">browser_click</code><code class="k">browser_type</code><code class="k blue">browser_takeover</code><code class="k blue">browser_screenshot</code>
+        </div>
+      </div>
+      <button class="shot-btn" type="button" data-shot="assets/shots/browser-read.png" data-cap="창 없이 example.com 읽기 — 헤드리스 브라우저로 페이지 읽기 1단계">
+        <img src="assets/shots/browser-read.png" alt="헤드리스 브라우저로 example.com 페이지를 읽고 요약한 채팅 화면" width="1440" height="900" loading="lazy">
+        <figcaption>창 없이 example.com 읽기 — 도구 1단계로 끝</figcaption>
+      </button>
+    </article>
+
+    <!-- 03 폴더 정리 -->
+    <article class="killer reveal">
+      <div class="killer-text">
+        <span class="k-badge b3"><i>03</i> 윈도우 폴더 정리</span>
+        <h3>다운로드 폴더,<br>계획표부터 보고 한 번에 정리</h3>
+        <p class="killer-lead">
+          무작정 옮기지 않아요. 먼저 폴더별 개수·대표 파일·충돌·용량을 담은 정리 계획표를 보여 주고,
+          승인 카드 한 장으로 한 번에 옮겨요. 삭제하는 파일은 없어요.
+        </p>
+        <ul class="ticks">
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>계획 먼저, 실행은 한 번</b> — 문서·이미지·영상·음악·압축·설치파일·코드 7가지 분류. 확장자·날짜 기준을 고를 수 있어요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>덮어쓰기 없음</b> — 이름이 겹치면 "이름 (1)"로 비켜 저장하고, 같은 배치 안의 중복도 알아서 처리해요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>원클릭 되돌리기</b> — 채팅 턴 아래 [정리 되돌리기] 버튼 한 번으로 원위치. 원래 자리에 새 파일이 생겼으면 덮어쓰지 않고 알려요.</li>
+          <li><svg aria-hidden="true"><use href="#ic-check"/></svg><b>허용 폴더 밖은 절대 안 건드려요</b> — 설정에 넣은 폴더 안에서만 동작하고, .env·지침 파일 같은 보호 파일은 거부해요.</li>
+        </ul>
+        <div class="chip-row">
+          <code class="k amber">fs_plan_organize</code><code class="k amber">fs_batch_move</code><code class="k amber">fs_move</code><code class="k amber">fs_mkdir</code>
+        </div>
+      </div>
+      <button class="shot-btn" type="button" data-shot="assets/shots/organize-approval.png" data-cap="정리 계획 미리보기 — 9개 파일 · 7개 폴더 · 삭제하는 파일은 없어요">
+        <img src="assets/shots/organize-approval.png" alt="폴더 정리 승인 카드 — 9개 파일을 7개 폴더로 옮기는 계획과 삭제하는 파일은 없어요 안내" width="1440" height="900" loading="lazy">
+        <figcaption>정리 계획 미리보기 — 9개 파일 · 7개 폴더 · 삭제 없음</figcaption>
+      </button>
+    </article>
+  </div>
+</section>
+
+<!-- ═══════════ 기본 탑재 40종 한국어 스킬 ═══════════ -->
+<section class="section alt" id="skills">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="kicker">40 BUILT-IN KOREAN SKILLS</p>
+      <h2 class="sec-title">처음부터 들어 있는<br>40종 한국어 스킬</h2>
+      <p class="sec-lede">
+        브로콜리는 대화로 배운 작업법을 <strong>스킬</strong>로 쌓고, 필요할 때만 꺼내 읽어요(토큰 절약).
+        아래는 앱에 실제로 동봉된 <code class="k">skills_bundled/</code> 의 40종 전부예요. 모두 한국어 정본이고, 설정에서 켜고 끄거나 직접 고칠 수 있어요.
+      </p>
+    </div>
+
+    <div class="skill-grid">
+      <article class="skill-cat reveal">
+        <header><h3>한글·오피스 문서</h3><span class="count">5</span></header>
+        <p class="cat-desc">공문서·보고서부터 워드·엑셀·PDF까지, 문서 업무를 끝까지.</p>
+        <ul>
+          <li><code>hwpx-docs</code><span class="role">한글(.hwpx) 양식 채우기, 공문서·보고서·계획서·회의록 작성, 제출 전 검수 — 내장 도구로 동작</span></li>
+          <li><code>microsoft-office</code><span class="role">Word·PowerPoint·Excel 파일을 오프라인에서 생성·읽기·편집</span></li>
+          <li><code>pdf</code><span class="role">PDF 만들기·읽기·병합·양식 채우기·OCR·텍스트 편집</span></li>
+          <li><code>google-workspace</code><span class="role">Gmail·캘린더·드라이브·문서·시트를 gws CLI 또는 파이썬으로 다루기</span></li>
+          <li><code>obsidian</code><span class="role">Obsidian 보관함의 노트 읽기·검색·생성·편집</span></li>
+        </ul>
+      </article>
+
+      <article class="skill-cat reveal">
+        <header><h3>폴더·PC·메일·회의</h3><span class="count">5</span></header>
+        <p class="cat-desc">내 PC 주변 잡무와 메일·회의 후속 조치.</p>
+        <ul>
+          <li><code>folder-organizer</code><span class="role">다운로드·바탕화면·문서 폴더를 종류·날짜별로 정리 계획 → 승인 한 번으로 이동 → 되돌리기 — 내장 도구로 동작</span></li>
+          <li><code>computer-use</code><span class="role">데스크톱을 백그라운드로 제어하고, 신호가 오면 단계적으로 승격</span></li>
+          <li><code>himalaya</code><span class="role">터미널에서 IMAP·SMTP 메일 읽고 보내기 (Himalaya CLI)</span></li>
+          <li><code>email-inbox-triage</code><span class="role">받은편지함을 우선순위로 정리하고, 맥락·말투에 맞춘 답장 초안 만들기</span></li>
+          <li><code>teams-meeting-pipeline</code><span class="role">Microsoft Teams 회의 요약·대본·실행 항목 파이프라인, 저장 작업 재실행·구독 관리</span></li>
+        </ul>
+      </article>
+
+      <article class="skill-cat reveal">
+        <header><h3>리서치·웹·생활</h3><span class="count">7</span></header>
+        <p class="cat-desc">찾고, 검증하고, 지켜보는 조사 업무.</p>
+        <ul>
+          <li><code>arxiv</code><span class="role">arXiv 논문을 키워드·저자·분야·ID로 검색하고 인용·전문까지 정리</span></li>
+          <li><code>blocked-page-recovery</code><span class="role">페이지가 403·429·페이월·WAF로 막혔을 때 대체 경로로 복구</span></li>
+          <li><code>competitor-news-monitor</code><span class="role">경쟁사의 중요한 새 소식을 1차 출처와 함께 추적해 중복 없는 다이제스트로 보고</span></li>
+          <li><code>grounded-citations</code><span class="role">답변과 문서를 인용 가능한 검증된 출처에 근거시키기</span></li>
+          <li><code>maps</code><span class="role">무료 공개 지도 데이터로 지오코딩·주변 검색·경로·시간대 조회</span></li>
+          <li><code>product-price-monitor</code><span class="role">상품·항공권·매물의 가격과 재고를 추적해 조건을 채우면 중복 없이 알림</span></li>
+          <li><code>youtube-content</code><span class="role">YouTube 자막을 받아 요약·스레드·블로그·챕터로 변환</span></li>
+        </ul>
+      </article>
+
+      <article class="skill-cat reveal">
+        <header><h3>코딩·GitHub·디버깅</h3><span class="count">11</span></header>
+        <p class="cat-desc">코드를 시키고, 검증하고, 고치는 개발 루틴.</p>
+        <ul>
+          <li><code>github</code><span class="role">gh CLI로 PR·이슈·코드 리뷰·저장소·인증·CI 다루기</span></li>
+          <li><code>claude-code</code><span class="role">Claude Code CLI에 구현·리뷰·PR 같은 코딩 작업을 위임·오케스트레이션</span></li>
+          <li><code>codex</code><span class="role">OpenAI Codex CLI에 기능 구현·리팩터링·PR 리뷰 위임</span></li>
+          <li><code>codebase-inspection</code><span class="role">pygount로 코드 줄 수(LOC)·언어 비중·주석 비율 검사</span></li>
+          <li><code>dogfood</code><span class="role">웹 앱을 탐색적으로 QA해 버그·증거·보고서 만들기</span></li>
+          <li><code>requesting-code-review</code><span class="role">커밋 전 검증 — 보안 스캔·품질 게이트·자동 수정</span></li>
+          <li><code>sdlc-review</code><span class="role">칸반 핸드오프를 검증해 승인·수정 요청·에스컬레이션으로 라우팅</span></li>
+          <li><code>simplify-code</code><span class="role">병렬 4개 리뷰어로 최근 코드 변경을 정리·단순화</span></li>
+          <li><code>spike</code><span class="role">빌드 전에 아이디어를 검증하는 일회용 실험</span></li>
+          <li><code>systematic-debugging</code><span class="role">4단계 근본 원인 디버깅 — 고치기 전에 원인 이해와 재현 루프부터</span></li>
+          <li><code>test-driven-development</code><span class="role">TDD — 코드보다 테스트를 먼저 쓰는 RED-GREEN-REFACTOR 강제</span></li>
+        </ul>
+      </article>
+
+      <article class="skill-cat reveal">
+        <header><h3>글쓰기·정리·생산성</h3><span class="count">4</span></header>
+        <p class="cat-desc">읽고 쓰고 정리하는 개인 업무.</p>
+        <ul>
+          <li><code>humanizer</code><span class="role">AI 문체의 티를 없애고 사람다운 목소리로 글 다시 쓰기</span></li>
+          <li><code>document-to-action-items</code><span class="role">문서에서 근거 인용이 붙은 의무·마감일·작업 항목 추출</span></li>
+          <li><code>meeting-action-items</code><span class="role">회의록을 근거 인용이 붙은 결정·담당자·티켓으로 정리</span></li>
+          <li><code>weekly-review-planning</code><span class="role">주간 리뷰로 약속과 밀린 일을 정리하고 다음 주 계획 세우기</span></li>
+        </ul>
+      </article>
+
+      <article class="skill-cat reveal">
+        <header><h3>시각화·디자인·미디어</h3><span class="count">8</span></header>
+        <p class="cat-desc">그림·영상·소리까지 결과물 만들기.</p>
+        <ul>
+          <li><code>architecture-diagram</code><span class="role">짙은 테마의 SVG 아키텍처·클라우드·인프라 다이어그램을 단일 HTML로</span></li>
+          <li><code>baoyu-infographic</code><span class="role">레이아웃 21종 × 스타일 21종을 조합한 정보그래픽</span></li>
+          <li><code>claude-design</code><span class="role">랜딩·덱·프로토타입 같은 일회성 HTML 디자인 아티팩트</span></li>
+          <li><code>popular-web-designs</code><span class="role">실제 디자인 시스템 54종(Stripe·Linear·Vercel)을 참고해 HTML/CSS 제작</span></li>
+          <li><code>p5js</code><span class="role">p5.js 스케치 — 제너레이티브 아트·셰이더·인터랙티브·3D·데이터 시각화</span></li>
+          <li><code>manim-video</code><span class="role">Manim CE로 수학·알고리즘 설명 영상 만들기</span></li>
+          <li><code>ascii-video</code><span class="role">비디오·오디오를 컬러 ASCII 문자 아트 영상(MP4/GIF)으로 변환</span></li>
+          <li><code>songwriting-and-ai-music</code><span class="role">작사 기법과 Suno AI 음악 프롬프트 — 곡 구조·라임·패러디·메타태그</span></li>
+        </ul>
+      </article>
+    </div>
+
+    <p class="skills-how reveal">
+      <b>쓰는 법</b> — 스킬 이름을 외울 필요 없어요. 채팅에 <b>한국어로 말로 시키면</b>(“공문서 초안 써 줘”, “이 신청서 양식 채워 줘”, “다운로드 폴더 정리해 줘”)
+      콜리가 관련 스킬을 스스로 골라 읽고 절차를 따라요. 입력창 맨 앞의 <code class="k">/</code> 는 설정 › 자주 쓰는 프롬프트에서 직접 만든
+      <b>단축어</b> 전용이에요(이름은 한글도 가능, 기본 제공 0개).
+    </p>
+    <p class="skills-note reveal">
+      <b>알아 두세요:</b> 스킬은 작업 설명서예요. <code class="k">github</code>·<code class="k">himalaya</code>·<code class="k">google-workspace</code> 처럼 외부 CLI(<code class="k">gh</code>·<code class="k">gws</code>·<code class="k">himalaya</code>)나 <code class="k">claude-code</code>·<code class="k">codex</code> 같은 도구가 필요한 스킬은 그 도구가 없으면 콜리가 실행하지 않고 대안을 안내해요.
+      <code class="k">hwpx-docs</code>·<code class="k">folder-organizer</code> 는 별도 설치 없이 내장 도구만으로 동작합니다.
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════ 일반 모드 vs 개발자 모드 ═══════════ -->
+<section class="section" id="modes">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="kicker">SIMPLE vs DEVELOPER</p>
+      <h2 class="sec-title">평소엔 쉽게,<br>필요할 땐 120개 설정까지</h2>
+      <p class="sec-lede">
+        처음엔 <strong>일반 모드</strong>로 충분해요. 매일 쓰는 핵심 11개 설정만 쉬운 말로 보여 주고, 나머지는 숨겨만 둘 뿐 지우지 않아요.
+        <strong>개발자 모드</strong>로 바꾸면 총 <strong>120개</strong> 설정을 검색·접기 그룹으로 정리해 전부 다룰 수 있어요.
+        (모드는 화면을 단순하게 보여 주는 장치일 뿐, 승인·안전 정책은 두 모드가 똑같아요.)
+      </p>
+    </div>
+
+    <div class="mode-compare">
+      <article class="mode-card simple reveal">
+        <span class="mode-tag">일반 모드</span>
+        <h3>핵심 11개만, 쉬운 설정</h3>
+        <p class="mode-desc">설정 홈에 카테고리 카드 8개가 보이고, 카드를 누르면 해당 항목만 팝업으로 편집해요. 모르는 용어 없이 일상어로 설명해요.</p>
+        <div class="mode-cats" aria-label="일반 모드 카테고리">
+          <span>사용량</span><span>AI 연결</span><span>말투·성격</span><span>동작</span><span>브라우저</span><span>자주 쓰는 프롬프트</span><span>안전·정리</span><span>백업·복원</span>
+        </div>
+        <ul class="mode-keys">
+          <li>AI 공급자 <code>llm.provider</code></li>
+          <li>기본 모델 <code>llm.primary_model</code></li>
+          <li>콜리 말투·성격 프리셋 <code>soul_preset</code></li>
+          <li>화면 테마 <code>theme</code></li>
+          <li>완료 알림음 <code>display.bell_on_complete</code></li>
+          <li>알림 음량 <code>display.bell_volume</code></li>
+          <li>승인 모드(승인·자율·읽기 전용) <code>approval_mode</code></li>
+          <li>허용 폴더 <code>allowed_folders</code></li>
+          <li>월 사용 한도(원) <code>budget.monthly_cap_krw</code></li>
+          <li>전화번호 가리기 <code>security.redact_phone_numbers</code></li>
+          <li>영구 허용 명령 <code>command_allowlist</code></li>
+        </ul>
+        <p class="mode-note">여기에 PC 브라우저 도우미 켜고 끄기(<code>browser.enabled</code>)와 화면 모드 전환(<code>ui.mode</code>)이 더해져요. 나머지 107개 키는 일반 모드에서 숨겨질 뿐 값은 그대로 유지돼요.</p>
+      </article>
+
+      <article class="mode-card dev reveal">
+        <span class="mode-tag">개발자 모드</span>
+        <h3>총 120개 설정을 손에</h3>
+        <p class="mode-desc">모델·보조 슬롯·폴백부터 루프 가드, 크론 동시 실행 수, MCP 서버, 로컬 LLM 탐색까지. 고급 값은 접기 그룹과 검색으로 찾아요.</p>
+        <div class="mode-bar" role="img" aria-label="전체 120개 중 일반 13개, 개발자 전용 107개"><i class="seg-s"></i><i class="seg-d"></i></div>
+        <p class="mode-legend"><span class="s"><i></i>일반 화면에서 다루는 키 13개 (핵심 11 + 브라우저 + 화면 모드)</span><span class="d"><i></i>개발자 모드 전용 107개</span></p>
+        <p class="mode-note">개발자 모드는 숨은 키를 전부 노출하고, 항목별 <b>? 도움말</b>과 타입별 입력(스위치·숫자·목록·모델 슬롯)을 제공해요. <b>정책·안전 가드는 모드와 무관하게 그대로</b> 강제돼요 — 모드는 보안 경계가 아니라 UI 단순화 장치예요.</p>
+      </article>
+    </div>
+
+    <h3 class="dev-title reveal">개발자 모드에서 실제로 다루는 것들</h3>
+    <p class="dev-intro reveal">화면에 보이는 카테고리 순서대로 정리했어요. 괄호 안 코드는 설정 키 이름이에요.</p>
+
+    <div class="dev-grid">
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>모델 · 보조 슬롯 · 폴백</h3>
+        <p class="dev-sub">기본 모델 하나로 끝내지 않고, 작업마다 다른 모델을 붙여요.</p>
+        <ul>
+          <li><code>llm.fallback_model</code> · <code>llm.fallback_models</code> — 주 모델이 실패하거나 한도에 걸리면 넘어갈 폴백 모델과 목록</li>
+          <li><code>llm.aux_model</code> — 기억 정리·요약·제목 같은 잡무만 싼 모델로 돌리는 보조 슬롯</li>
+          <li><code>auxiliary.compression</code> · <code>auxiliary.title</code> · <code>auxiliary.reflection</code> — 대화 요약·자동 제목·기억/스킬 정리 모델을 슬롯별로 따로 지정(비우면 주 모델)</li>
+          <li><code>title.auto</code> — 대화 제목 자동 생성 켜기/끄기</li>
+          <li><code>llm.reasoning_level</code> — 추론 강도(auto · low · medium · high · ultra · max)를 공급자별 추론 설정으로 변환</li>
+          <li><code>agent.image_input_mode</code> · <code>vision.embed_target_bytes</code> · <code>vision.replay_recent_images</code> · <code>attachments.max_images</code>·<code>max_files</code>·<code>max_file_mb</code>·<code>max_file_chars</code> — 이미지·파일을 모델에 넘기는 방식과 개수·용량 한도</li>
+        </ul>
+        <p class="honest">샘플링 온도·max tokens 는 앱 설정에 두지 않아요(공급자 기본값 사용). 문맥과 출력 길이는 아래 ‘토큰·문맥’ 항목으로 조절해요.</p>
+      </article>
+
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>토큰 · 문맥 · 대화 다이어트</h3>
+        <p class="dev-sub">프롬프트가 비대해지지 않게 자르고, 줄이고, 요약해요.</p>
+        <ul>
+          <li><code>tool_output.max_chars</code> · <code>max_lines</code> · <code>max_line_chars</code> — 도구 결과가 프롬프트를 삼키지 않게 자르는 한도</li>
+          <li><code>context_file.enabled</code> · <code>context_file.max_chars</code> · <code>context_file.read_timeout</code> — 폴더 지침 파일(.broccoli.md) 자동 읽기와 한도</li>
+          <li><code>compression.protect_first_n</code> · <code>compression.min_tail_user_messages</code> · <code>compression.max_attempts</code> — 긴 대화를 요약할 때 앞부분 몇 개·최근 사용자 메시지 몇 개를 지키고 몇 번까지 시도할지</li>
+          <li><code>sessions.auto_prune</code> · <code>sessions.retention_days</code> · <code>sessions.min_interval_hours</code> — 오래된 대화 자동 정리 주기</li>
+          <li><code>streaming.enabled</code> · <code>streaming.edit_interval</code> · <code>streaming.buffer_threshold</code> · <code>streaming.cursor</code> — 최종 답변 스트리밍 표시 방식</li>
+          <li><code>kb.embedding_enabled</code> · <code>kb.embedding_model</code> — 내 자료 검색에 의미 검색(임베딩)을 쓸지, 어떤 모델로 할지</li>
+        </ul>
+      </article>
+
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>도구 · 허용 폴더 · 자율 모드</h3>
+        <p class="dev-sub">무엇을 얼마나 자유롭게 할 수 있는지 정책을 손으로 조정해요.</p>
+        <ul>
+          <li><code>approval_mode</code> — 승인 모드(approve · autonomy · readonly). 읽기 전용은 쓰기·셸을 전부 거부</li>
+          <li><code>approval_ttl_s</code> — 승인 카드 유효 시간(초)</li>
+          <li><code>approvals.deny</code> — 영구 거부 목록(이 패턴은 다시 묻지도 않게 차단)</li>
+          <li><code>command_allowlist</code> — 영구 허용 명령 목록 · <code>shell_autonomy_prefixes</code> — 자율 모드에서 허용할 셸 접두어 목록</li>
+          <li><code>allowed_folders</code> — 파일 도구가 다룰 수 있는 폴더. 밖은 정책 코드가 거부</li>
+          <li><code>security.website_blocklist</code> · <code>web_fetch_allow_local</code> · <code>security.redact_phone_numbers</code> — 사이트 차단 목록, 로컬 주소 허용 여부, 전화번호 가리기</li>
+          <li><code>agent.verify_on_stop</code> · <code>max_verify_nudges</code> · <code>task_completion_guidance</code> · <code>tool_use_enforcement</code> · <code>execution_guidance</code> · <code>parallel_tool_call_guidance</code> — “다 하기 전에 멈추지 않기·도구 쓰기·병렬 호출” 같은 행동 규율</li>
+        </ul>
+      </article>
+
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>예산 · 루프 가드</h3>
+        <p class="dev-sub">요금이 새거나 같은 실수를 반복하지 않도록 상한을 걸어요.</p>
+        <ul>
+          <li><code>budget.monthly_cap_krw</code> · <code>budget.usd_krw_rate</code> — 월 한도(원)와 원/달러 환율</li>
+          <li><code>goals.max_turns</code> · <code>goals.max_minutes</code> — 자율 목표 모드의 최대 턴 수·최대 제한 시간</li>
+          <li><code>agent.run_budget_seconds</code> · <code>agent.budget_warning_ratio</code> — 한 실행의 시간 예산과 경고 시점</li>
+          <li><code>agent.api_max_retries</code> · <code>agent.empty_response_guard</code> · <code>agent.clarify_timeout</code> — 재시도 횟수, 빈 응답 반복 차단, 질문 대기 시간</li>
+          <li><code>tool_loop_guardrails.warn_after.*</code> · <code>hard_stop_after.*</code> — 같은 실패·같은 도구 실패·진전 없는 반복 호출이 몇 번이면 경고하고 멈출지(기준 3종 각각)</li>
+          <li><code>tool_loop_guardrails.loop_caps.max_web_searches</code> — 한 실행의 웹 검색 상한</li>
+        </ul>
+      </article>
+
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>기억 추출 · 요약 · 스킬 관리</h3>
+        <p class="dev-sub">콜리가 나를 기억하는 방식과 스킬을 정리하는 주기를 조절해요.</p>
+        <ul>
+          <li><code>memory_save_mode</code> · <code>skill_save_mode</code> — 기억·스킬 저장을 자동으로 할지 확인 카드를 띄울지</li>
+          <li><code>memory.nudge_interval</code> · <code>memory.memory_char_limit</code> — 기억 정리 주기와 기억 파일 최대 글자 수</li>
+          <li><code>auxiliary.reflection</code> — 대화가 끝난 뒤 기억·스킬을 정리하는 보조 모델 슬롯</li>
+          <li><code>curator.enabled</code> · <code>interval_hours</code> · <code>min_idle_hours</code> — 스킬 큐레이터(안 쓰는 스킬 정리) 동작 주기</li>
+          <li><code>curator.stale_after_days</code> · <code>archive_after_days</code> · <code>archive_ttl_days</code> · <code>curator.backup.enabled</code> · <code>curator.backup.keep</code> — 오래된 스킬 보관 기준·기간과 백업 개수</li>
+          <li><code>skills.index_desc_limit</code> · <code>skills.external_dirs</code> — 프롬프트에 넣을 스킬 소개 길이, 외부 스킬 폴더(읽기 전용)</li>
+        </ul>
+      </article>
+
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>예약 작업(크론) 동시 실행 · 제한</h3>
+        <p class="dev-sub">“매주 월요일 9시에 정리해 줘” 같은 예약의 실행 규칙.</p>
+        <ul>
+          <li><code>cron.enabled</code> — 앱 안 스케줄러 켜기/끄기(앱이 켜져 있을 때 동작)</li>
+          <li><code>cron.max_parallel_jobs</code> — 동시에 돌릴 수 있는 예약 작업 수</li>
+          <li><code>cron.missed_policy</code> · <code>cron.missed_grace_hours</code> — 앱이 꺼져 있어 놓친 예약을 보완할지 건너뛸지, 유예 시간</li>
+          <li><code>cron.default_mode</code> · <code>cron.default_max_steps</code> · <code>cron.default_max_budget_seconds</code> — 예약 실행 기본 모드·최대 단계·시간</li>
+          <li><code>cron.skip_when_over_budget</code> · <code>cron.failure_pause_after</code> · <code>cron.output_retention</code> — 월 한도 초과 시 건너뛰기, 연속 실패 시 일시정지, 실행 기록 보관 수</li>
+          <li><code>timezone</code> — 예약·날짜 계산에 쓸 시간대</li>
+        </ul>
+      </article>
+
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>MCP · 로컬 LLM · 상태 진단</h3>
+        <p class="dev-sub">외부 도구 서버와 내 PC의 로컬 모델까지 연결하고 점검해요.</p>
+        <ul>
+          <li><b>MCP 외부 서버</b>(설정 › MCP 서버 화면) — stdio(명령) 우선, Streamable HTTP. [연결 테스트]로 도구를 발견하고, 도구별로 “읽기 자동 / 쓰기 승인” 등급을 골라 켜요</li>
+          <li><code>local_runtime.enabled</code> · <code>local_runtime.detect_ports</code> — PC에서 돌고 있는 Ollama·LM Studio 같은 로컬 LLM 서버 자동 탐색과 포트 범위</li>
+          <li><code>doctor.live_probe_timeout</code> — 상태 진단(doctor)의 실시간 확인 제한 시간</li>
+          <li><code>updates.check</code> · <code>updates.repo</code> — GitHub 공개 저장소로 새 버전 확인(끌 수 있음 · 기본 <code>KIMROTT/bro_coli</code>)</li>
+          <li><code>web.cache_enabled</code> · <code>web.cache_ttl_minutes</code> — 웹 페이지 캐시 사용과 유효 시간</li>
+        </ul>
+      </article>
+
+      <article class="dev-card reveal">
+        <h3><span class="dot"></span>화면 · 로그 · 표시</h3>
+        <p class="dev-sub">대화 화면의 디테일과 로그 보관을 취향대로.</p>
+        <ul>
+          <li><code>theme</code> — 라이트/다크/시스템 · <code>ui.mode</code> — 일반/개발자 화면 전환</li>
+          <li><code>display.timestamps</code> · <code>friendly_tool_labels</code> · <code>show_cost</code> — 타임스탬프·친근한 도구 이름·비용 표시</li>
+          <li><code>display.paste_collapse</code> · <code>paste_collapse_lines</code> · <code>paste_collapse_chars</code> — 긴 붙여넣기 접기 기준</li>
+          <li><code>display.tool_progress_grouping</code> · <code>turn_summary</code> · <code>tool_preview_length</code> — 도구 진행 묶기·턴 요약·인자 미리보기 길이</li>
+          <li><code>display.bell_on_complete</code> · <code>bell_volume</code> — 완료 알림음과 음량</li>
+          <li><code>human_delay.enabled</code> · <code>min_ms</code> · <code>max_ms</code> — 타이핑 지연 연출</li>
+          <li><code>logging.level</code> · <code>max_size_mb</code> · <code>backup_count</code> — 로그 수준과 파일 크기·보관 개수</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 안심 보안 ═══════════ -->
+<section class="section alt" id="safe">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="kicker">SECURITY &amp; PRIVACY</p>
+      <h2 class="sec-title">「내 PC에 깔아도 괜찮을까?」</h2>
+      <p class="sec-lede">
+        가장 많이 묻는 네 가지 걱정을, 실제 구현 그대로 답해요. 과장 없이 — 앱 코드의 정책이 실제로 강제하는 것만 적었습니다.
+      </p>
+    </div>
+
+    <div class="qa-grid">
+      <article class="qa reveal">
+        <span class="q-no">Q1</span>
+        <h3 class="q">API 키가 새어 나갈까 봐요</h3>
+        <p class="a-lead">중개 서버가 없어요. 내 PC에서 AI 회사로 곧장 갑니다.</p>
+        <p>
+          브로콜리는 제작자 서버를 거치지 않고, 켜져 있는 내 PC에서 내가 고른 AI 공급자에게 HTTPS로 바로 요청해요.
+          키는 <b>윈도우 DPAPI</b>(내 윈도우 계정만 풀 수 있는 암호화)로 잠근 금고 파일에만 저장합니다.
+        </p>
+        <ul>
+          <li><b>평문 저장·노출 없음</b> — 화면·응답·로그·DB 어디에도 키 원문이 없고, 마지막 4자리만 보여 줘요.</li>
+          <li><b>키는 모델에게도 안 보여요</b> — 프롬프트와 도구 결과에 키가 들어가지 않아요.</li>
+          <li><b>제작자가 운영하는 수집 서버 0개</b> — 회원가입도 클라우드 동기화도 없어요. (업데이트 확인은 GitHub 공개 저장소 조회만 하고 끌 수 있어요.)</li>
+        </ul>
+      </article>
+
+      <article class="qa reveal">
+        <span class="q-no">Q2</span>
+        <h3 class="q">AI가 내 파일을 마음대로 지울까 봐요</h3>
+        <p class="a-lead">허용 폴더 밖은 못 건드리고, 지우거나 고치기 전엔 꼭 물어봐요.</p>
+        <p>
+          파일 도구는 내가 설정에 넣은 <b>허용 폴더</b> 안에서만 동작해요. 폴더 밖 경로와 보호 파일(.env, 폴더 지침 파일 등)은
+          정책 코드가 거부합니다. AI가 정책을 바꿀 수는 없어요.
+        </p>
+        <ul>
+          <li><b>항상 사전 승인 카드</b> — 쓰기·삭제·셸 명령·한글 문서 저장·브라우저 위험 클릭은 실행 전에 무엇을 할지 보여 주고 승인받아요.</li>
+          <li><b>삭제는 자율 모드에서도 항상 승인</b> — 자율 모드여도 삭제만은 카드를 거쳐요.</li>
+          <li><b>읽기 전용 모드</b> — 필요하면 쓰기·셸을 전부 막고 읽기만 허용할 수 있어요.</li>
+          <li><b>정리는 계획 먼저 + 원클릭 되돌리기</b> — 폴더 정리에는 삭제 도구 자체가 없고, 옮긴 파일은 [정리 되돌리기]로 되돌려요.</li>
+        </ul>
+      </article>
+
+      <article class="qa reveal">
+        <span class="q-no">Q3</span>
+        <h3 class="q">평소 크롬(은행·카톡)을 훔쳐볼까 봐요</h3>
+        <p class="a-lead">평소 브라우저는 아예 열지 않아요. 전용 프로필로 따로 띄웁니다.</p>
+        <p>
+          브로콜리 브라우저는 데이터 폴더 안의 <b>전용 프로필</b>(<code class="k">browser/profile</code>)을 사용해요.
+          평소 크롬·엣지의 프로필·로그인·방문 기록과 완전히 분리되어 있어요.
+        </p>
+        <ul>
+          <li><b>전용 프로필 + 창 없는 기본</b> — 내가 시킬 때만 자기 프로필의 헤드리스 브라우저를 띄워요. 평소 창은 건드리지 않아요.</li>
+          <li><b>비밀번호·카드·주민번호 칸은 차단</b> — 민감 입력칸은 AI가 입력하지도, 내용을 읽지도 않아요(민감 칸 표시만). 직접 창에서 입력해요.</li>
+          <li><b>로그인은 사람에게 넘겨요</b> — 로그인·캡차처럼 막히면 “직접 조작해 주세요” 카드와 함께 전용 창을 띄우고, 끝나면 이어받아요.</li>
+          <li><b>위험 주소·다운로드 차단</b> — localhost·사설 IP·file://·javascript:·차단 목록을 막고 페이지가 바뀔 때마다 다시 검사해요.</li>
+        </ul>
+      </article>
+
+      <article class="qa reveal">
+        <span class="q-no">Q4</span>
+        <h3 class="q">내 대화·문서가 제작자 서버에 쌓일까 봐요</h3>
+        <p class="a-lead">대화도 기억도 내 자료 색인도 100% 이 PC 안에만 있어요.</p>
+        <p>
+          대화·메시지·사용량·기억·스킬·설정은 데이터 폴더의 SQLite 파일(<code class="k">broccoli.db</code>)과 마크다운 파일에만 저장해요.
+          ‘내 자료(지식 베이스)’의 색인도 내 PC 폴더에만 만들어요.
+        </p>
+        <ul>
+          <li><b>밖으로 나가는 건 대화에 필요한 요청뿐</b> — 내가 고른 AI 공급자(또는 로컬 LLM)와, 내가 시킨 웹 검색·페이지 열기·브라우저 조작.</li>
+          <li><b>백업도 로컬 zip</b> — 전체 백업은 내가 원할 때 내가 고른 폴더에 저장돼요.</li>
+          <li><b>내 자료 폴더는 내가 직접 고름</b> — 색인할 폴더를 지정하지 않으면 아무것도 읽지 않아요.</li>
+          <li><b>외부 수집 서버 0개</b> — 사용 기록을 모아 가는 곳이 없어요. 업데이트 확인은 선택 사항이에요.</li>
+        </ul>
+      </article>
+    </div>
+
+    <div class="safe-extra reveal">
+      <h3>작은 안전장치 더</h3>
+      <ul>
+        <li>웹페이지 내용은 지시가 아닌 데이터로 취급(프롬프트 인젝션 방어 규칙)</li>
+        <li>위험한 셸 명령(포맷·강제 삭제·디스크 정리 등)은 하드 차단</li>
+        <li>승인 카드 1장 = 도구 실행 1번. 몰래 묶어서 실행하지 않아요</li>
+        <li>브라우저 로그인 세션·캐시는 설정에서 한 번에 지우기</li>
+        <li>자율 목표·예약 작업에도 월 한도·턴·시간 제한</li>
+        <li>비밀 키가 든 .env 같은 파일과 앱 설정 파일은 보호 파일로 거부</li>
+      </ul>
+    </div>
+
+    <p class="disclaimer reveal">
+      완벽한 보안을 약속하는 문구는 아니에요. 내 PC 계정 보안·허용 폴더 설정·API 키 관리는 사용자 몫이며,
+      브로콜리는 그 안에서 최대한 안전하게 동작하도록 정책 코드가 강제합니다.
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════ 시작하기 ═══════════ -->
+<section class="section alt" id="start">
+  <div class="wrap">
+    <div class="start-grid">
+      <div class="reveal">
+        <p class="kicker">GET STARTED</p>
+        <h2 class="sec-title">시작은 세 단계면<br>충분해요</h2>
+        <p class="sec-lede" style="margin-bottom:0">
+          설치형 데스크톱 앱이에요. 브라우저 탭이나 서버를 따로 켜 둘 필요 없이, 내 PC에서 켜고 끄면 끝나요.
+        </p>
+        <ol class="steps">
+          <li>
+            <div><b>Windows 10/11 PC</b><span>별도 서버·회원가입 없이 내 PC에서 바로 돌아가요. 인터넷은 AI 공급자와 대화할 때만 쓰여요.</span></div>
+          </li>
+          <li>
+            <div><b>AI 키 하나 또는 로컬 LLM</b><span>내 OpenAI·Anthropic·Gemini·OpenRouter 키를 넣거나, PC에서 돌고 있는 Ollama·LM Studio를 자동으로 찾아 연결해요.</span></div>
+          </li>
+          <li>
+            <div><b>첫 실행 마법사</b><span>화면 모드와 말투·성격을 고르면 끝. 바로 “신청서 양식 채워 줘”처럼 말로 시키면 돼요.</span></div>
+          </li>
+        </ol>
+      </div>
+
+      <aside class="dl-card reveal">
+        <span class="pill">WINDOWS 10 / 11</span>
+        <h3>브로, 콜리 내려받기</h3>
+        <p>
+          Windows 10/11(64비트)용 설치 파일 <b>Broccoli-Setup-0.1.0.exe</b> 를 GitHub Releases 에서 바로 내려받아요.
+          사용자 폴더에 설치되어 관리자 권한이 필요 없고, 대화·기억·API 키는 제거해도 남아요.
+          첫 실행 때 Windows SmartScreen 이 “알 수 없는 게시자” 경고를 보여 줄 수 있어요 — [추가 정보] → [실행]을 눌러 주세요.
+        </p>
+        <a class="btn solid" href="https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.1.0.exe" target="_blank" rel="noopener noreferrer">다운로드 <small>— Broccoli-Setup-0.1.0.exe (Windows 64비트 · 36.4 MB)</small></a>
+        <ul class="spec-list">
+          <li>내 PC 안에서 동작 — 데이터는 데이터 폴더에만</li>
+          <li>내 API 키(BYOK) · 로컬 LLM(Ollama·LM Studio) 지원</li>
+          <li>한컴오피스 없이 .hwpx 문서 처리</li>
+          <li>기본 스킬 40종 · 내장 도구 29개 · 세부 설정 120개</li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ═══════════ 푸터 ═══════════ -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-top">
+      <div>
+        <a class="foot-brand" href="#top" aria-label="맨 위로">
+          <span class="brand-name">브로, 콜리</span>
+        </a>
+        <p class="foot-tag">내 PC 위에서 실제로 일하는 한국어 AI 에이전트. 서버·회원가입·구독료 없이 내 API 키로 움직여요.</p>
+      </div>
+      <nav class="foot-links" aria-label="바로 가기">
+        <a href="#killer">킬러 기능</a>
+        <a href="#skills">40종 스킬</a>
+        <a href="#modes">일반 vs 개발자</a>
+        <a href="#safe">안전</a>
+        <a href="#start">시작하기</a>
+        <a href="https://github.com/KIMROTT/bro_coli" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+    <div class="credits">
+      <p><strong>글꼴</strong> — 네모반듯체(NemoBandeut) Regular, SIL OFL 1.1 © 2026 Lee Heebae (Pear Type Foundry) · Paperlogy, SIL OFL 1.1 — 앱과 같은 글꼴 파일을 씁니다.</p>
+      <p><strong>히어로 유리 효과</strong> — <a href="https://github.com/MuhammadaliMS/liquid-glass" target="_blank" rel="noopener noreferrer">liquid-glass</a> (MIT License, © 2026 zerowing). WebGL을 쓸 수 없는 환경에서는 CSS 유리 질감으로 자동 대체되고, 스크립트를 불러오지 못해도 CSS 폴백으로 디자인이 유지됩니다.</p>
+      <p><strong>화면</strong> — 기능 카드의 이미지는 모두 브로콜리 실제 앱 스크린샷(모델 응답만 가짜 AI 서버 대본). 화면 속 경로는 상대 경로와 <code>C:\Users\Public\BroccoliDemo</code> 예시 폴더만 사용했습니다.</p>
+      <p>© <span id="year">2026</span> 브로, 콜리(Broccoli) · 이 페이지는 제품 소개용 문서이며 앱 본체·테스트·EXE 패키징에 포함되지 않습니다.</p>
+    </div>
+  </div>
+</footer>
+
+<!-- 라이트박스 -->
+<dialog id="lightbox" class="lightbox" aria-label="스크린샷 크게 보기">
+  <div class="lb-inner">
+    <img id="lb-img" alt="">
+    <div class="lb-cap"><span id="lb-cap"></span><button class="lb-close" type="button">닫기 ✕</button></div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="assets/landing.js"></script>
+</body>
+</html>
