@@ -160,7 +160,7 @@
         }
         input.value = url; input.focus(); input.select();
       }
-      toast("자동 복사가 안 돼요 — 표시된 주소를 길게 눌러 복사해 주세요.");
+      toast("자동 복사가 안 돼요. 표시된 주소를 길게 눌러 복사해 주세요.");
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(done).catch(legacy);

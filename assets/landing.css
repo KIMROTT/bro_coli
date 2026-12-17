@@ -365,6 +365,39 @@ code.k.amber { color: #f4d697; background: rgba(255, 193, 77, 0.08); border-colo
 .dev-card code { font-family: var(--mono); font-size: 0.77rem; color: #9fe6b5; background: rgba(48, 209, 88, 0.08); padding: 1px 5px; border-radius: 6px; }
 .dev-card .honest { margin: 12px 0 0; padding-top: 12px; border-top: 1px dashed rgba(255, 255, 255, 0.08); font-size: 0.82rem; color: var(--faint); line-height: 1.65; }
 
+/* ── 개발자 상세 설정 아코디언 (기본 접힘) ──────────────── */
+.dev-acc {
+  margin-top: 40px; border-radius: var(--r-xl); border: 1px solid var(--line);
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012));
+  overflow: hidden;
+}
+.dev-acc[open] { border-color: var(--line-strong); }
+.dev-acc-btn {
+  list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 22px 26px; user-select: none;
+}
+.dev-acc-btn::-webkit-details-marker { display: none; }
+.dev-acc-btn:hover { background: rgba(255, 255, 255, 0.025); }
+.dev-acc-btn:focus-visible { outline-offset: -3px; border-radius: var(--r-xl); }
+.dev-acc-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dev-acc-text b { font-family: var(--title); font-weight: 700; font-size: clamp(1.3rem, 2vw, 1.65rem); line-height: 1.3; color: var(--text); }
+.dev-acc-text small { font-size: 0.86rem; color: var(--muted); line-height: 1.6; }
+.dev-acc .when-open { display: none; }
+.dev-acc[open] .when-open { display: inline; }
+.dev-acc[open] .when-closed { display: none; }
+.dev-acc-chev {
+  flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.04);
+  transition: transform 0.25s ease, background 0.2s ease;
+}
+.dev-acc-chev::before {
+  content: ""; width: 9px; height: 9px; border-right: 2px solid var(--green-2); border-bottom: 2px solid var(--green-2);
+  transform: translateY(-2px) rotate(45deg);
+}
+.dev-acc[open] .dev-acc-chev { transform: rotate(180deg); background: rgba(48, 209, 88, 0.12); }
+.dev-detail { padding: 4px 26px 28px; border-top: 1px solid var(--line); }
+.dev-detail .dev-intro { margin: 18px 0 20px; }
+
 /* ── 안심 보안 ─────────────────────────────────────────── */
 .qa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 .qa {
@@ -488,6 +521,10 @@ code.k.amber { color: #f4d697; background: rgba(255, 193, 77, 0.08); border-colo
   .stat strong { font-size: 1.3rem; }
   .hero-cta { padding: 0 16px; }
   .qa, .mode-card, .dl-card { padding: 24px 20px; }
+  .dev-acc-btn { padding: 18px 20px; }
+  .dev-detail { padding: 2px 20px 22px; }
+  .dl-card > a.btn.solid { height: auto; min-height: 56px; padding: 12px 18px; white-space: normal; flex-wrap: wrap; line-height: 1.35; }
+  .dl-card > a.btn.solid small { flex-basis: 100%; }
   .killer { padding: 20px; }
   .hero-hint { display: none; }
 }
