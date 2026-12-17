@@ -3,6 +3,7 @@
 **내 PC에서 직접 일하는 한국형 데스크톱 AI 비서**
 
 - **소개 페이지:** https://kimrott.github.io/bro_coli/
+- **30초 소개 영상:** https://kimrott.github.io/bro_coli/#teaser (`assets/teaser.mp4` · 1920×1080 · 60fps · 30초)
 - **최신 설치 파일:** [Releases에서 다운로드](https://github.com/KIMROTT/bro_coli/releases/latest)
 
 ![브로, 콜리 메인 화면](assets/shots/home-empty.png)

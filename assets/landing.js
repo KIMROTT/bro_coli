@@ -56,6 +56,33 @@
     }
   });
 
+  /* ── 소개 영상(티저): 음소거 자동재생 보정 ───────────────── */
+  var teaser = document.getElementById("teaser-video");
+  if (teaser) {
+    var reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (reducedMotion) {
+      /* 모션 최소화 설정이면 자동재생하지 않고 포스터만 보여 줌 (사용자가 재생 버튼을 누르면 재생) */
+      teaser.removeAttribute("autoplay");
+      try { teaser.pause(); } catch (e) {}
+    } else {
+      var playTeaser = function () {
+        if (!teaser.paused) return;
+        try {
+          var p = teaser.play();
+          if (p && typeof p.catch === "function") { p.catch(function () {}); }
+        } catch (e) {}
+      };
+      /* 자동재생이 막힌 환경(저전력 모드·정책)에서도 준비되면 한 번 더 시도 */
+      teaser.addEventListener("loadeddata", playTeaser);
+      teaser.addEventListener("canplay", playTeaser);
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && teaser.dataset.userPaused !== "1") playTeaser();
+      });
+      teaser.addEventListener("pause", function () { teaser.dataset.userPaused = "1"; });
+      teaser.addEventListener("play", function () { delete teaser.dataset.userPaused; });
+    }
+  }
+
   /* ── 스크롤 등장 ──────────────────────────────────────── */
   var revealItems = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
   if (!("IntersectionObserver" in window)) {
