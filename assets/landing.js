@@ -126,6 +126,66 @@
     docEl.setAttribute("data-glass", "none");
   }
 
+  /* ── v0.5.0 모바일(iOS/Android) 접속 안내 ─────────────────── */
+  function isMobileDevice() {
+    var ua = navigator.userAgent || "";
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+    return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;   /* iPadOS */
+  }
+
+  function copyPageLink() {
+    var url = window.location.href;
+    function done() {
+      var extra = document.getElementById("mn-url");
+      if (extra) extra.remove();
+      toast("링크를 복사했어요. PC 브라우저에서 붙여넣어 열어 주세요.");
+    }
+    function legacy() {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = url; ta.setAttribute("readonly", "");
+        ta.style.position = "fixed"; ta.style.top = "-1000px"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, url.length);
+        var ok = document.execCommand("copy");
+        ta.remove();
+        if (ok) { done(); return; }
+      } catch (e) { /* 아래 수동 선택 안내로 */ }
+      var box = document.getElementById("mobile-notice");
+      if (box) {
+        var input = document.getElementById("mn-url");
+        if (!input) {
+          input = document.createElement("input");
+          input.id = "mn-url"; input.className = "mn-url"; input.type = "text"; input.readOnly = true;
+          box.appendChild(input);
+        }
+        input.value = url; input.focus(); input.select();
+      }
+      toast("자동 복사가 안 돼요 — 표시된 주소를 길게 눌러 복사해 주세요.");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done).catch(legacy);
+    } else {
+      legacy();
+    }
+  }
+
+  if (isMobileDevice()) {
+    document.body.classList.add("is-mobile");
+    docEl.classList.add("is-mobile");
+    var mobileNotice = document.getElementById("mobile-notice");
+    if (mobileNotice) mobileNotice.hidden = false;
+  }
+
+  document.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest("[data-copy-link]")) { ev.preventDefault(); copyPageLink(); return; }
+    if (t.closest("[data-notice-close]")) {
+      var box = document.getElementById("mobile-notice");
+      if (box) box.hidden = true;
+    }
+  });
+
   /* ── 푸터 연도 ────────────────────────────────────────── */
   var yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
