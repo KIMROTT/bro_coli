@@ -193,7 +193,7 @@ liquid-glass[data-renderer="webgl"] [glass] {
 .sec-head.center { text-align: center; }
 .sec-head.center .sec-lede { margin-left: auto; margin-right: auto; }
 
-/* ── 30초 소개 영상 (티저) ─────────────────────────────── */
+/* ── 45초 소개 영상 (티저) ─────────────────────────────── */
 .teaser-sec { padding-top: clamp(56px, 6.5vw, 96px); }
 .teaser-sec .sec-lede { margin-bottom: 40px; }
 .teaser-frame {
