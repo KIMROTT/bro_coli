@@ -284,6 +284,71 @@ code.k.amber { color: #f4d697; background: rgba(255, 193, 77, 0.08); border-colo
 .shot-btn figcaption { display: flex; align-items: center; gap: 8px; padding: 11px 14px; font-size: 0.8rem; color: var(--faint); background: rgba(255, 255, 255, 0.025); border-top: 1px solid var(--line); }
 .shot-btn figcaption::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(48, 209, 88, 0.16); flex: none; }
 
+/* ── 전/후 비교 슬라이더 (실제 결과 이미지, clip-path 로 가리며 드러냄) ── */
+.ba { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ba-portrait { max-width: 430px; margin-inline: auto; }
+.ba-frame {
+  position: relative; width: 100%; overflow: hidden; border-radius: 22px;
+  background: #ffffff; border: 1px solid var(--line-strong); box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
+  user-select: none; touch-action: pan-y; --pos: 50%;
+}
+.ba-frame--browser { aspect-ratio: 763 / 349; }
+.ba-frame--hwpx { aspect-ratio: 592 / 826; }
+.ba-frame--folder { aspect-ratio: 1487 / 407; }
+.ba-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+/* 전 이미지는 프레임 전체 크기 그대로 두고 clip-path 로 오른쪽을 잘라낸다(드래그해도 이미지가 작아지지 않음) */
+.ba-before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--pos)) 0 0); overflow: hidden; }
+.ba-before img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.ba-handle {
+  position: absolute; top: 0; bottom: 0; left: var(--pos); width: 0; cursor: ew-resize; outline: none;
+}
+.ba-handle::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.ba-handle span {
+  position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%);
+  width: 44px; height: 44px; border-radius: 50%; background: #ffffff; border: 2px solid var(--green);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.ba-handle span::before, .ba-handle span::after {
+  content: ""; position: absolute; top: 50%; width: 0; height: 0; border-style: solid; transform: translateY(-50%);
+}
+.ba-handle span::before { left: 6px; border-width: 6px 8px 6px 0; border-color: transparent #1f9d55 transparent transparent; }
+.ba-handle span::after { right: 6px; border-width: 6px 0 6px 8px; border-color: transparent transparent transparent #1f9d55; }
+.ba-handle:focus-visible span { box-shadow: 0 0 0 3px rgba(48, 209, 88, 0.55), 0 6px 18px rgba(0, 0, 0, 0.35); }
+.ba-tag {
+  position: absolute; top: 12px; padding: 5px 11px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+  color: #ffffff; background: rgba(0, 0, 0, 0.62); pointer-events: none;
+}
+.ba-tag-before { left: 12px; }
+.ba-tag-after { right: 12px; }
+.ba-cap { margin: 0; font-size: 0.84rem; line-height: 1.6; color: var(--faint); }
+
+/* ── 숫자 지표 Count Up 팝 ─────────────────────────────── */
+.stat strong.is-counting { animation: stat-pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.18); }
+@keyframes stat-pop {
+  0% { transform: scale(0.88); opacity: 0.55; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+/* ── 다운로드 자석 호버(±4px) · 더보기 Learn more 화살표 ── */
+.btn-magnet { translate: var(--mx, 0px) var(--my, 0px); transition: translate 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: translate; }
+.learn-arrow {
+  display: inline-block; opacity: 0; transform: translateX(-6px);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.learn-more:hover .learn-arrow, .learn-more:focus-visible .learn-arrow,
+.dev-acc-btn:hover .learn-arrow, .dev-acc-btn:focus-visible .learn-arrow,
+.dev-acc[open] .learn-arrow { opacity: 1; transform: translateX(0); }
+.dev-acc-right { display: flex; align-items: center; gap: 10px; flex: none; }
+.dev-acc-right .learn-arrow { color: var(--green-2); font-size: 1.05rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ba-handle span { transition: none; }
+  .btn-magnet { translate: none; transition: none; }
+  .learn-arrow { transition: none; }
+  .stat strong.is-counting { animation: none; }
+}
+
 /* ── 40종 스킬 ─────────────────────────────────────────── */
 .skill-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .skill-cat {

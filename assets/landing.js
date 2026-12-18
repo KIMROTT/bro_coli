@@ -1,4 +1,4 @@
-/* 브로, 콜리 소개 페이지: 인터랙션 (의존성 없음) */
+/* 브로, 콜리 소개 페이지 — 인터랙션 (의존성 없음) */
 (function () {
   "use strict";
 
@@ -160,7 +160,7 @@
         }
         input.value = url; input.focus(); input.select();
       }
-      toast("자동 복사가 안 돼요. 표시된 주소를 길게 눌러 복사해 주세요.");
+      toast("자동 복사가 안 돼요 — 표시된 주소를 길게 눌러 복사해 주세요.");
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(done).catch(legacy);
@@ -185,6 +185,95 @@
       if (box) box.hidden = true;
     }
   });
+
+  /* ── 전/후 비교 슬라이더: 마우스·터치·키보드(←→, Shift+←→, Home, End) ── */
+  document.querySelectorAll("[data-ba]").forEach(function (box) {
+    var frame = box.querySelector(".ba-frame");
+    var handle = box.querySelector(".ba-handle");
+    if (!frame || !handle) return;
+    var beforeTag = box.querySelector(".ba-tag-before");
+    var afterTag = box.querySelector(".ba-tag-after");
+    var beforeLabel = (beforeTag && beforeTag.textContent) || "전";
+    var afterLabel = (afterTag && afterTag.textContent) || "후";
+    var pos = 50, dragging = false;
+    function set(p) {
+      pos = Math.max(0, Math.min(100, p));
+      frame.style.setProperty("--pos", pos + "%");
+      handle.setAttribute("aria-valuenow", String(Math.round(pos)));
+      handle.setAttribute("aria-valuetext", beforeLabel + " 화면 " + Math.round(pos) + "%, " + afterLabel + " 화면 " + Math.round(100 - pos) + "%");
+    }
+    function fromX(clientX) {
+      var r = frame.getBoundingClientRect();
+      return ((clientX - r.left) / r.width) * 100;
+    }
+    frame.addEventListener("pointerdown", function (ev) {
+      dragging = true;
+      try { frame.setPointerCapture(ev.pointerId); } catch (e) {}
+      set(fromX(ev.clientX));
+    });
+    frame.addEventListener("pointermove", function (ev) { if (dragging) set(fromX(ev.clientX)); });
+    function end() { dragging = false; }
+    frame.addEventListener("pointerup", end);
+    frame.addEventListener("pointercancel", end);
+    handle.addEventListener("keydown", function (ev) {
+      var step = ev.shiftKey ? 10 : 2;
+      if (ev.key === "ArrowLeft") { set(pos - step); ev.preventDefault(); }
+      else if (ev.key === "ArrowRight") { set(pos + step); ev.preventDefault(); }
+      else if (ev.key === "Home") { set(0); ev.preventDefault(); }
+      else if (ev.key === "End") { set(100); ev.preventDefault(); }
+    });
+    set(50);
+  });
+
+  /* ── 숫자 지표 Count Up (화면에 보일 때 0→목표치, 살짝 탄성) ── */
+  (function () {
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var nums = Array.prototype.slice.call(document.querySelectorAll(".stat strong[data-count]"));
+    if (!nums.length || reduce) return;
+    function fmt(el, n) { return String(n) + (el.getAttribute("data-suffix") || ""); }
+    function run(el) {
+      var target = parseInt(el.getAttribute("data-count"), 10) || 0;
+      var dur = 850, t0 = performance.now();
+      el.classList.add("is-counting");
+      function tick(now) {
+        var t = Math.min(1, (now - t0) / dur);
+        var eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = fmt(el, Math.round(target * eased));
+        if (t < 1) requestAnimationFrame(tick);
+        else { el.textContent = fmt(el, target); }
+      }
+      el.textContent = fmt(el, 0);
+      requestAnimationFrame(tick);
+    }
+    if (!("IntersectionObserver" in window)) { nums.forEach(run); return; }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) { io.unobserve(entry.target); run(entry.target); }
+      });
+    }, { threshold: 0.35 });
+    nums.forEach(function (el) { io.observe(el); });
+  })();
+
+  /* ── [다운로드] 자석 호버: 커서 방향으로 ±4px ── */
+  (function () {
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var fine = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (reduce || !fine) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-magnet]"), function (el) {
+      el.addEventListener("pointermove", function (ev) {
+        if (ev.pointerType === "touch") return;
+        var r = el.getBoundingClientRect();
+        var nx = (ev.clientX - (r.left + r.width / 2)) / Math.max(1, r.width / 2);
+        var ny = (ev.clientY - (r.top + r.height / 2)) / Math.max(1, r.height / 2);
+        el.style.setProperty("--mx", Math.max(-4, Math.min(4, nx * 4)).toFixed(2) + "px");
+        el.style.setProperty("--my", Math.max(-4, Math.min(4, ny * 4)).toFixed(2) + "px");
+      });
+      el.addEventListener("pointerleave", function () {
+        el.style.setProperty("--mx", "0px");
+        el.style.setProperty("--my", "0px");
+      });
+    });
+  })();
 
   /* ── 푸터 연도 ────────────────────────────────────────── */
   var yearEl = document.getElementById("year");
