@@ -50,7 +50,7 @@ python -m http.server 8795 --bind 127.0.0.1
 - **내장 도구 33개**, **검수 8종**, **표준 템플릿 4종**: M5-3 구현 기준.
 - **내 자료 형식·OCR**: v0.5.0 확장 1차 — KB 는 PDF·MD·TXT·DOCX·XLSX·PPTX·HTML·CSV·HWPX, 이미지·글자층 없는 PDF 는 Windows 내장 OCR.
 - 다운로드 버튼(상단 내비 · 히어로 · 하단 카드)은 GitHub Releases 최신 설치 파일 직통 주소
-  `https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.6.1.exe` 로 연결됩니다.
+  `https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.6.2.exe` 로 연결됩니다.
   버전을 올리면 설치 파일명·이 주소를 함께 갱신하세요.
 - 공개 배포 저장소는 `KIMROTT/bro_coli` — 이 페이지는 GitHub Pages(`main` 브랜치 `/` 루트, https://kimrott.github.io/bro_coli/)로 열리고,
   저장소에는 **`docs/landing/` 의 `index.html`·`assets/` 와 설치 파일 Release 만** 올립니다. 앱 소스(`src/broccoli/` 등)는 올리지 않습니다.
