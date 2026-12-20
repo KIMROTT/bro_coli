@@ -85,6 +85,10 @@ SNAPSHOT_SCRIPT = r"""(function(){/*BROCCOLI_SNAPSHOT*/
       if (!cs || cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') return false;
       return true;
     }
+    /* v0.7.4: Gmail 버튼의 aria-label·data-tooltip·innerText 에 섞인 양방향 제어 문자를 지운다. */
+    function clean(value) {
+      return String(value || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/g, ' ').trim();
+    }
     function isVisible(el) {
       var r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) return false;
@@ -129,8 +133,8 @@ SNAPSHOT_SCRIPT = r"""(function(){/*BROCCOLI_SNAPSHOT*/
     var sendCands = Array.prototype.slice.call(document.querySelectorAll(sendSel));
     for (var s = 0; s < sendCands.length && vis.length < 80; s++) {
       var se = sendCands[s];
-      var st = String((se.getAttribute('aria-label') || '') + ' ' + (se.getAttribute('data-tooltip') || '') + ' ' +
-                      (se.innerText || se.textContent || '')).replace(/\s+/g, ' ').trim();
+      var st = clean((se.getAttribute('aria-label') || '') + ' ' + (se.getAttribute('data-tooltip') || '') + ' ' +
+                     (se.innerText || se.textContent || ''));
       if (!/(보내기|(^|[^a-z])send([^a-z]|$))/i.test(st)) continue;
       if (!isVisible(se)) continue;
       push(se);
@@ -157,16 +161,16 @@ SNAPSHOT_SCRIPT = r"""(function(){/*BROCCOLI_SNAPSHOT*/
                   /password|passwd|비밀번호|카드|card|cvc|cvv|주민|계좌|인증번호|otp/.test(hint));
       var text = '';
       if (!sens) {
-        text = String(el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('title') ||
-                      el.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        text = clean(el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('data-tooltip') ||
+                     el.getAttribute('title') || el.getAttribute('placeholder') || '').slice(0, 80);
       }
       var href = '';
       if (tag === 'a' && el.href) {
         try { var u = new URL(el.href, location.href);
               href = (u.origin === location.origin) ? (u.pathname + u.search) : u.hostname; } catch (e) { href = ''; }
       }
-      var label = sens ? '' : String(el.getAttribute('aria-label') || el.getAttribute('placeholder') || '')
-                                  .replace(/\s+/g, ' ').trim().slice(0, 80);
+      var label = sens ? '' : clean(el.getAttribute('aria-label') || el.getAttribute('data-tooltip') ||
+                                    el.getAttribute('placeholder') || '').slice(0, 80);
       /* v0.7.1: 입력칸의 바깥 상자 라벨을 별칭으로 붙인다.
          예: Gmail 받는사람 칸은 input aria-label 이 '수신자', 바깥 div aria-label 이 '받는사람' 이라
          모델이 '받는사람'으로 찾아도 잡히게 label 에 '수신자 (받는사람)'처럼 적는다. */
@@ -178,7 +182,7 @@ SNAPSHOT_SCRIPT = r"""(function(){/*BROCCOLI_SNAPSHOT*/
           if (pn === 'to') { alias = '받는사람'; break; }
           if (pn === 'cc') { alias = '참조'; break; }
           if (pn === 'bcc') { alias = '숨은참조'; break; }
-          var pa = String(p.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+          var pa = clean(p.getAttribute('aria-label') || '');
           if (/^(받는사람|참조|숨은참조|제목|메일 본문|본문|메시지 본문)$/.test(pa)) { alias = pa; break; }
           p = p.parentElement; hop += 1;
         }
@@ -191,7 +195,7 @@ SNAPSHOT_SCRIPT = r"""(function(){/*BROCCOLI_SNAPSHOT*/
       var cls = String(el.getAttribute('class') || '').slice(0, 60);
       return {ref: 'e' + (i + 1), tag: tag, role: role, type: type,
               text: sens ? '(민감 입력칸)' : text,
-              placeholder: sens ? '' : String(el.getAttribute('placeholder') || '').slice(0, 80),
+              placeholder: sens ? '' : clean(el.getAttribute('placeholder') || '').slice(0, 80),
               href: href, disabled: !!el.disabled, sensitive: sens,
               editable: !!editable, contenteditable: (editable && ce !== null) ? String(ce) : '',
               label: label, alias: alias, cls: cls};

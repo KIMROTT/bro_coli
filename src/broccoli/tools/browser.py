@@ -129,6 +129,12 @@ def blocked_hint(title: str, text: str) -> bool:
     return bool(BLOCKED_RE.search(sample))
 
 
+def _clean_match_text(value) -> str:
+    """매칭용 글자 정리 — v0.7.4: Gmail 버튼 라벨에 섞이는 양방향 제어 문자를 지운다."""
+    s = re.sub(r"[\u200e\u200f\u202a-\u202e]", "", str(value or ""))
+    return " ".join(s.split()).casefold()
+
+
 def _is_field_el(el: dict) -> bool:
     tag = str(el.get("tag") or "").lower()
     role = str(el.get("role") or "").lower()
@@ -147,14 +153,14 @@ def find_target(elements: list[dict], ref=None, text=None, exact: bool = False) 
             raise ToolError(f"{ref.strip()} 요소가 없어요(ref는 호출마다 새로 발급돼요). "
                             "browser_read 로 최신 요소 목록을 다시 확인하세요.")
         return idx, elements[idx]
-    want = " ".join(str(text or "").split()).casefold()
+    want = _clean_match_text(text)
     if not want:
         raise ToolError("ref 또는 text 중 하나로 대상 요소를 지정해 주세요.")
     hits: list[tuple[int, dict]] = []
     for i, el in enumerate(elements):
         cands = []
         for key in ("text", "placeholder", "label", "role"):
-            s = " ".join(str(el.get(key) or "").split()).casefold()
+            s = _clean_match_text(el.get(key))
             if s:
                 cands.append(s)
         if not cands:

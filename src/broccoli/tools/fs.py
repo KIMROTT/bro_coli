@@ -227,23 +227,8 @@ IMAGE_READ_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif",
 
 
 def _ocr_ready_image(raw: bytes, suffix: str) -> tuple[bytes, str]:
-    """작은 사진 영수증도 글자가 읽히도록 키운 뒤(회색·대비 보정) OCR 에 넘긴 물리 바이트."""
-    try:
-        from PIL import Image, ImageEnhance, ImageOps
-        im = Image.open(io.BytesIO(raw))
-        im.load()
-        width, height = im.size
-        longest = max(width, height)
-        if 0 < longest < 1100:
-            scale = 3 if longest < 600 else 2
-            im = im.resize((width * scale, height * scale), Image.LANCZOS)
-            gray = ImageEnhance.Contrast(ImageOps.grayscale(im)).enhance(1.5)
-            out = io.BytesIO()
-            gray.save(out, format="PNG")
-            return out.getvalue(), ".png"
-    except Exception:  # noqa: BLE001 — PIL 이 없거나 깨진 이미지면 원본 그대로
-        pass
-    return raw, suffix
+    """작은 사진 영수증도 글자가 읽히도록 키운 뒤(회전·회색·대비 보정) OCR 에 넘길 바이트."""
+    return ocr.prepare_image(raw, suffix)
 
 
 def _fs_read(args: dict, ctx: ToolContext) -> dict:
@@ -265,8 +250,7 @@ def _fs_read(args: dict, ctx: ToolContext) -> dict:
         text = ""
         try:
             if ocr.config_from(getattr(ctx, "conn", None)).get("enabled", True):
-                prepared, suffix = _ocr_ready_image(raw, path.suffix.lower())
-                text = ocr.image_to_text(prepared, suffix=suffix) or ""
+                text = ocr.image_to_text(raw, suffix=path.suffix.lower()) or ""
         except Exception:  # noqa: BLE001 — OCR 실패가 파일 읽기 자체를 막지 않는다
             text = ""
         return {"path": str(path), "size": size, "kind": "image", "image_path": str(path),

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -33,8 +34,9 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 try {
   $null = [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]
-  $count = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages).Count
-  @{ ok = ($count -gt 0) } | ConvertTo-Json -Compress
+  $langs = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages)
+  $ko = @($langs | Where-Object { $_.LanguageTag -match '^ko($|-)' }).Count
+  @{ ok = ($ko -gt 0) } | ConvertTo-Json -Compress
 } catch {
   @{ ok = $false } | ConvertTo-Json -Compress
 }
@@ -61,10 +63,9 @@ try {
   $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
   $bitmap = Await ($decoder.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied)) ([Windows.Graphics.Imaging.SoftwareBitmap])
   $langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages
-  $ko = $langs | Where-Object { $_.LanguageTag -like 'ko*' } | Select-Object -First 1
+  $ko = $langs | Where-Object { $_.LanguageTag -match '^ko($|-)' } | Select-Object -First 1
   $engine = $null
   if ($ko) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($ko) }
-  if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
   $text = ''
   if ($engine) {
     $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
@@ -103,10 +104,9 @@ try {
     $task.Wait(-1) | Out-Null
   }
   $langs = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages
-  $ko = $langs | Where-Object { $_.LanguageTag -like 'ko*' } | Select-Object -First 1
+  $ko = $langs | Where-Object { $_.LanguageTag -match '^ko($|-)' } | Select-Object -First 1
   $engine = $null
   if ($ko) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($ko) }
-  if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
   $texts = @()
   if ($engine) {
     $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Path)) ([Windows.Storage.StorageFile])
@@ -233,8 +233,21 @@ def config_from(conn) -> dict:
 
 
 # ── PowerShell 실행 ─────────────────────────────────────────
+def _decode_output(raw: bytes | bytearray | str | None) -> str:
+    """PowerShell 표준출력 바이트 → 글자. UTF-8 우선, 한국어 Windows 의 CP949 출력도 받아 준다."""
+    if isinstance(raw, str):
+        return raw
+    data = bytes(raw or b"")
+    for enc in ("utf-8-sig", "cp949", "utf-16"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", "replace")
+
+
 def _parse_json_line(raw: bytes | str | None) -> dict:
-    text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw or "")
+    text = _decode_output(raw)
     for line in reversed([ln.strip() for ln in text.splitlines() if ln.strip()]):
         try:
             data = json.loads(line)
@@ -342,6 +355,59 @@ def _rapidocr_pdf(path: Path, max_pages: int, timeout: float) -> str:
 
 
 # ── 공개 API ────────────────────────────────────────────────
+MAX_OCR_IMAGE_DIM = 6000
+
+
+def prepare_image(raw: bytes, suffix: str = ".png") -> tuple[bytes, str]:
+    """OCR 전 이미지 보정 → (바이트, 확장자).
+
+    v0.7.4: 휴대폰 사진의 EXIF 회전(세로 사진)을 픽셀에 반영하고, 투명 배경은 흰색으로 깔고,
+    작은 영수증은 확대·회색·대비 1.5배로 보정한다. 바꿀 것이 없으면 원본을 그대로 돌려준다.
+    """
+    try:
+        from PIL import Image, ImageEnhance, ImageOps
+    except Exception:  # noqa: BLE001 — PIL 이 없으면 원본 그대로
+        return raw, suffix
+    try:
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+        changed = False
+        try:
+            orientation = int(im.getexif().get(0x0112, 1) or 1)
+        except Exception:  # noqa: BLE001
+            orientation = 1
+        if orientation != 1:
+            im = ImageOps.exif_transpose(im)
+            changed = True
+        if im.mode in ("RGBA", "LA", "P"):
+            rgba = im.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.split()[-1])
+            im = bg
+            changed = True
+        elif im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+            changed = True
+        width, height = im.size
+        longest = max(width, height)
+        if 0 < longest < 1100:
+            scale = 3 if longest < 600 else 2
+            im = im.resize((width * scale, height * scale), Image.LANCZOS)
+            changed = True
+        elif longest > MAX_OCR_IMAGE_DIM:
+            ratio = MAX_OCR_IMAGE_DIM / float(longest)
+            im = im.resize((max(1, int(width * ratio)), max(1, int(height * ratio))), Image.LANCZOS)
+            changed = True
+        if changed:
+            gray = ImageEnhance.Contrast(ImageOps.grayscale(im)).enhance(1.5)
+            out = io.BytesIO()
+            gray.save(out, format="PNG")
+            return out.getvalue(), ".png"
+    except Exception:  # noqa: BLE001 — 깨진 이미지면 원본 그대로
+        return raw, suffix
+    return raw, suffix
+
+
 def _safe_suffix(suffix: str) -> str:
     text = str(suffix or ".png").strip().lower()
     if not text.startswith("."):
@@ -359,8 +425,9 @@ def image_to_text(raw: bytes, suffix: str = ".png", *, timeout: float = IMAGE_TI
         return ""
     tmpdir = tempfile.mkdtemp(prefix="brococr-")
     try:
-        image_path = Path(tmpdir) / ("input" + _safe_suffix(suffix))
-        image_path.write_bytes(raw)
+        prepared, prepared_suffix = prepare_image(raw, suffix)
+        image_path = Path(tmpdir) / ("input" + _safe_suffix(prepared_suffix))
+        image_path.write_bytes(prepared)
         resolved = str(image_path.resolve())   # WinRT 는 백슬래시 절대 경로만 받는다
         if backend == "windows":
             return _run_winrt(_WINRT_IMAGE_PS, [resolved], timeout=timeout)
@@ -389,6 +456,6 @@ def pdf_to_text(path: Path | str, *, max_pages: int = DEFAULT_MAX_PAGES, timeout
 
 
 __all__ = [
-    "DEFAULT_MAX_PAGES", "MAX_PAGES_LIMIT", "IMAGE_TIMEOUT_S", "PDF_TIMEOUT_S",
-    "available", "reset_cache", "config_from", "image_to_text", "pdf_to_text",
+    "DEFAULT_MAX_PAGES", "MAX_PAGES_LIMIT", "IMAGE_TIMEOUT_S", "PDF_TIMEOUT_S", "MAX_OCR_IMAGE_DIM",
+    "available", "reset_cache", "config_from", "prepare_image", "image_to_text", "pdf_to_text",
 ]
