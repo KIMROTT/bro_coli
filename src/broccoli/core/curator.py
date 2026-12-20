@@ -114,6 +114,11 @@ def backup_skills(settings, keep: int = 2) -> str:
     backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(repo.KST).strftime("%Y%m%d-%H%M%S-%f")  # 마이크로초까지 — 같은 초에 여러 번 백업해도 겹치지 않는다
     target = backup_dir / f"skills-backup-{stamp}.zip"
+    # Windows 시계는 갱신 간격(~15ms)이 있어 아주 빠르게 두 번 백업하면 같은 시각 문자열이 나올 수 있다 → 파일명을 비켜 간다
+    seq = 1
+    while target.exists():
+        target = backup_dir / f"skills-backup-{stamp}-{seq}.zip"
+        seq += 1
     folder = skills.skills_dir(settings)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(folder.glob("*.md")):

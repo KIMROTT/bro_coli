@@ -2322,7 +2322,9 @@ def execute_run(settings: Settings, run_id: str) -> None:
             return True
 
         # ── 루프 ──
-        started_mono = time.monotonic()  # 실행 시간 예산은 실행이 도는 동안만 센다(승인·질문 대기 제외)
+        # 실행 시간 예산은 실행이 도는 동안만 센다(승인·질문 대기 제외).
+        # Windows 의 time.monotonic() 은 갱신 간격이 ~15ms 라 아주 짧은 예산을 놓치므로 고해상도 perf_counter 를 쓴다.
+        started_mono = time.perf_counter()
         last_hint = ""
         invalid_count = 0  # 이번 실행에서 빈/해석 불가 플래너 응답이 나온 누적 횟수(empty_response_guard)
         fallback_tried = False  # 빈 응답 반복 시 폴백 모델 재시도 여부
@@ -2346,7 +2348,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                     _finish(conn, run_id, "failed", "budget_exceeded", error=goals.stop_message(bstate))
                     return
             # 실행 시간 예산 초과 → 멈춘다 (agent.run_budget_seconds, 0 = 끄기)
-            elapsed_now = time.monotonic() - started_mono
+            elapsed_now = time.perf_counter() - started_mono
             if budget_s > 0 and elapsed_now > budget_s:
                 if cfg.get("goal_mode"):
                     err = (f"자율 목표 모드 최대 시간({cfg['goal_limits']['max_minutes']}분)을 넘어 멈췄어요. "
