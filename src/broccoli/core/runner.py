@@ -8,9 +8,11 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
+import mimetypes
 import os
 import queue
 import re
@@ -181,6 +183,125 @@ def is_plain_text_request(goal: str, *, has_attachments: bool = False) -> bool:
     if not _PLAIN_TEXT_TASK_RE.search(text):
         return False
     return not _PLAIN_TEXT_FILE_RE.search(text)
+
+
+# ── v0.7.3: 사용자가 지정한 영수증 출처 보호 · 지출결의서/품의서 둘 다 만들기 ──────────────
+_RECEIPT_PATH_RE = re.compile(
+    r'([A-Za-z]:[\\/][^\s"\'<>|?*\r\n]+\.(?:jpe?g|png|webp|bmp|tiff?|heic|pdf))', re.IGNORECASE)
+_RECEIPT_GOAL_RE = re.compile(r"(영수증|지출\s*결의서?|품의서|경비\s*처리|법인카드)", re.IGNORECASE)
+
+
+def specified_receipt_path(goal: str) -> str:
+    """요청에 특정 영수증 이미지·PDF 경로가 지정돼 있으면 그 경로를 돌려준다."""
+    text = str(goal or "")
+    if not _RECEIPT_GOAL_RE.search(text):
+        return ""
+    match = _RECEIPT_PATH_RE.search(text)
+    return match.group(1).strip().strip("\"'") if match else ""
+
+
+def _receipt_path_norm(raw: str) -> str:
+    return str(raw or "").strip().strip("\"'").replace("\\", "/").casefold()
+
+
+def _receipt_guard_observation(goal: str, plan):
+    """지정된 영수증이 있는데 폴더를 뒤지거나 다른 .json·임시 문서를 읽으려 하면 막는다.
+
+    돌려준 값: (안내 문구 또는 None, 바뀐 plan) — 안내가 있으면 실행하지 않고 이 관찰을 준다.
+    """
+    src = specified_receipt_path(goal)
+    if not src:
+        return None, plan
+    src_norm = _receipt_path_norm(src)
+    src_name = src_norm.rsplit("/", 1)[-1]
+
+    def refusal(tool: str, args: dict) -> str:
+        if tool in ("fs_list", "fs_search", "fs_plan_organize", "fs_large_files"):
+            return "폴더를 뒤져 다른 파일을 찾지 마세요."
+        if tool != "fs_read":
+            return ""
+        raw = str((args or {}).get("path") or "").strip()
+        if not raw:
+            return ""
+        norm = _receipt_path_norm(raw)
+        if norm == src_norm or norm.rsplit("/", 1)[-1] == src_name:
+            return ""
+        if norm.startswith("skills/") or "/skills/" in norm:
+            return ""  # 스킬 안내(절차)는 읽어도 된다
+        return "지정된 영수증이 아닌 다른 파일을 읽어 영수증 값을 대체하지 마세요."
+
+    nudge = (f"사용자가 지정한 영수증 파일은 {src} 입니다. 폴더를 뒤지거나 다른 .json·임시 문서를 "
+             f"읽지 말고 fs_read(path=\"{src}\")로 이 파일만 직접 읽어 글자 추출(OCR)·이미지 결과를 사용하세요.")
+    if plan.action == "tool":
+        why = refusal(str(plan.tool or ""), plan.args if isinstance(plan.args, dict) else {})
+        if why:
+            return f"{why} {nudge}", plan
+    if plan.action == "tool_batch" and isinstance(plan.calls, list):
+        kept = []
+        dropped = False
+        for call in plan.calls:
+            if not isinstance(call, dict):
+                continue
+            why = refusal(str(call.get("tool") or ""), call.get("args") if isinstance(call.get("args"), dict) else {})
+            if why:
+                dropped = True
+                continue
+            kept.append(call)
+        if dropped:
+            if not kept:
+                return nudge, plan
+            plan = planner.Plan(action="tool_batch", calls=kept, thought=plan.thought)
+    return None, plan
+
+
+def wants_both_expense_docs(goal: str) -> bool:
+    """지출결의서(.hwpx)와 품의서(.xlsx)를 둘 다 요청했는지."""
+    text = str(goal or "")
+    return bool(re.search(r"지출\s*결의서", text)) and bool(re.search(r"품의서", text))
+
+
+def _expense_outputs(conn, run_id: str) -> dict[str, str]:
+    """이번 실행에서 성공한 hwpx_expense 결과 경로(확장자 → 경로)."""
+    found: dict[str, str] = {}
+    try:
+        calls = repo.list_tool_calls(conn, run_id)
+    except Exception:  # noqa: BLE001
+        return found
+    for call in calls:
+        if call.get("tool") != "hwpx_expense" or call.get("status") != "succeeded":
+            continue
+        data = call.get("output")
+        if not isinstance(data, dict):
+            try:
+                data = json.loads(call.get("output_json") or "{}")
+            except (TypeError, ValueError):
+                data = {}
+        path = str((data or {}).get("output") or "").strip()
+        if path:
+            found[Path(path).suffix.lower()] = path
+    return found
+
+
+def _observation_images(observation: str, limit_bytes: int = 4_000_000) -> list[dict]:
+    """v0.7.3: fs_read 가 이미지 파일을 읽었으면 다음 모델 호출에 같은 이미지를 함께 보낸다."""
+    try:
+        data = json.loads(observation or "")
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get("kind") != "image":
+        return []
+    raw_path = str(data.get("image_path") or "").strip()
+    if not raw_path:
+        return []
+    try:
+        path = Path(raw_path)
+        raw = path.read_bytes()
+        if not raw or len(raw) > limit_bytes:
+            return []
+        mime = mimetypes.guess_type(path.name)[0] or "image/png"
+        return [{"type": "image", "mime": mime, "data": base64.b64encode(raw).decode("ascii")}]
+    except OSError:
+        return []
 
 
 # 최종 답에 내부 도구 이름이 그대로 나오면 사용자가 이해하는 말로 바꾼다(지시문 + 후처리 안전망).
@@ -580,11 +701,17 @@ def _observation_failed(body: str) -> bool:
 
 def _compact_step_observations(messages: list[dict], keep_recent: int = STEP_OBS_KEEP_RECENT) -> None:
     """최근 keep_recent 개 [도구 결과] 만 원문 유지 — 오래된 것은 도구명·성공여부·앞부분 요약으로 치환."""
+    def _text_of(msg: dict) -> str:
+        content = msg.get("content")
+        if isinstance(content, list):
+            return "".join(str(p.get("text") or "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+        return str(content or "")
+
     indexes = [i for i, m in enumerate(messages)
-               if m.get("role") == "user" and str(m.get("content") or "").startswith("[도구 결과]\n")]
+               if m.get("role") == "user" and _text_of(m).startswith("[도구 결과]\n")]
     cutoff = len(indexes) - max(0, keep_recent)
     for i in indexes[:max(0, cutoff)]:
-        content = str(messages[i].get("content") or "")
+        content = _text_of(messages[i])
         body = content[len("[도구 결과]\n"):]
         if body.startswith("요약:"):
             continue
@@ -598,9 +725,15 @@ def _compact_step_observations(messages: list[dict], keep_recent: int = STEP_OBS
             f"[도구 결과]\n요약: {tool} {'성공' if ok else '실패'} — {head} …({omitted}자 생략)")
 
 
-def _append_step(messages: list[dict], plan_json: str, observation: str, cfg: dict | None = None) -> None:
+def _append_step(messages: list[dict], plan_json: str, observation: str, cfg: dict | None = None,
+                 images: list[dict] | None = None) -> None:
     messages.append({"role": "assistant", "content": _summarize_plan_for_context(plan_json)})
-    messages.append({"role": "user", "content": f"[도구 결과]\n{_obs_text(observation, cfg)}"})
+    text = f"[도구 결과]\n{_obs_text(observation, cfg)}"
+    if images:
+        content: str | list[dict] = [{"type": "text", "text": text}, *images]
+    else:
+        content = text
+    messages.append({"role": "user", "content": content})
     _compact_step_observations(messages)
 
 
@@ -2195,6 +2328,8 @@ def execute_run(settings: Settings, run_id: str) -> None:
         fallback_tried = False  # 빈 응답 반복 시 폴백 모델 재시도 여부
         defer_nudges = 0  # "이어서 하겠습니다" 식 중간 종료를 막는 넛지 횟수(무한 방지 상한 2)
         login_nudges = 0  # v0.6.4: 로그인 버튼 클릭 전 종료를 막는 넛지 횟수(무한 방지 상한 1)
+        receipt_nudges = 0  # v0.7.3: 지정된 영수증 파일을 읽기 전에 답하지 않게 하는 넛지(상한 1)
+        multi_doc_nudges = 0  # v0.7.3: 지출결의서·품의서 둘 다 요청 시 한쪽만 만들고 끝내지 않게(상한 1)
         chat_calls = 0    # v0.6.2 T3: 첫 LLM 호출 뒤에는 첨부 원문을 짧은 참조로 바꾼다
         while step < max_steps:
             fresh = repo.get_run(conn, run_id)
@@ -2420,6 +2555,53 @@ def execute_run(settings: Settings, run_id: str) -> None:
                     repo.update_run(conn, run_id, step_no=step)
                     _append_step(messages, nudge_json, nudge, cfg)
                     continue
+                # v0.7.3: 지정된 영수증 파일을 읽지 않은 채 답하면 한 번 되돌려 실제 파일을 읽게 한다.
+                receipt_src = specified_receipt_path(str(run.get("goal") or ""))
+                if receipt_src and receipt_nudges < 1 and step + 1 < max_steps:
+                    wanted_name = Path(receipt_src).name.casefold()
+                    calls_so_far = repo.list_tool_calls(conn, run_id)
+                    read_src = any(
+                        c.get("tool") == "fs_read" and c.get("status") == "succeeded"
+                        and Path(str((c.get("args") or {}).get("path") or "")).name.casefold() == wanted_name
+                        for c in calls_so_far)
+                    if not read_src and not _expense_outputs(conn, run_id):
+                        _stream_reset()
+                        receipt_nudges += 1
+                        nudge = (f"사용자가 지정한 영수증 파일({receipt_src})을 아직 읽지 않았습니다. "
+                                 f"fs_read(path=\"{receipt_src}\")로 이 파일만 읽어 글자 추출(OCR)·이미지 결과를 "
+                                 "확인한 뒤 그 값으로 진행하세요. 폴더의 다른 .json·임시 문서를 읽지 마세요.")
+                        nudge_json = json.dumps({"action": "receipt_source_nudge"}, ensure_ascii=False)
+                        repo.upsert_run_step(conn, run_id, step, nudge_json, nudge)
+                        step += 1
+                        repo.update_run(conn, run_id, step_no=step)
+                        _append_step(messages, nudge_json, nudge, cfg)
+                        continue
+                # v0.7.3: 지출결의서와 품의서를 둘 다 요청했으면 한쪽만 만들고 끝내지 않는다.
+                if wants_both_expense_docs(str(run.get("goal") or "")) and multi_doc_nudges < 1 and step + 1 < max_steps:
+                    outs = _expense_outputs(conn, run_id)
+                    missing = []
+                    if ".hwpx" not in outs:
+                        missing.append("지출결의서(.hwpx)")
+                    if ".xlsx" not in outs:
+                        missing.append("품의서(.xlsx)")
+                    if missing and outs:
+                        _stream_reset()
+                        multi_doc_nudges += 1
+                        have = []
+                        if ".hwpx" in outs:
+                            have.append("지출결의서(.hwpx)")
+                        if ".xlsx" in outs:
+                            have.append("품의서(.xlsx)")
+                        nudge = (f"사용자가 지출결의서와 품의서를 둘 다 요청했습니다. "
+                                 f"지금 {'·'.join(have) if have else '만든 문서가 없습니다'}, "
+                                 f"빠진 {', '.join(missing)}도 같은 data로 hwpx_expense를 불러 만들어 주세요. "
+                                 "다시 묻지 말고 바로 만들고, 마지막 답에 두 파일 경로를 모두 적으세요.")
+                        nudge_json = json.dumps({"action": "multi_doc_nudge"}, ensure_ascii=False)
+                        repo.upsert_run_step(conn, run_id, step, nudge_json, nudge)
+                        step += 1
+                        repo.update_run(conn, run_id, step_no=step)
+                        _append_step(messages, nudge_json, nudge, cfg)
+                        continue
                 if step + 1 < max_steps:
                     nudge = _needs_verify_nudge(conn, run_id, cfg)
                     if nudge:
@@ -2431,6 +2613,13 @@ def execute_run(settings: Settings, run_id: str) -> None:
                         _append_step(messages, nudge_json, nudge, cfg)
                         continue
                 text = humanize_tool_names(plan.text.strip(), skill_name_map(conn))
+                # v0.7.3: 지출결의서·품의서를 둘 다 만들었으면 최종 답에 두 파일 경로가 모두 보이게 한다.
+                if wants_both_expense_docs(str(run.get("goal") or "")):
+                    outs = _expense_outputs(conn, run_id)
+                    for ext in (".hwpx", ".xlsx"):
+                        path_text = outs.get(ext) or ""
+                        if path_text and path_text not in text and Path(path_text).name not in text:
+                            text = (text.rstrip() + f"\n- {path_text}").strip()
                 saved = repo.add_message(conn, run["session_id"], "assistant", text, run_id=run_id)
                 repo.add_event(conn, run_id, "message", {"text": text, "message_id": saved["id"]})
                 _finish(conn, run_id, "completed", None, extra={"message_id": saved["id"]})
@@ -2496,6 +2685,18 @@ def execute_run(settings: Settings, run_id: str) -> None:
                             continue
                         plan = planner.Plan(action="tool_batch", calls=kept, thought=plan.thought)
                         plan_json = json.dumps(plan.as_dict(), ensure_ascii=False)
+
+            # (e-receipt) v0.7.3: 지정된 영수증이 있으면 폴더 탐색·다른 파일 읽기로 값을 대체하지 못하게 한다
+            if plan.action in ("tool", "tool_batch"):
+                receipt_obs, plan = _receipt_guard_observation(str(run.get("goal") or ""), plan)
+                if receipt_obs:
+                    plan_json = json.dumps(plan.as_dict(), ensure_ascii=False)
+                    _append_step(messages, plan_json, receipt_obs, cfg)
+                    repo.upsert_run_step(conn, run_id, step, plan_json, _obs_text(receipt_obs, cfg))
+                    step += 1
+                    repo.update_run(conn, run_id, step_no=step)
+                    continue
+                plan_json = json.dumps(plan.as_dict(), ensure_ascii=False)
 
             # (e-cache) v0.7.1: 같은 대화에서 이미 불러온 그룹·검색한 스킬 질문은 다시 실행하지 않고 1줄 캐시 안내
             if plan.action == "tool" and str(plan.tool or "") in ("tool_load", "skill_search"):
@@ -2807,7 +3008,8 @@ def execute_run(settings: Settings, run_id: str) -> None:
             repo.upsert_run_step(conn, run_id, step, plan_json, _obs_text(observation, cfg))
             step += 1
             repo.update_run(conn, run_id, step_no=step)
-            _append_step(messages, plan_json, observation, cfg)
+            obs_images = _observation_images(observation) if spec.name == "fs_read" else []
+            _append_step(messages, plan_json, observation, cfg, images=obs_images or None)
 
         if cfg.get("goal_mode"):
             _finish(conn, run_id, "failed", "max_steps_exceeded",

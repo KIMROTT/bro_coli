@@ -123,6 +123,18 @@ SNAPSHOT_SCRIPT = r"""(function(){/*BROCCOLI_SNAPSHOT*/
       push(fields[f]);
       if (vis.length >= 80) break;
     }
+    /* v0.7.3: Gmail '보내기'처럼 aria-label·data-tooltip·글자가 보내기/Send 인 버튼은
+       DOM 뒤쪽·상한(80) 밖에 밀리지 않도록 일반 클릭 요소보다 먼저 모은다. */
+    var sendSel = '[role="button"],button,div[data-tooltip]';
+    var sendCands = Array.prototype.slice.call(document.querySelectorAll(sendSel));
+    for (var s = 0; s < sendCands.length && vis.length < 80; s++) {
+      var se = sendCands[s];
+      var st = String((se.getAttribute('aria-label') || '') + ' ' + (se.getAttribute('data-tooltip') || '') + ' ' +
+                      (se.innerText || se.textContent || '')).replace(/\s+/g, ' ').trim();
+      if (!/(보내기|(^|[^a-z])send([^a-z]|$))/i.test(st)) continue;
+      if (!isVisible(se)) continue;
+      push(se);
+    }
     // 2) 그다음 클릭·선택할 수 있는 요소
     var all = Array.prototype.slice.call(document.querySelectorAll(sel));
     for (var k = 0; k < all.length && vis.length < 80; k++) {
@@ -1101,6 +1113,9 @@ class BrowserManager:
         self._guard = None
         self._binary = ""
         self._target_id = ""
+        # v0.7.3: 최상위 프레임 id — 서드파티/보조 iframe(hovercard 등)의 frameNavigated 가
+        # 현재 탭 URL(last_url)을 덮어쓰지 않도록 구분한다.
+        self._main_frame_id = ""
         self.keep_headful = False  # takeover 완료 후 로그인 세션을 유지하려고 헤드풀 창을 그대로 쓴다
         # v0.5.2 P1: 보안 로그인 — 금고 값 입력 시각·최근 로그인 카드 동의(호스트별)
         self._secret_filled_at: float | None = None
@@ -1279,6 +1294,7 @@ class BrowserManager:
             self._last_snapshot = None
             self.last_url = ""
             self.last_title = ""
+            self._main_frame_id = ""
             root = self.root_dir
             removed = False
             try:
@@ -1748,6 +1764,12 @@ class BrowserManager:
         for method in ("Page.enable", "Runtime.enable", "Network.enable"):
             self.call(method, session_id=self.session_id)
         try:
+            tree = self.call("Page.getFrameTree", {}, session_id=self.session_id)
+            frame = ((tree or {}).get("frameTree") or {}).get("frame") or {}
+            self._main_frame_id = str(frame.get("id") or "")
+        except BrowserError:
+            self._main_frame_id = ""
+        try:
             self.call("Browser.setDownloadBehavior", {"behavior": "deny"})
         except BrowserError:
             try:
@@ -1766,6 +1788,7 @@ class BrowserManager:
         self.session_id = ""
         self.headless = None
         self._target_id = ""
+        self._main_frame_id = ""
         if client is not None:
             # Browser.close = 정상 종료 요청. Chromium 이 쿠키·세션을 프로필에 flush 할 시간을 준다.
             try:
@@ -1904,15 +1927,24 @@ class BrowserManager:
         if method == "Page.frameNavigated":
             frame = params.get("frame") or {}
             url = str(frame.get("url") or "")
+            fid = str(frame.get("id") or "")
+            parent_id = str(frame.get("parentId") or "")
+            # v0.7.3: parentId 가 있거나 알려진 최상위 프레임 id 와 다르면 iframe(서브프레임)이다.
+            # Gmail hovercard(contacts.google.com/widget/hovercard/v2) 같은 보조 프레임이
+            # 현재 탭 URL·직접 조작 카드 사이트·요소 탐색 기준을 덮어쓰지 않게 한다.
+            is_main = (not parent_id) and (not self._main_frame_id or not fid or fid == self._main_frame_id)
+            if is_main and fid:
+                self._main_frame_id = fid
             if url and not url.startswith("about:"):
                 self._check_doc_url(url)
-            if url:
+            if is_main and url:
                 self.last_url = url
                 if url != "about:blank":
                     self._secret_filled_at = None   # 다른 페이지로 이동하면 비밀번호 입력 상태 해제
         elif method == "Network.requestWillBeSent":
             if params.get("type") == "Document":
                 url = str((params.get("request") or {}).get("url") or "")
+                # Network 이벤트는 last_url 을 바꾸지 않는다 — 서브프레임이어도 정책 검사만 한다.
                 if url and not url.startswith("about:"):
                     self._check_doc_url(url)
         elif method == "Page.javascriptDialogOpening":

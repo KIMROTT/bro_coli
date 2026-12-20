@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import difflib
+import io
 import os
 import re
 import shutil
@@ -13,7 +14,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ..core import checkpoints
+from ..core import checkpoints, ocr
 from ..db import repo
 from .base import ToolContext, ToolError, ToolSpec, register
 
@@ -222,6 +223,29 @@ def _fs_list(args: dict, ctx: ToolContext) -> dict:
     return {"path": str(folder), "count": len(items), "items": items, "truncated": len(entries) > MAX_LIST}
 
 
+IMAGE_READ_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".heic")
+
+
+def _ocr_ready_image(raw: bytes, suffix: str) -> tuple[bytes, str]:
+    """작은 사진 영수증도 글자가 읽히도록 키운 뒤(회색·대비 보정) OCR 에 넘긴 물리 바이트."""
+    try:
+        from PIL import Image, ImageEnhance, ImageOps
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+        width, height = im.size
+        longest = max(width, height)
+        if 0 < longest < 1100:
+            scale = 3 if longest < 600 else 2
+            im = im.resize((width * scale, height * scale), Image.LANCZOS)
+            gray = ImageEnhance.Contrast(ImageOps.grayscale(im)).enhance(1.5)
+            out = io.BytesIO()
+            gray.save(out, format="PNG")
+            return out.getvalue(), ".png"
+    except Exception:  # noqa: BLE001 — PIL 이 없거나 깨진 이미지면 원본 그대로
+        pass
+    return raw, suffix
+
+
 def _fs_read(args: dict, ctx: ToolContext) -> dict:
     path = resolve_path(ctx, args.get("path", ""), must_exist=True)
     if not path.is_file():
@@ -230,11 +254,31 @@ def _fs_read(args: dict, ctx: ToolContext) -> dict:
     if size > 5_000_000:
         raise ToolError("파일이 너무 커요(5MB 초과). 다른 방법으로 나눠 읽어 주세요.")
     try:
-        text = _decode(path.read_bytes())
+        raw = path.read_bytes()
     except OSError as exc:
         raise ToolError(f"파일을 읽지 못했어요: {exc}") from None
     limit = int(args.get("max_chars") or MAX_READ)
     limit = max(500, min(limit, MAX_READ))
+    # v0.7.3: 사용자가 영수증 이미지 경로를 직접 지정하면 바이너리 대신 OCR 글자를 돌려주고
+    # (비전 모델에는 같은 이미지를 함께 보내) 그 결과만 데이터로 쓰게 한다.
+    if path.suffix.lower() in IMAGE_READ_SUFFIXES:
+        text = ""
+        try:
+            if ocr.config_from(getattr(ctx, "conn", None)).get("enabled", True):
+                prepared, suffix = _ocr_ready_image(raw, path.suffix.lower())
+                text = ocr.image_to_text(prepared, suffix=suffix) or ""
+        except Exception:  # noqa: BLE001 — OCR 실패가 파일 읽기 자체를 막지 않는다
+            text = ""
+        return {"path": str(path), "size": size, "kind": "image", "image_path": str(path),
+                "ocr": bool(text), "text": text[:limit], "truncated": len(text) > limit,
+                "note": ("이미지 파일입니다. 아래 글자 추출(OCR) 결과와 함께 보이는 이미지가 사용자가 지정한 "
+                         "영수증의 실제 내용입니다. 이 내용만으로 날짜·거래처·금액을 판단하고 폴더의 다른 "
+                         ".json·임시 문서를 읽어 데이터를 대체하지 마세요. 읽지 못한 값은 지어내지 말고 "
+                         "ask_user로 확인하세요.")}
+    try:
+        text = _decode(raw)
+    except OSError as exc:
+        raise ToolError(f"파일을 읽지 못했어요: {exc}") from None
     return {"path": str(path), "size": size, "text": text[:limit], "truncated": len(text) > limit}
 
 
@@ -1088,7 +1132,24 @@ def _fs_plan_organize(args: dict, ctx: ToolContext) -> dict:
     }
 
 
-def _register() -> None:
+_SKILL_SUMMARY_NAMES = {
+    "expense-report": "영수증 정리", "hwpx-docs": "한글 문서", "folder-organizer": "폴더 정리",
+    "meeting-action-items": "회의록 정리", "youtube-content": "유튜브 요약",
+}
+
+
+def _summary_fs_read(a: dict) -> str:
+    """v0.7.3: 도구 칩에 skills/expense-report.md 같은 내부 스킬 경로·영문 슬러그를 노출하지 않는다."""
+    raw = str(a.get("path") or "").strip()
+    norm = raw.replace("\\", "/")
+    match = re.search(r"(?:^|/)skills/([a-z0-9_-]+)\.md$", norm, re.IGNORECASE)
+    if match:
+        slug = match.group(1).lower()
+        return f"{_SKILL_SUMMARY_NAMES.get(slug, '스킬 안내')} 안내 읽기"
+    return f"{raw} 읽기"
+
+
+def _register_fs() -> None:
     register(ToolSpec(
         name="fs_list",
         description="폴더 안의 파일·하위 폴더 목록을 본다(읽기 전용, 승인 불필요). path 를 생략하면 허용 폴더의 첫 곳.",
@@ -1105,7 +1166,7 @@ def _register() -> None:
             "max_chars": {"type": "integer", "minimum": 500, "maximum": 20000},
         }, "required": ["path"]},
         side_effect="read", handler=_fs_read,
-        summarize=lambda a: f"{a.get('path', '')} 읽기",
+        summarize=_summary_fs_read,
     ))
     register(ToolSpec(
         name="fs_search",
@@ -1236,4 +1297,4 @@ def _register() -> None:
         summarize=lambda a: f"{a.get('folder', '')} 정리 계획 세우기",
     ))
 
-_register()
+_register_fs()

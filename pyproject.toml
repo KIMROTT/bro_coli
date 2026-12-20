@@ -1,6 +1,6 @@
 [project]
 name = "broccoli"
-version = "0.7.2"
+version = "0.7.3"
 description = "브로콜리 — 내 PC 위에서 실제로 일하는 한국어 AI 에이전트 데스크톱 앱 (캐릭터: 콜리)"
 readme = "README.md"
 requires-python = ">=3.12"
