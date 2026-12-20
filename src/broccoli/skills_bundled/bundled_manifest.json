@@ -28,8 +28,8 @@
       "files": [
         {
           "path": "scripts/search_arxiv.py",
-          "sha256": "67d5d51b2751e9fde4b00aefec563ad3bfcc77565c70f385a46afd5779259458",
-          "bytes": 4388
+          "sha256": "1df8862b81cc727c092a6c5d11ee469b8bfadaf1cb63a8476490e8a1058173fa",
+          "bytes": 4274
         }
       ]
     },
@@ -1520,8 +1520,8 @@
       "files": [
         {
           "path": "scripts/maps_client.py",
-          "sha256": "ec9b4287afd6f853f29c0e43e7fb5bbcbf026b046d061e262aa4f5da34200b85",
-          "bytes": 47950
+          "sha256": "afaa2b4253d40ce2fdef09aac05d34613a757649d854d4ad0d1dbed0487b1a99",
+          "bytes": 46653
         }
       ]
     },

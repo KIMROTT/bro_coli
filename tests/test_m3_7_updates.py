@@ -51,7 +51,7 @@ def test_empty_repo_falls_back_to_default_repo(settings, monkeypatch):
 
 
 def test_default_repo_is_public_release_repo(settings, client, auth):
-    """업데이트 저장소 기본값 = 공개 배포 저장소 KIMROTT/bro_coli (소개 페이지 + Release 전용, 소스 코드 없음)."""
+    """업데이트 저장소 기본값 = 공개 저장소 KIMROTT/bro_coli (MIT 소스 + 소개 페이지 + 설치 파일 Releases)."""
     assert updates.DEFAULT_REPO == "KIMROTT/bro_coli" and updates.valid_repo(updates.DEFAULT_REPO)
     conn = _conn(settings)
     try:

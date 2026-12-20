@@ -1,0 +1,14 @@
+# 텍스트 파일은 LF 로 체크아웃한다.
+# Windows 기본값(core.autocrlf=true)으로 CRLF 가 되면 스킬 번들 매니페스트 해시·테스트가 깨진다.
+* text=auto eol=lf
+
+# 이미지·글꼴은 바이너리 그대로 둔다
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary

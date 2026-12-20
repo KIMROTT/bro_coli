@@ -115,7 +115,7 @@ def create_app(settings: Settings) -> FastAPI:
         "Content-Security-Policy": (
             "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; "
             "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; "
-            "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'"),
+            "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'"),
     }
 
     @app.middleware("http")

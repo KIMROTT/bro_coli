@@ -171,7 +171,7 @@ def test_landing_download_buttons_point_to_github_release():
     # 앱 업데이트 확인 기본 저장소(updates.repo)와 배포 저장소가 같아야 한다
     assert updates.DEFAULT_REPO == "KIMROTT/bro_coli"
     assert url.startswith(f"https://github.com/{updates.DEFAULT_REPO}/releases/")
-    # 공개 저장소에는 소스 코드가 없다 — 랜딩 폴더에 앱 코드/테스트가 없어야 한다
+    # 소개 페이지 폴더(docs/landing)에는 앱 코드/테스트가 없어야 한다
     landing = ROOT / "docs" / "landing"
     assert not any(landing.rglob("*.py"))
     assert not (landing / "src").exists()

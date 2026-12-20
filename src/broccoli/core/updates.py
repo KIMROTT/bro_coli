@@ -1,7 +1,8 @@
 """업데이트 확인 + 인앱 원클릭 자동 업데이트 — GitHub Releases 최신 릴리스와 앱 버전 비교 (M3-7 · v0.5.3).
 
 - `updates.check`(기본 true) · `updates.repo`("owner/repo", 기본 `KIMROTT/bro_coli`)
-- 업데이트 저장소는 공개 배포 저장소(소개 페이지 + 설치 파일 Release)다 — 소스 코드는 올리지 않는다.
+- 업데이트 저장소는 공개 저장소(KIMROTT/bro_coli)다 — MIT 라이선스로 소스 코드와 소개 페이지(GitHub Pages),
+  설치 파일(Releases)을 함께 공개한다. Releases 의 최신 비초안·비사전 배포 릴리스에서 설치 파일과 SHA-256 을 읽는다.
 - repo 를 비워 두면 네트워크를 부르지 않고 "배포 저장소가 아직 설정되지 않았어요" 안내만 돌려준다.
 - 하루 1회 앱 시작 뒤 백그라운드 확인 + 설정 [지금 확인]. 결과는 `updates.last_check` 에 캐시.
 - v0.5.3: 새 버전이 있고 릴리스에 `Broccoli-Setup-*.exe` + SHA-256 이 있으면 설정 화면에 [지금 업데이트] 를 띄운다.
@@ -30,7 +31,7 @@ from ..config import APP_VERSION
 from ..db import repo
 
 LAST_CHECK_KEY = "updates.last_check"
-DEFAULT_REPO = "KIMROTT/bro_coli"   # 공개 배포 저장소(소개 페이지 GitHub Pages + 설치 파일 Release)
+DEFAULT_REPO = "KIMROTT/bro_coli"   # 공개 저장소(MIT 소스 + 소개 페이지 GitHub Pages + 설치 파일 Releases)
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 CACHE_TTL_HOURS = 24
 API_URL = "https://api.github.com/repos/{repo}/releases/latest"
