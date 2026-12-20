@@ -1,0 +1,38 @@
+name: 새 스킬 제안
+description: 브로콜리에 추가하면 좋을 한국어 기본 스킬을 제안해 주세요.
+title: "[스킬] "
+labels: ["skill"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: 스킬 이름
+      placeholder: 예) 경비 정산 도우미
+    validations:
+      required: true
+  - type: textarea
+    id: situation
+    attributes:
+      label: 어떤 상황에서 쓰나요?
+      description: 사용자가 어떤 말을 했을 때 이 스킬이 필요할지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 처리 절차와 결과물
+      description: 어떤 순서로 일하고, 어떤 파일이나 답을 만들면 되는지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: cautions
+    attributes:
+      label: 주의할 점 (선택)
+      description: 지어내면 안 되는 값, 승인이 필요한 작업, 개인정보 처리 등
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: 확인
+      options:
+        - label: 개인정보나 비밀값을 적지 않았습니다.
+          required: true

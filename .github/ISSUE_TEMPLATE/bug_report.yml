@@ -1,0 +1,53 @@
+name: 버그 신고
+description: 앱이 예상과 다르게 동작할 때 알려 주세요.
+title: "[버그] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        도와주셔서 감사합니다. API 키·비밀번호·개인 폴더 경로·대화 DB 파일은 적지 마세요.
+        화면을 가릴 때는 불투명한 검은 박스만 사용해 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: 앱 버전
+      description: 설정 › 앱 정보에 보이는 버전을 적어 주세요.
+      placeholder: v0.7.2
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 버전
+      placeholder: Windows 11 23H2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 단계
+      description: 어떤 순서로 했을 때 문제가 생겼는지 적어 주세요.
+      placeholder: |
+        1. 1턴에 영수증 이미지를 첨부하고 "지출결의서를 만들어 줘"라고 보냄
+        2. 2턴에 "다운로드에 저장해줘"라고 보냄
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 결과
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 추가 정보 (선택)
+      description: 사용한 AI 모델, 스크린샷, 오류 메시지가 있으면 적어 주세요. 비밀값은 가려 주세요.

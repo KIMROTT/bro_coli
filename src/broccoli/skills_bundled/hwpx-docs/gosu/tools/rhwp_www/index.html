@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'함초롬돋움';src:url(hcrdotum-normal.woff);font-weight:400}
+@font-face{font-family:'함초롬돋움';src:url(hcrdotum-normal.woff);font-weight:700}
+@font-face{font-family:'HCR Dotum';src:url(hcrdotum-normal.woff);font-weight:400}
+@font-face{font-family:'HCR Dotum';src:url(hcrdotum-normal.woff);font-weight:700}
+@font-face{font-family:'HY헤드라인M';src:url(hcrdotum-normal.woff);font-weight:400}@font-face{font-family:'HY헤드라인M';src:url(hcrdotum-normal.woff);font-weight:700}
+body{font-family:'함초롬돋움'}
+</style></head><body><span style="font-family:'함초롬돋움'">가</span><span style="font-family:'함초롬돋움';font-weight:700">가</span>
+<script type="module">
+import init, { HwpDocument } from './rhwp.js';
+const cv = document.createElement('canvas'); const ctx = cv.getContext('2d');
+globalThis.measureTextWidth = (font, text) => { ctx.font = font; return ctx.measureText(text).width; };
+window.run = async (name) => {
+  await document.fonts.ready;
+  await init();
+  const buf = new Uint8Array(await (await fetch(name)).arrayBuffer());
+  const doc = new HwpDocument(buf);
+  const n = doc.pageCount();
+  const svgs = [];
+  for (let i = 0; i < n; i++) svgs.push(doc.renderPageSvg(i));
+  return {n, svgs};
+};
+window.ready = true;
+</script></body></html>

@@ -1,0 +1,1015 @@
+section	key	type	default	verdict	note
+model	model	str	""	있음	llm.primary_model 로 동일
+providers	providers	dict-empty	{}	있음	providers.<id>.base_url + DPAPI 금고로 동일
+fallback_providers	fallback_providers	list	[]	변형	브로콜리는 llm.fallback_model 1개 → 순서 있는 목록으로 확장 권장
+fallback	fallback.min_switch_reset_seconds	int	0	제외	게이트웨이 레이트리밋 대기
+credential_pool_strategies	credential_pool_strategies	dict-empty	{}	제외	키 여러 개 로테이션 — 1인 데스크톱엔 불필요
+toolsets	toolsets	list	["hermes-cli"]	제외	브로콜리 도구는 스킬/MCP 단위 on·off 로 이미 제어
+database	database.journal_mode	str	"wal"	있음	WAL
+database	database.wal_autocheckpoint	NoneType	null	변형	체크포인트 주기
+database	database.journal_size_limit	NoneType	null	변형	WAL 크기 상한
+runtime	runtime.nofile_soft_limit	int	4096	제외	서버 fd/arena 튜닝
+runtime	runtime.malloc_arena_max	int	4	제외	서버 fd/arena 튜닝
+runtime	runtime.disk_reserve_mb	int	16	제외	서버 fd/arena 튜닝
+max_concurrent_sessions	max_concurrent_sessions	NoneType	null	제외	단일 사용자 로컬 앱
+max_live_sessions	max_live_sessions	int	16	제외	단일 사용자 로컬 앱
+session	session.terminal_continue	bool	true	제외	터미널 세션 이어하기
+attachments	attachments.storage	str	"hermes-home"	변형	첨부 저장 위치 — 이미지·파일 입력 도입 시
+agent	agent.max_turns	NoneType	null	있음	run.max_steps(기본 12)
+agent	agent.budget_warning_ratio	NoneType	null	이식	턴 상한 임박 경고(model-visible) — run.max_steps 와 연동
+agent	agent.run_budget_seconds	NoneType	null	이식	한 실행 최대 시간(초) 상한
+agent	agent.gateway_timeout	int	1800	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.gateway_turn_lease_timeout	int	5	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.agent_cache.max_size	int	128	제외	게이트웨이 에이전트 캐시
+agent	agent.agent_cache.idle_ttl_secs	int	3600	제외	게이트웨이 에이전트 캐시
+agent	agent.agent_cache.memory_high_mb	str	"auto"	제외	게이트웨이 에이전트 캐시
+agent	agent.agent_cache.max_evictions_per_pass	int	16	제외	게이트웨이 에이전트 캐시
+agent	agent.agent_cache.protect_recent	int	8	제외	게이트웨이 에이전트 캐시
+agent	agent.restart_drain_timeout	int	0	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.cron_drain_timeout	int	30	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.restart_after_turn_timeout	int	1800	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.build_wait_timeout	int	600	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.api_max_retries	int	3	이식	공급자 호출 재시도 횟수
+agent	agent.codex_request_compression	bool	true	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.auto_recovery_cycles	int	5	변형	빈 응답·끊김 시 자동 재시도 횟수
+agent	agent.stream_drain_timeout	float	2.0	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.empty_response_guard.enabled	bool	true	이식	빈 응답 반복 감지
+agent	agent.empty_response_guard.cost_threshold_usd	float	0.25	이식	빈 응답 가드 비용 임계
+agent	agent.service_tier	str	""	제외	OpenAI service_tier
+agent	agent.fast_auto_seconds	int	60	제외	게이트웨이 자동 전환
+agent	agent.text_verbosity	str	""	변형	응답 길이 지시(low/medium/high)
+agent	agent.daybreak	bool	false	제외	내부 플래그
+agent	agent.tool_use_enforcement	str	"auto"	이식	★ '말만 하지 말고 도구로 실행' 프롬프트 지침 — 모델명 게이트 auto
+agent	agent.execution_guidance	str	"auto"	이식	★ 실행 규율 프롬프트(계산·검증·수치 확인) — auto/true/false/모델 목록
+agent	agent.intent_ack_continuation	str	"auto"	변형	'알겠습니다'만 하고 끝내는 응답 이어가기
+agent	agent.stall_guards	bool	true	이식	동일 호출 반복 시 정지 가드
+agent	agent.task_completion_guidance	bool	true	이식	★ '끝까지 해내기' 지침(모든 모델)
+agent	agent.parallel_tool_call_guidance	bool	true	변형	병렬 호출 지침 — 브로콜리는 1스텝 1도구 JSON이라 문구 조정 필요
+agent	agent.environment_probe	bool	true	변형	환경 한 줄(OS·셸) 프롬프트 주입
+agent	agent.bot_mode_protocol	bool	true	제외	봇 모드
+agent	agent.environment_hint	str	""	이식	사용자 지정 환경 힌트 문장
+agent	agent.coding_context	str	"auto"	변형	코딩 작업 맥락 자동 주입
+agent	agent.coding_instructions	str	""	이식	코딩 지침 문장
+agent	agent.verify_guidance	bool	true	이식	작업 후 검증 안내
+agent	agent.max_verify_nudges	int	3	이식	검증 재촉 최대 횟수
+agent	agent.verify_on_stop	bool	false	이식	★ 코드 수정 후 검증 없이 끝내려 하면 한 번 더 검증하게
+agent	agent.gateway_timeout_warning	int	900	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.clarify_timeout	int	90	이식	ask_user(질문 카드) 무응답 만료 — 현재 무기한
+agent	agent.gateway_notify_interval	int	180	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.session_stall_timeout	int	300	변형	게이트웨이 정지 타임아웃
+agent	agent.sanitizer_heal_escalation_threshold	int	3	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.reconnect_attention_after	int	7200	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.gateway_auto_continue_freshness	int	3600	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.gateway_startup_restore_drain_timeout	int	30	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.gateway_startup_warmup_timeout	int	20	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.local_stream_stale_timeout	int	900	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.stream_max_lifetime	int	0	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.image_input_mode	str	"auto"	변형	이미지 입력 지원 시(auto/on/off)
+agent	agent.audio_input_mode	str	"auto"	제외	오디오 입력 없음
+agent	agent.video_input_mode	str	"auto"	제외	비디오 입력 없음
+agent	agent.disabled_toolsets	list	[]	변형	도구 묶음 끄기
+agent	agent.reasoning_overrides	dict-empty	{}	제외	모델별 추론 강도 오버라이드
+agent	agent.reasoning_echo	bool	false	제외	추론 과정 에코
+agent	agent.turn_liveness.timeout_s	float	600.0	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+agent	agent.turn_liveness.poll_s	float	15.0	변형	섞여 있음 — 프롬프트 지침 계열은 이식, 게이트웨이 계열은 제외
+terminal	terminal.backend	str	"local"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.modal_mode	str	"auto"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.degraded_mode	str	"warn"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.cwd	str	"."	있음	허용 폴더 기준
+terminal	terminal.temp_dir	str	""	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.font_family	str	""	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.timeout	int	180	있음	shell_exec timeout
+terminal	terminal.daemon_term_grace_seconds	float	2.0	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.oneshot_completion_wait_seconds	float	600.0	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.process_wait_auto_notify	bool	true	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.env_passthrough	list	[]	변형	전달할 환경변수 허용 목록
+terminal	terminal.client_env_passthrough	list	[]	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.sync_back_max_bytes	int	2147483648	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.home_mode	str	"auto"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.shell_init_files	list	[]	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.auto_source_bashrc	bool	true	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_image	str	"nousresearch/hermes-sandbox:desktop"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_forward_env	list	[]	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_env	dict-empty	{}	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.modal_image	str	"nousresearch/hermes-sandbox:desktop"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.daytona_image	str	"nousresearch/hermes-sandbox:desktop"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.vercel_image	str	"vercel/sandbox/universal:latest"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.vercel_runtime	str	""	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.container_cpu	int	1	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.container_memory	int	5120	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.container_disk	int	51200	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.container_persistent	bool	true	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_volumes	list	[]	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_mount_cwd_to_workspace	bool	false	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_network	bool	true	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_extra_args	list	[]	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_shm_size	str	"1g"	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_run_as_host_user	bool	false	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_snap_compat	bool	false	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.docker_shared_container_key	str	""	제외	도커/모달/데이토나 샌드박스 백엔드
+terminal	terminal.persistent_shell	bool	true	변형	지속 셸 세션 — 현재 매 호출 새 프로세스
+web	web.backend	str	""	변형	검색/추출 백엔드 선택 설정화
+web	web.search_backend	str	""	변형	검색 엔진 선택
+web	web.extract_backend	str	""	변형	본문 추출기 선택
+web	web.extract_char_limit	int	15000	이식	본문 최대 15,000자
+web	web.keyless_fallback	bool	true	있음	keenable→Bing→DDG 체인
+web	web.keyless_rescue	bool	true	있음	키 없이 동작하는 폴백
+web	web.provider_tier	dict-empty	{}	제외	유료 등급 선택
+web	web.cache_enabled	bool	true	이식	★ web_search/fetch_url 결과 캐시(TTL)
+web	web.cache_ttl_minutes	int	20	이식	20분
+web	web.cache_exempt_hosts	list	[]	이식	캐시 제외 호스트
+browser	browser.inactivity_timeout	int	120	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.command_timeout	int	30	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.headed	bool	false	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.allow_private_urls	bool	false	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.engine	str	"auto"	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.executable_path	str	""	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.user_data_dir	str	""	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.chromium_args	list	[]	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.auto_local_for_private_urls	bool	true	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.cdp_url	str	""	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.use_real_profile	bool	false	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.real_profile_autoclose	bool	false	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.real_profile_pin	str	""	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.dialog_policy	str	"must_respond"	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.dialog_timeout_s	int	300	제외	브라우저 자동화 도구 없음(브로콜리)
+browser	browser.camofox	dict-empty	{}	제외	브라우저 자동화 도구 없음(브로콜리)
+worktree_min_free_gb	worktree_min_free_gb	int	2	제외	git worktree 전용
+worktrees	worktrees.archive_dirty	bool	true	제외	git worktree 전용
+worktrees	worktrees.archive_max_file_mb	int	50	제외	git worktree 전용
+worktrees	worktrees.archive_retention_days	int	30	제외	git worktree 전용
+worktrees	worktrees.max_total_gb	int	0	제외	git worktree 전용
+worktrees	worktrees.install_state_retention_days	int	14	제외	git worktree 전용
+checkpoints	checkpoints.enabled	bool	false	있음	file_checkpoints(run 단위)
+checkpoints	checkpoints.max_snapshots	int	20	제외	shadow git 스냅샷 전용
+checkpoints	checkpoints.max_total_size_mb	int	500	이식	체크포인트 폴더 500MB 상한 + 오래된 것 정리
+checkpoints	checkpoints.max_file_size_mb	int	10	있음	5MB 초과 파일은 건너뜀
+checkpoints	checkpoints.auto_prune	bool	true	이식	자동 정리
+checkpoints	checkpoints.retention_days	int	7	이식	7일 보관
+checkpoints	checkpoints.min_interval_hours	int	24	제외	shadow git 스냅샷 주기
+context_file_max_chars	context_file_max_chars	NoneType	null	변형	프로젝트 지침 파일(AGENTS.md 류) 자동 주입 — 없음
+context_file_read_timeout	context_file_read_timeout	float	5.0	변형	위와 함께
+file_read_max_chars	file_read_max_chars	int	100000	있음	fs_read MAX_READ=20000
+mcp_discovery_timeout	mcp_discovery_timeout	float	1.5	이식	tools/list 타임아웃
+mcp_single_query_discovery_timeout	mcp_single_query_discovery_timeout	float	15.0	제외	게이트웨이 단일 쿼리 발견
+mcp	mcp.auto_reload_on_config_change	bool	true	있음	서버 추가/삭제 즉시 반영
+mcp	mcp.discovery_concurrency	int	4	변형	여러 서버 병렬 발견
+tool_output	tool_output.max_bytes	int	50000	이식	도구 결과 50KB 상한
+tool_output	tool_output.max_lines	int	2000	이식	2,000줄 상한
+tool_output	tool_output.max_line_length	int	2000	이식	줄 길이 2,000자 상한
+tool_loop_guardrails	tool_loop_guardrails.warnings_enabled	bool	true	이식	★ 반복 실패 경고 문구 주입
+tool_loop_guardrails	tool_loop_guardrails.hard_stop_enabled	bool	false	이식	★ 하드스톱(기본 꺼짐)
+tool_loop_guardrails	tool_loop_guardrails.non_interactive_hard_stop_enabled	bool	true	제외	무인 세션 전용
+tool_loop_guardrails	tool_loop_guardrails.warn_after.exact_failure	int	2	이식	같은 호출 2회 실패 → 경고
+tool_loop_guardrails	tool_loop_guardrails.warn_after.same_tool_failure	int	3	이식	같은 도구 3회 실패 → 경고
+tool_loop_guardrails	tool_loop_guardrails.warn_after.idempotent_no_progress	int	2	이식	읽기 도구 같은 결과 2회 → 경고
+tool_loop_guardrails	tool_loop_guardrails.hard_stop_after.exact_failure	int	5	이식	5회
+tool_loop_guardrails	tool_loop_guardrails.hard_stop_after.same_tool_failure	int	8	이식	8회
+tool_loop_guardrails	tool_loop_guardrails.hard_stop_after.idempotent_no_progress	int	5	이식	5회
+tool_loop_guardrails	tool_loop_guardrails.loop_caps.max_web_searches	int	50	이식	한 실행 웹 검색 상한
+tool_loop_guardrails	tool_loop_guardrails.loop_caps.max_subagents	int	50	제외	서브에이전트 없음
+compression	compression.enabled	bool	true	있음	core/compression.py
+compression	compression.checkpoint_required	bool	false	제외	메모리 프로바이더 체크포인트 전제
+compression	compression.progress_notices	bool	false	있음	'긴 대화 N개를 요약했어요' notice
+compression	compression.threshold	float	0.5	변형	브로콜리: 오래된 6개+3,000자 → 토큰 기반으로
+compression	compression.threshold_tokens	NoneType	null	변형	토큰 임계 직접 지정
+compression	compression.target_ratio	float	0.2	변형	압축 후 남길 비율
+compression	compression.tail_mode	str	"lean"	제외	게이트웨이 꼬리 모드
+compression	compression.protect_last_n	int	20	있음	최근 12개 원문 유지
+compression	compression.min_tail_user_messages	int	1	이식	최소 사용자 메시지 보존
+compression	compression.max_attempts	int	3	이식	요약 실패 재시도
+compression	compression.proactive_prune_tokens	int	0	제외	게이트웨이
+compression	compression.proactive_prune_min_result_chars	int	8000	제외	게이트웨이
+compression	compression.proactive_prune_min_reclaim_tokens	int	4096	제외	게이트웨이
+compression	compression.micro_compact	bool	false	변형	턴마다 가벼운 미세 압축
+compression	compression.micro_compact_every_n_turns	int	1	변형	브로콜리 기본 압축 있음 → 토큰 기반 임계·보호 구간 파라미터만 차용
+compression	compression.micro_compact_defrag_threshold_tokens	int	2000	변형	브로콜리 기본 압축 있음 → 토큰 기반 임계·보호 구간 파라미터만 차용
+compression	compression.hygiene_hard_message_limit	int	5000	제외	게이트웨이
+compression	compression.hygiene_timeout_seconds	int	30	제외	게이트웨이
+compression	compression.hygiene_total_ceiling_seconds	int	600	제외	게이트웨이
+compression	compression.hygiene_failure_cooldown_seconds	int	300	제외	게이트웨이
+compression	compression.hygiene_max_turn_hold_seconds	int	10	제외	게이트웨이
+compression	compression.context_timeout_seconds	int	120	제외	게이트웨이
+compression	compression.context_total_ceiling_seconds	int	600	제외	게이트웨이
+compression	compression.protect_first_n	int	3	이식	첫 N개(요청·첫 답) 보호
+compression	compression.abort_on_summary_failure	bool	false	이식	요약 실패 시 압축 중단
+compression	compression.codex_gpt55_autoraise	bool	true	제외	Codex 전용
+compression	compression.codex_gpt55_autoraise_notice	bool	true	제외	Codex 전용
+compression	compression.codex_app_server_auto	str	"native"	제외	Codex 전용
+compression	compression.codex_responses_native	str	"auto"	제외	Codex 전용
+compression	compression.codex_responses_compact_threshold	NoneType	null	제외	Codex 전용
+compression	compression.in_place	bool	true	제외	게이트웨이
+compression	compression.model_thresholds	dict-empty	{}	제외	모델별 임계
+compression	compression.idle_compact_after_seconds	int	0	제외	게이트웨이
+compression	compression.prepare_ahead	bool	true	제외	게이트웨이
+prompt_caching	prompt_caching.cache_ttl	str	"auto"	변형	Anthropic cache_control TTL·OpenAI 자동 캐시 힌트
+prompt_caching	prompt_caching.route_ttl_ceilings	dict-empty	{}	제외	게이트웨이
+openrouter	openrouter.response_cache	bool	true	제외	OpenRouter 전용
+openrouter	openrouter.response_cache_ttl	int	300	제외	OpenRouter 전용
+openrouter	openrouter.min_coding_score	float	0.65	제외	OpenRouter 전용
+bedrock	bedrock.region	str	""	제외	AWS Bedrock 전용
+bedrock	bedrock.discovery.enabled	bool	true	제외	AWS Bedrock 전용
+bedrock	bedrock.discovery.provider_filter	list	[]	제외	AWS Bedrock 전용
+bedrock	bedrock.discovery.refresh_interval	int	3600	제외	AWS Bedrock 전용
+bedrock	bedrock.guardrail.guardrail_identifier	str	""	제외	AWS Bedrock 전용
+bedrock	bedrock.guardrail.guardrail_version	str	""	제외	AWS Bedrock 전용
+bedrock	bedrock.guardrail.stream_processing_mode	str	"async"	제외	AWS Bedrock 전용
+bedrock	bedrock.guardrail.trace	str	"disabled"	제외	AWS Bedrock 전용
+auxiliary	auxiliary.transient_retries	int	2	이식	보조 모델 일시 오류 재시도 2회
+auxiliary	auxiliary.free_only	bool	false	제외	무료 모델만
+auxiliary	auxiliary.openrouter_model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.stream_only_base_urls	list	[]	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.vision.provider	str	"auto"	변형	이미지 입력 도입 시
+auxiliary	auxiliary.vision.model	str	""	변형	이미지 입력 도입 시
+auxiliary	auxiliary.vision.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.vision.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.vision.timeout	int	120	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.vision.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.vision.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.vision.download_timeout	int	30	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.compression.provider	str	"auto"	있음	llm.aux_model 사용
+auxiliary	auxiliary.compression.model	str	""	있음	llm.aux_model 사용
+auxiliary	auxiliary.compression.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.compression.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.compression.timeout	int	120	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.compression.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.compression.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.compression.no_progress_timeout	NoneType	null	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.approval.provider	str	"auto"	제외	LLM 승인 판정관
+auxiliary	auxiliary.approval.model	str	""	제외	LLM 승인 판정관
+auxiliary	auxiliary.approval.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.approval.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.approval.timeout	int	30	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.approval.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.approval.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.review.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.review.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.review.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.review.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.review.api_mode	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.mcp.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.mcp.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.mcp.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.mcp.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.mcp.timeout	int	30	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.mcp.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.mcp.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.enabled	bool	true	있음	세션 제목 자동 생성
+auxiliary	auxiliary.title_generation.model_upgrade_enabled	bool	true	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.prefer_fast_model	bool	false	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.timeout	int	30	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.title_generation.language	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.memory_query_rewrite.provider	str	"auto"	변형	기억 검색 질의 재작성
+auxiliary	auxiliary.memory_query_rewrite.model	str	""	변형	기억 검색 질의 재작성
+auxiliary	auxiliary.memory_query_rewrite.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.memory_query_rewrite.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.memory_query_rewrite.timeout	int	8	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.memory_query_rewrite.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.tts_audio_tags.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.tts_audio_tags.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.tts_audio_tags.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.tts_audio_tags.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.tts_audio_tags.timeout	int	30	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.tts_audio_tags.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.tts_audio_tags.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.voice_chat.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.voice_chat.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.voice_chat.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.voice_chat.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.voice_chat.timeout	int	120	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.voice_chat.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.voice_chat.reasoning_effort	str	"none"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.triage_specifier.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.triage_specifier.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.triage_specifier.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.triage_specifier.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.triage_specifier.timeout	int	120	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.triage_specifier.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.triage_specifier.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.kanban_decomposer.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.kanban_decomposer.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.kanban_decomposer.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.kanban_decomposer.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.kanban_decomposer.timeout	int	180	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.kanban_decomposer.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.kanban_decomposer.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.profile_describer.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.profile_describer.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.profile_describer.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.profile_describer.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.profile_describer.timeout	int	60	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.profile_describer.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.profile_describer.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.goal_judge.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.goal_judge.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.goal_judge.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.goal_judge.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.goal_judge.timeout	int	60	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.goal_judge.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.goal_judge.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.group_router.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.group_router.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.group_router.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.group_router.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.group_router.timeout	int	20	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.group_router.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.group_router.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.curator.provider	str	"auto"	이식	큐레이터 정리 호출도 보조 모델
+auxiliary	auxiliary.curator.model	str	""	이식	큐레이터 정리 호출도 보조 모델
+auxiliary	auxiliary.curator.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.curator.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.curator.timeout	int	600	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.curator.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.curator.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.monitor.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.monitor.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.monitor.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.monitor.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.monitor.timeout	int	60	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.monitor.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.monitor.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.enabled	bool	true	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.timeout	int	120	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.background_review.reasoning_effort	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_reference.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_reference.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_reference.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_reference.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_reference.timeout	int	900	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_reference.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_aggregator.provider	str	"auto"	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_aggregator.model	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_aggregator.base_url	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_aggregator.api_key	str	""	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_aggregator.timeout	int	900	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+auxiliary	auxiliary.moa_aggregator.extra_body	dict-empty	{}	변형	작업별 보조 모델 슬롯 19종 — 브로콜리는 aux_model 하나. 작업별로 쪼개면 비용 절감
+display	display.compact	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.personality	str	""	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.resume_display	str	"full"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.resume_exchanges	int	10	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.resume_max_user_chars	int	300	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.resume_max_assistant_chars	int	200	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.resume_max_assistant_lines	int	3	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.resume_skip_tool_only	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.busy_input_mode	str	"interrupt"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.busy_steer_ack_enabled	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.cli_multiline_shortcuts	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.interface	str	"cli"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.cli_layout	str	"modern"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.answer_wrap	str	"word"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.tui_native	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.tui_auto_resume_recent	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.resume_last_session	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.tui_agents_nudge	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.bell_on_complete	bool	false	이식	완료 알림음(선택)
+display	display.bell_on_prompt	bool	false	제외	입력 대기 벨(CLI)
+display	display.program_status	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.program_resume	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.show_reasoning	bool	true	변형	'생각' 펼쳐 보기
+display	display.reasoning_full	bool	false	변형	생각 전문 표시
+display	display.memory_notifications	str	"on"	있음	'기억에 저장했어요' 노트
+display	display.background_process_notifications	str	"concise"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.streaming	bool	false	이식	→ streaming 섹션과 함께
+display	display.timestamps	bool	false	이식	말풍선 시각 표시
+display	display.timestamp_format	str	"%H:%M"	이식	시각 형식(%H:%M)
+display	display.final_response_markdown	str	"strip"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.persistent_output	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.persistent_output_max_lines	int	200	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.cli_rebuild_scrollback_on_redraw	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.persist_prompts	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.inline_diffs	bool	true	있음	승인 카드 diff 미리보기(에디트 미리보기)
+display	display.inline_images	str	"auto"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.file_mutation_verifier	bool	true	변형	파일 변경 검증기
+display	display.credits_notices	bool	true	제외	크레딧 공지
+display	display.turn_completion_explainer	bool	true	변형	턴 완료 설명
+display	display.show_cost	bool	false	이식	답변별 토큰·비용 표시(usage 테이블 있음)
+display	display.battery	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.focus_view	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.focus_saved_tool_progress	str	"all"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.skin	str	"default"	제외	브로콜리 자체 테마(라이트/다크/시스템)
+display	display.language	str	"en"	있음	한국어 고정
+display	display.tui_status_indicator	str	"kaomoji"	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.cli_refresh_interval	float	1.0	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.vim_mode	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.user_message_preview.first_lines	int	2	제외	CLI 접기
+display	display.user_message_preview.last_lines	int	2	제외	CLI 접기
+display	display.interim_assistant_messages	bool	true	변형	중간 진행 메시지 표시
+display	display.suppress_warning_notifications	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.show_commentary	bool	true	변형	중간 코멘트 표시
+display	display.tool_progress_command	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.tool_preview_length	int	0	이식	도구 인자 미리보기 길이(0=기본)
+display	display.friendly_tool_labels	bool	true	이식	도구 이름을 친근한 한국어 라벨로
+display	display.turn_summary	bool	true	이식	한 턴 요약 한 줄(시간·파일 수·도구 수)
+display	display.spinner_token_flow	bool	true	변형	생성 중 토큰 수 표시
+display	display.tool_progress_grouping	str	"accumulate"	이식	단계 칩 묶기(accumulate)
+display	display.status_phrases	dict-empty	{}	변형	상태 문구 사전 — 콜리 말투로
+display	display.reasoning_style	str	"code"	제외	CLI 코드블록 스타일
+display	display.ephemeral_system_ttl	int	0	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.platforms.telegram.streaming	bool	true	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.platforms.discord.streaming	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.platforms.slack.streaming	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.runtime_footer.enabled	bool	false	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.runtime_footer.fields	list	["model", "context_pct", "cwd"]	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.status_bar.fields	list	[]	제외	CLI/TUI 전용 표시 옵션 — 웹 UI 에 맞는 키만 아래에서 따로 이식/변형 표시
+display	display.pet.enabled	bool	false	제외	CLI 펫
+display	display.pet.slug	str	""	제외	CLI 펫
+display	display.pet.render_mode	str	"auto"	제외	CLI 펫
+display	display.pet.scale	float	0.33	제외	CLI 펫
+display	display.pet.unicode_cols	int	0	제외	CLI 펫
+webapp	webapp.enabled	bool	false	제외	웹 대시보드 서버
+webapp	webapp.host	str	"127.0.0.1"	제외	웹 대시보드 서버
+webapp	webapp.port	int	9120	제외	웹 대시보드 서버
+webapp	webapp.public_url	str	""	제외	웹 대시보드 서버
+dashboard	dashboard.theme	str	"default"	제외	웹 대시보드
+dashboard	dashboard.turn_isolation	bool	false	제외	웹 대시보드
+dashboard	dashboard.compute_host_heartbeat_secs	int	15	제외	웹 대시보드
+dashboard	dashboard.compute_host_respawn_max	int	3	제외	웹 대시보드
+dashboard	dashboard.show_token_analytics	bool	false	제외	웹 대시보드
+dashboard	dashboard.trusted_proxies	list	[]	제외	웹 대시보드
+dashboard	dashboard.ws_ping_interval	float	20.0	제외	웹 대시보드
+dashboard	dashboard.ws_ping_timeout	float	20.0	제외	웹 대시보드
+dashboard	dashboard.ws_orphan_reap_grace_s	float	20.0	제외	웹 대시보드
+dashboard	dashboard.ws_orphan_activity_stale_s	float	600.0	제외	웹 대시보드
+dashboard	dashboard.startup_orphan_sweep	bool	true	제외	웹 대시보드
+dashboard	dashboard.oauth.client_id	str	""	제외	웹 대시보드
+dashboard	dashboard.oauth.portal_url	str	""	제외	웹 대시보드
+dashboard	dashboard.basic_auth.username	str	""	제외	웹 대시보드
+dashboard	dashboard.basic_auth.password_hash	str	""	제외	웹 대시보드
+dashboard	dashboard.basic_auth.password	str	""	제외	웹 대시보드
+dashboard	dashboard.basic_auth.secret	str	""	제외	웹 대시보드
+dashboard	dashboard.basic_auth.session_ttl_seconds	int	0	제외	웹 대시보드
+dashboard	dashboard.session_token_auth.enabled	bool	true	제외	웹 대시보드
+dashboard	dashboard.drain_auth.scope	str	"drain"	제외	웹 대시보드
+dashboard	dashboard.drain_auth.min_secret_chars	int	43	제외	웹 대시보드
+dashboard	dashboard.public_url	str	""	제외	웹 대시보드
+privacy	privacy.redact_pii	bool	false	변형	PII 마스킹 옵션
+tts	tts.provider	str	"edge"	변형	edge(무료·키 없음) 추천
+tts	tts.keep_warm_seconds	int	60	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.streaming.min_len	int	20	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.edge.voice	str	"en-US-AriaNeural"	변형	한국어 음성 ko-KR-SunHiNeural 등
+tts	tts.elevenlabs.voice_id	str	"pNInz6obpgDQGcFmaJgB"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.elevenlabs.model_id	str	"eleven_multilingual_v2"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.openai.model	str	"gpt-4o-mini-tts"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.openai.voice	str	""	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.openai.instructions	str	"Speak warmly and conversationally, at a natural, relaxed pace."	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.openai.consent_attestation	str	""	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.openai.pcm_sample_rate	int	24000	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.gemini.model	str	"gemini-2.5-flash-preview-tts"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.gemini.voice	str	"Kore"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.gemini.audio_tags	bool	false	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.gemini.persona_prompt_file	str	""	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.xai.voice_id	str	"eve"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.xai.language	str	"en"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.xai.speed	float	1.0	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.xai.auto_speech_tags	bool	false	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.xai.optimize_streaming_latency	int	0	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.xai.sample_rate	int	24000	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.xai.bit_rate	int	128000	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.mistral.model	str	"voxtral-mini-tts-2603"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.mistral.voice_id	str	"c69964a6-ab8b-4f8a-9465-ec0925096ec8"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.minimax.model	str	"speech-02-hd"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.minimax.voice_id	str	"English_expressive_narrator"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.kittentts.model	str	"KittenML/kitten-tts-nano-0.8-int8"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.kittentts.voice	str	"Jasper"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.neutts.ref_audio	str	""	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.neutts.ref_text	str	""	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.neutts.model	str	"neuphonic/neutts-air-q4-gguf"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.neutts.device	str	"cpu"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.piper.voice	str	"en_US-lessac-medium"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.deepinfra.model	str	""	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+tts	tts.deepinfra.voice	str	"default"	변형	음성 출력 — edge TTS 는 키 없이 무료라 콜리 음성에 바로 쓸 수 있음(중간 작업)
+stt	stt.enabled	bool	true	변형	음성 입력 — whisper 키 필요
+stt	stt.echo_transcripts	bool	true	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.language	str	"en"	변형	ko
+stt	stt.streaming	bool	false	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.cloud_trim_silence	bool	true	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.cloud_trim_threshold_db	int	-40	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.cloud_trim_keep_ms	int	300	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.model	str	"base"	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.language	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.initial_prompt	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.vad	bool	true	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.vad_min_silence_ms	int	500	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.no_speech_prob_threshold	float	0.6	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.logprob_threshold	float	-1.0	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.local.unload_after_idle_seconds	int	0	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.groq.model	str	"whisper-large-v3-turbo"	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.groq.language	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.openai.model	str	"whisper-1"	변형	whisper-1
+stt	stt.openai.streaming_model	str	"gpt-live-transcribe"	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.openai.language	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.openai.timeout	int	60	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.openai.max_retries	int	1	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.mistral.model	str	"voxtral-mini-latest"	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.mistral.language	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.xai.model	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.xai.language	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.elevenlabs.model_id	str	"scribe_v2"	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.elevenlabs.language_code	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.elevenlabs.tag_audio_events	bool	false	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.elevenlabs.diarize	bool	false	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.deepinfra.model	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.gemini.model	str	"gemini-transcribe-1"	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.gemini.language	str	""	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+stt	stt.gemini.mode	str	"verbatim"	변형	음성 입력 — OpenAI/Groq whisper 키 필요(중간 작업)
+voice	voice.voice_chat_mode	str	"auto"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.greeting	bool	true	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gpt_live.auth	str	"auto"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gpt_live.model	str	"gpt-live-1.1"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gpt_live.voice	str	"cedar"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gpt_live.instructions	str	""	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.auth	str	"auto"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.model	str	"grok-voice-latest"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.voice	str	"ara"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.instructions	str	""	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.full_duplex	bool	false	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.idle_pause_seconds	int	120	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.discord	bool	false	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.require_wake_name	str	"auto"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.wake_names	list	[]	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.grok_live.discord_text_mirror	bool	false	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gemini_live.model	str	"gemini-3.8-live"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gemini_live.voice	str	"Kore"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gemini_live.instructions	str	""	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gemini_live.google_search	bool	false	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.gemini_live.turn_detection	str	"balanced"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.elevenlabs_live.model	str	"eleven_realtime_v1_mini"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.elevenlabs_live.voice	str	"brian"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.elevenlabs_live.instructions	str	""	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.record_key	str	"ctrl+b"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.submit_mode	str	"direct"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.max_recording_seconds	int	120	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.input_device	NoneType	null	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.output_device	NoneType	null	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.auto_tts	bool	false	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.auto_tts_mode	str	"all"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.client_direct	bool	true	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.concise_responses	bool	true	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.instructions	str	""	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.beep_enabled	bool	true	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.beep_volume	float	0.3	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.thinking_sound	bool	true	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.silence_threshold	int	200	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.silence_duration	float	3.0	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.barge_in	bool	true	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.barge_in_grace_seconds	float	0.5	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.barge_in_threshold_multiplier	float	3.0	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.streaming_stt	str	"auto"	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.endpoint_ms	int	600	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.endpoint_max_ms	int	1400	제외	실시간 양방향 음성 대화 — 과함
+voice	voice.stop_phrases	list	["stop"]	제외	실시간 양방향 음성 대화 — 과함
+vision	vision.embed_target_bytes	int	262144	변형	이미지 입력 도입 시
+vision	vision.max_calls_per_image	NoneType	null	변형	이미지 입력 도입 시
+vision	vision.replay_recent_images	int	3	변형	이미지 입력 도입 시
+wake_word	wake_word.enabled	bool	false	제외	웨이크워드 상시 청취
+wake_word	wake_word.surface	str	"auto"	제외	웨이크워드 상시 청취
+wake_word	wake_word.input_device	NoneType	null	제외	웨이크워드 상시 청취
+wake_word	wake_word.capture	str	"auto"	제외	웨이크워드 상시 청취
+wake_word	wake_word.provider	str	"auto"	제외	웨이크워드 상시 청취
+wake_word	wake_word.phrase	str	"hey hermes"	제외	웨이크워드 상시 청취
+wake_word	wake_word.sensitivity	float	0.6	제외	웨이크워드 상시 청취
+wake_word	wake_word.confirmation_frames	int	3	제외	웨이크워드 상시 청취
+wake_word	wake_word.start_new_session	bool	true	제외	웨이크워드 상시 청취
+wake_word	wake_word.profile_routing	bool	true	제외	웨이크워드 상시 청취
+wake_word	wake_word.openwakeword.model	str	"hey_hermes"	제외	웨이크워드 상시 청취
+wake_word	wake_word.sherpa.model_dir	str	""	제외	웨이크워드 상시 청취
+wake_word	wake_word.porcupine.keyword	str	"jarvis"	제외	웨이크워드 상시 청취
+human_delay	human_delay.mode	str	"off"	변형	답변 전 타이핑 지연 연출
+human_delay	human_delay.min_ms	int	800	변형	지연 최소
+human_delay	human_delay.max_ms	int	2500	변형	지연 최대
+context	context.engine	str	"compressor"	제외	게이트웨이 메모리 트림
+context	context.memory_trim.enabled	bool	true	제외	게이트웨이 메모리 트림
+context	context.memory_trim.cooldown_seconds	float	60.0	제외	게이트웨이 메모리 트림
+context	context.memory_trim.log_every_n	int	1	제외	게이트웨이 메모리 트림
+context	context.memory_trim.info_log_min_delta_mb	float	0.0	제외	게이트웨이 메모리 트림
+memory	memory.memory_enabled	bool	true	있음	MEMORY.md
+memory	memory.user_profile_enabled	bool	true	있음	SOUL.md
+memory	memory.prefetch_spill_enabled	bool	false	제외	외부 프로바이더 전용
+memory	memory.write_approval	bool	false	있음	memory_save_mode=ask
+memory	memory.memory_char_limit	int	2200	이식	기억 글자 상한(2200) — 현재 1500 자동 패치 스킵
+memory	memory.user_char_limit	int	1375	변형	프로필 상한 — SOUL 2000자 경고와 연동
+memory	memory.nudge_interval	int	10	이식	★ N턴마다 '기억할 것 없나' 재촉 — reflection 은 완료 후에만
+memory	memory.provider	str	""	제외	외부 메모리 프로바이더
+delegation	delegation.backend	str	"default"	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.backends	dict-empty	{}	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.model	str	""	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.provider	str	""	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.fallback_providers	NoneType	null	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.base_url	str	""	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.api_key	str	""	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.api_mode	str	""	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.request_overrides	dict-empty	{}	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.compression_threshold_tokens	int	0	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.inherit_mcp_toolsets	bool	true	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.max_iterations	NoneType	null	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.max_summary_chars	int	24000	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.child_timeout_seconds	int	0	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.reasoning_effort	str	""	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.max_concurrent_children	int	10	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.prefix_stagger_seconds	int	0	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.independent_completions	bool	false	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.gateway_mode	str	"auto"	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.max_spawn_depth	int	1	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.orchestrator_enabled	bool	true	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.oneshot_max_children	int	2	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.subagent_auto_approve	bool	false	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.surface_child_process_notifications	bool	false	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.resumable_ttl_hours	int	48	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.max_resumable	int	32	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.auto_resume	bool	false	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+delegation	delegation.auto_resume_deadline_minutes	int	360	제외	서브에이전트 — 1인 데스크톱엔 과함(선택 시 변형)
+prefill_messages_file	prefill_messages_file	str	""	제외	프리필 메시지 파일
+goals	goals.max_turns	int	250	변형	자율 목표 모드 최대 턴
+loops	loops.min_interval_seconds	int	30	제외	자기 페이스 루프 — 게이트웨이 전용
+loops	loops.max_ticks	int	100	제외	자기 페이스 루프 — 게이트웨이 전용
+loops	loops.self_paced_floor_seconds	int	60	제외	자기 페이스 루프 — 게이트웨이 전용
+loops	loops.self_paced_ceiling_seconds	int	900	제외	자기 페이스 루프 — 게이트웨이 전용
+moa	moa.default_preset	str	"default"	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.active_preset	str	""	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.save_traces	bool	false	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.trace_dir	str	""	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.privacy_filter	str	""	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.presets.default.reference_models	list	[{"provider": "openai-codex", "model": "gpt-6.1-sol"}, {"provider": "openrouter", "model": "deepseek/deepseek-v4-pro"}]	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.presets.default.aggregator.provider	str	"openrouter"	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.presets.default.aggregator.model	str	"anthropic/claude-opus-4.8"	제외	Mixture of Agents — 유료 다중 모델 호출
+moa	moa.presets.default.enabled	bool	true	제외	Mixture of Agents — 유료 다중 모델 호출
+skills	skills.external_dirs	list	[]	변형	외부 스킬 폴더 읽기 전용
+skills	skills.index_desc_limit	int	60	이식	인덱스 설명 길이 제한(60자)
+skills	skills.create_dir	str	""	제외	별도 생성 폴더
+skills	skills.project_discovery	bool	true	변형	프로젝트 폴더의 스킬 자동 발견
+skills	skills.trusted_project_dirs	list	[]	변형	신뢰한 프로젝트 폴더만
+skills	skills.auto_load	list	[]	제외	항상 로드할 스킬
+skills	skills.template_vars	bool	true	제외	템플릿 변수
+skills	skills.inline_shell	bool	false	제외	스킬 안 셸 실행
+skills	skills.inline_shell_timeout	int	10	제외	스킬 안 셸 실행
+skills	skills.guard_agent_created	bool	false	변형	에이전트가 만든 스킬 위험 문구 보안 스캔
+skills	skills.tier1_advisory	bool	true	제외	내부
+skills	skills.write_approval	bool	false	있음	skill_save_mode=ask
+skills	skills.ledger	bool	true	변형	스킬 사용 장부(누가 언제 썼나)
+skills	skills.ledger_max_bytes	int	5242880	변형	장부 크기 상한
+curator	curator.enabled	bool	true	이식	★ 스킬 큐레이터(백로그 항목)
+curator	curator.interval_hours	int	168	이식	7일마다
+curator	curator.min_idle_hours	int	2	이식	2시간 이상 유휴 시
+curator	curator.stale_after_days	int	14	이식	14일 안 쓴 스킬 → stale
+curator	curator.archive_after_days	int	30	이식	30일 → archive(.trash 이동)
+curator	curator.consolidate	bool	false	변형	AI 로 스킬 합치기 — 선택
+curator	curator.prune_builtins	bool	false	제외	기본 스킬 정리
+curator	curator.archive_ttl_days	int	0	이식	0=영구(복구 가능)
+curator	curator.backup.enabled	bool	true	이식	정리 전 백업
+curator	curator.backup.keep	int	2	이식	백업 2개 보관
+timezone	timezone	str	""	이식	사용자 시간대(IANA)
+slack	slack.require_mention	bool	true	제외	메신저 플랫폼
+slack	slack.free_response_channels	str	""	제외	메신저 플랫폼
+slack	slack.allowed_channels	str	""	제외	메신저 플랫폼
+slack	slack.require_mention_channels	str	""	제외	메신저 플랫폼
+slack	slack.ignore_other_user_mentions	bool	false	제외	메신저 플랫폼
+slack	slack.thread_require_mention	bool	false	제외	메신저 플랫폼
+slack	slack.channel_prompts	dict-empty	{}	제외	메신저 플랫폼
+discord	discord.require_mention	bool	true	제외	메신저 플랫폼
+discord	discord.free_response_channels	str	""	제외	메신저 플랫폼
+discord	discord.allowed_channels	str	""	제외	메신저 플랫폼
+discord	discord.auto_thread	bool	true	제외	메신저 플랫폼
+discord	discord.free_response_auto_thread	bool	false	제외	메신저 플랫폼
+discord	discord.thread_require_mention	bool	false	제외	메신저 플랫폼
+discord	discord.bots_require_inline_mention	bool	true	제외	메신저 플랫폼
+discord	discord.history_backfill	bool	true	제외	메신저 플랫폼
+discord	discord.history_backfill_limit	int	50	제외	메신저 플랫폼
+discord	discord.missed_message_backfill.enabled	bool	false	제외	메신저 플랫폼
+discord	discord.missed_message_backfill.channels	str	""	제외	메신저 플랫폼
+discord	discord.missed_message_backfill.window_seconds	int	21600	제외	메신저 플랫폼
+discord	discord.missed_message_backfill.limit	int	100	제외	메신저 플랫폼
+discord	discord.missed_message_backfill.max_dispatches	int	10	제외	메신저 플랫폼
+discord	discord.missed_message_backfill.max_attempts	int	3	제외	메신저 플랫폼
+discord	discord.reactions	bool	true	제외	메신저 플랫폼
+discord	discord.websocket_liveness_interval_seconds	int	15	제외	메신저 플랫폼
+discord	discord.websocket_liveness_failure_threshold	int	2	제외	메신저 플랫폼
+discord	discord.websocket_heartbeat_ack_max_age_seconds	int	60	제외	메신저 플랫폼
+discord	discord.websocket_max_latency_seconds	int	30	제외	메신저 플랫폼
+discord	discord.websocket_event_max_silence_seconds	int	14400	제외	메신저 플랫폼
+discord	discord.channel_prompts	dict-empty	{}	제외	메신저 플랫폼
+discord	discord.dm_role_auth_guild	str	""	제외	메신저 플랫폼
+discord	discord.server_actions	str	""	제외	메신저 플랫폼
+discord	discord.allow_any_attachment	bool	false	제외	메신저 플랫폼
+discord	discord.max_attachment_bytes	int	33554432	제외	메신저 플랫폼
+discord	discord.approval_mentions	bool	false	제외	메신저 플랫폼
+discord	discord.voice_channel_inactivity_timeout_seconds	int	300	제외	메신저 플랫폼
+discord	discord.voice_playback_timeout_seconds	int	120	제외	메신저 플랫폼
+discord	discord.voice_fx.enabled	bool	false	제외	메신저 플랫폼
+discord	discord.voice_fx.ambient_enabled	bool	true	제외	메신저 플랫폼
+discord	discord.voice_fx.ambient_path	str	""	제외	메신저 플랫폼
+discord	discord.voice_fx.ambient_gain	float	0.18	제외	메신저 플랫폼
+discord	discord.voice_fx.duck_gain	float	0.06	제외	메신저 플랫폼
+discord	discord.voice_fx.speech_gain	float	1.0	제외	메신저 플랫폼
+discord	discord.voice_fx.ack_enabled	bool	true	제외	메신저 플랫폼
+discord	discord.voice_fx.ack_phrases	list	["Let me look into that.", "One moment.", "Checking on that now.", "Give me a sec.", "On it."]	제외	메신저 플랫폼
+whatsapp	whatsapp	dict-empty	{}	제외	메신저 플랫폼
+telegram	telegram.reactions	bool	false	제외	메신저 플랫폼
+telegram	telegram.channel_prompts	dict-empty	{}	제외	메신저 플랫폼
+telegram	telegram.allowed_chats	str	""	제외	메신저 플랫폼
+telegram	telegram.extra.rich_messages	bool	false	제외	메신저 플랫폼
+telegram	telegram.extra.rich_drafts	bool	false	제외	메신저 플랫폼
+telegram	telegram.extra.plain_drafts	bool	false	제외	메신저 플랫폼
+telegram	telegram.extra.allow_cjk_rich_messages	bool	false	제외	메신저 플랫폼
+telegram	telegram.extra.dm_topic_auto_transfer	bool	false	제외	메신저 플랫폼
+mattermost	mattermost.require_mention	bool	true	제외	메신저 플랫폼
+mattermost	mattermost.free_response_channels	str	""	제외	메신저 플랫폼
+mattermost	mattermost.allowed_channels	str	""	제외	메신저 플랫폼
+mattermost	mattermost.channel_prompts	dict-empty	{}	제외	메신저 플랫폼
+matrix	matrix.require_mention	bool	true	제외	메신저 플랫폼
+matrix	matrix.free_response_rooms	str	""	제외	메신저 플랫폼
+matrix	matrix.allowed_rooms	str	""	제외	메신저 플랫폼
+approvals	approvals.mode	str	"smart"	있음	approve/autonomy/readonly 3택
+approvals	approvals.timeout	int	300	있음	approval_ttl_s
+approvals	approvals.discord_prompt_timeout	int	300	제외	Discord
+approvals	approvals.cron_mode	str	"deny"	제외	cron 승인 정책(브로콜리 cron 없음)
+approvals	approvals.single_query_mode	str	"deny"	제외	단일 질의 모드
+approvals	approvals.unattended_mode	str	"deny"	제외	무인 모드
+approvals	approvals.smart_policy	str	""	제외	LLM 판정관 정책 문서
+approvals	approvals.denial_breaker_threshold	int	3	변형	스마트 승인(LLM 판정관) 연속 DENY 3회 → 하드스톱 — 판정관 도입 시에만
+approvals	approvals.deny	list	[]	이식	금지 규칙 목록(패턴)
+approvals	approvals.approvers	list	["*"]	제외	메신저 승인자
+approvals	approvals.approvers_only	bool	false	제외	메신저 승인자
+approvals	approvals.mcp_reload_confirm	bool	true	변형	MCP 재적재 확인(프롬프트 캐시 무효화 방지)
+approvals	approvals.destructive_slash_confirm	bool	true	제외	슬래시 명령
+command_allowlist	command_allowlist	list	[]	이식	★ 영구 허용 명령 패턴('항상 허용' 승인으로 저장) — 브로콜리는 '이번 대화'만 있어 영구 목록 없음
+quick_commands	quick_commands	dict-empty	{}	변형	사용자 정의 슬래시 명령(exec 셸 스니펫·alias) — 브로콜리엔 '저장 프롬프트 단축어'로 변형 권장
+platform_hints	platform_hints	dict-empty	{}	제외	메신저 플랫폼 힌트
+plugins	plugins.clone_timeout_seconds	int	300	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+plugins	plugins.hook_callback_timeout	int	30	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+plugins	plugins.load_timeout_seconds	int	10	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+plugins	plugins.auto_update_check_hours	int	24	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+plugins	plugins.auto_apply	bool	true	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+plugins	plugins.isolation	str	"in_process"	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+plugins	plugins.host.launcher	list	[]	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+plugins	plugins.mcp_tools	dict-empty	{}	제외	플러그인 호스트 — 브로콜리 확장 시스템 없음
+hooks	hooks	dict-empty	{}	변형	쉘 훅(pre/post tool, pre_llm) — 중급. 확장 지점으로 유용
+hooks_auto_accept	hooks_auto_accept	bool	false	변형	훅 첫 사용 동의 생략
+personalities	personalities	dict-empty	{}	변형	페르소나 프리셋 — 브로콜리 SOUL 프리셋 4종으로 이미 존재
+auth	auth.adopt_external_logins	bool	true	제외	OAuth 로그인
+auth	auth.codex_login_flow	str	"device_code"	제외	OAuth 로그인
+security	security.allow_private_urls	bool	false	있음	web_fetch_allow_local
+security	security.fake_ip_ranges	list	[]	제외	가짜 IP 대역
+security	security.redact_secrets	bool	true	있음	secrets/redact.py
+security	security.redact_phone_numbers	bool	true	이식	전화번호 마스킹 — redact.py 에 추가
+security	security.allow_data_training_tiers_noninteractive	bool	false	제외	공급자 정책
+security	security.approval.transport	str	"builtin"	제외	게이트웨이 승인 전송
+security	security.approval.transport_fallback	str	"deny"	제외	게이트웨이 승인 전송
+security	security.protected_instruction_files	bool	true	이식	★ SOUL.md·MEMORY.md·지침 파일 쓰기 보호(항상 승인)
+security	security.protected_instruction_extra_patterns	list	[]	이식	보호 패턴 추가
+security	security.website_blocklist.enabled	bool	false	이식	★ 웹사이트 차단 목록
+security	security.website_blocklist.domains	list	[]	이식	차단 도메인(fnmatch)
+security	security.website_blocklist.shared_files	list	[]	제외	공유 목록 파일
+security	security.acked_advisories	list	[]	제외	보안 공지 확인 기록
+security	security.allow_lazy_installs	bool	true	제외	지연 설치
+security	security.require_https_downloads	bool	false	제외	패키지 매니저 http 미러 거부 — 브로콜리 해당 없음
+cron	cron.catch_up_missed	bool	true	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.allow_agent_scheduling	bool	false	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.preflight	bool	true	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.model	str	""	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.model_provider	str	""	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.provider	str	""	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.chronos.portal_url	str	"https://portal.nousresearch.com"	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.chronos.callback_url	str	""	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.chronos.expected_audience	str	""	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.chronos.nas_jwks_url	str	""	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.wrap_response	bool	true	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.delivery.notify	bool	true	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.mirror_delivery	bool	false	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.max_parallel_jobs	NoneType	null	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.output_retention	int	50	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.script_timeout_seconds	int	3600	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.session_db_timeout_seconds	int	10	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.media_send_timeout_seconds	int	300	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.require_restart_safe_scope	bool	false	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+cron	cron.failure_repeat_alert_hours	int	6	변형	★ 예약 작업(리마인더·매일 브리핑) — 데스크톱 비서 핵심, 중간 작업
+kanban	kanban.auto_subscribe_on_create	bool	true	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.notify_in_gateway	bool	true	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.dispatch_in_gateway	bool	true	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.review_dispatch	bool	true	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.dispatch_interval_seconds	int	60	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.failure_limit	int	2	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.worker_log_rotate_bytes	int	2097152	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.worker_log_backup_count	int	1	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.orchestrator_profile	str	""	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.default_assignee	str	""	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.max_in_progress	NoneType	null	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.max_in_progress_per_profile	NoneType	null	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.dispatch_profiles	NoneType	null	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.auto_decompose	bool	true	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.auto_decompose_per_tick	int	3	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.dispatch_stale_timeout_seconds	int	14400	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.reconcile_orphans	bool	true	제외	칸반 보드 — 멀티 에이전트 작업 분배
+kanban	kanban.done_sub_retention_days	int	30	제외	칸반 보드 — 멀티 에이전트 작업 분배
+bot_mode	bot_mode.envelope_ttl_seconds	int	900	제외	봇 모드
+bot_mode	bot_mode.turn_wait_seconds	int	120	제외	봇 모드
+code_execution	code_execution.mode	str	"project"	변형	코드 실행 커널
+code_execution	code_execution.kernel_idle_timeout	int	1800	변형	커널 유휴 종료
+code_execution	code_execution.max_session_kernels	int	4	변형	세션당 커널 수
+tools	tools.tool_search.enabled	str	"auto"	변형	★ MCP 도구 지연 발견 — 도구 목록이 프롬프트를 잡아먹을 때
+tools	tools.tool_search.threshold_pct	int	5	변형	임계 비율
+tools	tools.tool_search.search_default_limit	int	5	변형	기본 검색 수
+tools	tools.tool_search.max_search_limit	int	25	변형	최대 검색 수
+tools	tools.tool_search.listing	str	"auto"	변형	목록 표시 방식
+tools	tools.tool_search.listing_max_tokens	int	4000	변형	목록 토큰 상한
+tools	tools.tool_search.defer	list	["computer_use", "session_search", "image_generate", "todo_list", "process_manage", "cronjob_manage", "browser_vault", "text_to_speech", "drive_preview", "gui_t	제외	브로콜리 도구 이름과 다름
+tools	tools.connectors.enabled	bool	true	제외	커넥터
+logging	logging.level	str	"INFO"	이식	로그 레벨
+logging	logging.max_size_mb	int	5	이식	로그 파일 5MB 로테이션
+logging	logging.backup_count	int	3	이식	로그 백업 3개
+model_catalog	model_catalog.enabled	bool	true	변형	모델 카탈로그 캐시
+model_catalog	model_catalog.url	str	"https://hermes-agent.nousresearch.com/docs/api/model-catalog.json"	변형	카탈로그 URL
+model_catalog	model_catalog.ttl_minutes	int	20	변형	캐시 20분
+model_catalog	model_catalog.providers	dict-empty	{}	제외	공급자별 카탈로그 설정
+model_overrides	model_overrides	dict-empty	{}	변형	모델별 context_length·가격 덮어쓰기
+models_dev	models_dev.url	str	""	제외	models.dev 카탈로그
+network	network.force_ipv4	bool	false	변형	IPv4 강제 — Windows IPv6 행 이슈
+monitoring	monitoring.install_id	str	""	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.enabled	bool	false	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.metrics_enabled	bool	true	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.diagnostic_events_enabled	bool	true	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.warning_error_events_enabled	bool	true	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.export_interval_seconds	int	60	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.logs_export_interval_seconds	int	5	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.resource_attributes.service.name	str	"hermes-gateway"	제외	게이트웨이 모니터링
+monitoring	monitoring.gateway_health_export.resource_attributes.deployment.environment.name	str	"production"	제외	게이트웨이 모니터링
+monitoring	monitoring.export.otlp.enabled	bool	false	제외	게이트웨이 모니터링
+monitoring	monitoring.export.otlp.endpoint	str	""	제외	게이트웨이 모니터링
+monitoring	monitoring.export.otlp.headers_env	dict-empty	{}	제외	게이트웨이 모니터링
+hosted_rooms	hosted_rooms.discussion.max_rounds	int	3	제외	호스팅 룸
+hosted_rooms	hosted_rooms.discussion.max_messages	int	10	제외	호스팅 룸
+gateway	gateway.unmanaged_idle_exit_seconds	int	600	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.api_port	int	0	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.signal_interrupt_grace_timeout	int	1	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.service_install_choice	NoneType	null	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.delivery_ledger	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.platform_connect_timeout	int	30	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.loop_watchdog	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.loop_watchdog_probe_interval_s	float	30.0	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.loop_watchdog_probe_timeout_s	float	10.0	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.loop_watchdog_max_strikes	int	3	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.sessiondb_loop_guard	str	"off"	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.allow_all_users	bool	false	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.bot_loop_guard.enabled	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.bot_loop_guard.max_events	int	20	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.bot_loop_guard.window_seconds	int	300	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.bot_loop_guard.cooldown_seconds	int	600	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.bot_loop_guard.max_hops	int	4	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.bot_loop_guard.bot_replies_expect_reply	bool	false	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.startup_watchdog	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.startup_watchdog_timeout_seconds	int	300	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.write_sessions_json	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.multiplex_profiles	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.auto_multiplex_migration	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.profile_routes	list	[]	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.scale_to_zero.idle_timeout_minutes	int	2	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.restart_loop_guard.max_restarts	int	3	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.restart_loop_guard.window_seconds	int	60	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.restart_loop_guard.max_gap_seconds	int	300	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.respawn_storm.max_starts	int	5	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.respawn_storm.window_seconds	int	120	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.message_timestamps.enabled	bool	false	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.max_inbound_media_bytes	int	134217728	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.trust_env	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.strict	bool	false	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.media_delivery_allow_dirs	list	[]	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.trust_recent_files	bool	true	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.trust_recent_files_seconds	int	600	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.api_server.max_concurrent_runs	int	10	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+gateway	gateway.api_server.history_tool_output_max_chars	int	0	제외	멀티 플랫폼 게이트웨이 — 브로콜리는 로컬 단일 앱
+streaming	streaming.enabled	bool	false	이식	★ 최종 답변 토큰 스트리밍(남은 항목)
+streaming	streaming.transport	str	"auto"	변형	SSE 사용(브로콜리는 이미 SSE)
+streaming	streaming.edit_interval	float	0.8	이식	UI 갱신 간격(초)
+streaming	streaming.buffer_threshold	int	24	이식	버퍼 최소 글자 수
+streaming	streaming.cursor	str	" ▉"	이식	커서 '▉'
+streaming	streaming.fresh_final_after_seconds	float	0.0	제외	플랫폼 편집 메시지
+sessions	sessions.auto_prune	bool	false	이식	오래된 대화 자동 삭제(기본 꺼짐)
+sessions	sessions.retention_days	int	90	이식	90일
+sessions	sessions.auto_archive	bool	false	변형	오래된 대화 아카이브(목록에서 숨김)
+sessions	sessions.auto_archive_days	int	3	변형	3일
+sessions	sessions.show_subagents	bool	false	제외	서브에이전트
+sessions	sessions.vacuum_after_prune	bool	true	이식	삭제 후 VACUUM
+sessions	sessions.min_vacuum_interval_days	int	30	이식	30일
+sessions	sessions.min_interval_hours	int	24	이식	하루 한 번만 실행
+sessions	sessions.fts_optimize_notice	str	"advise"	제외	CLI 안내
+sessions	sessions.search_slow_ms	int	1000	제외	CLI 안내
+sessions	sessions.max_resume_messages	int	20000	이식	이어하기 시 최대 메시지 수
+sessions	sessions.max_export_messages	int	20000	이식	내보내기 최대 메시지 수
+sessions	sessions.orphan_end_grace_s	float	300.0	제외	게이트웨이
+onboarding	onboarding.seen	dict-empty	{}	제외	브로콜리 자체 온보딩 상태
+onboarding	onboarding.profile_build	str	"ask"	제외	브로콜리 자체 온보딩
+onboarding	onboarding.run	NoneType	null	제외	브로콜리 자체 온보딩
+onboarding	onboarding.step	NoneType	null	제외	브로콜리 자체 온보딩
+telemetry	telemetry.shared_metrics.enabled	bool	false	제외	텔레메트리 — 브로콜리는 서버 없음(보내지 않음)
+telemetry	telemetry.shared_metrics.send	bool	false	제외	텔레메트리 — 브로콜리는 서버 없음(보내지 않음)
+telemetry	telemetry.shared_metrics.endpoint	str	"https://telemetry.nousresearch.com/v1/telemetry"	제외	텔레메트리 — 브로콜리는 서버 없음(보내지 않음)
+doctor	doctor.live_probe_timeout	int	10	이식	진단 연결 확인 타임아웃
+updates	updates.check	bool	true	변형	GitHub 릴리스 새 버전 확인
+updates	updates.pre_update_backup	str	"quick"	변형	업데이트 전 백업 — 브로콜리 zip 백업 있음
+updates	updates.backup_keep	int	5	변형	백업 보관 수
+updates	updates.non_interactive_local_changes	str	"stash"	변형	업데이트 확인 — 서버 없이 GitHub 릴리스 확인 정도만
+updates	updates.auto_switch_parked_branch	bool	true	변형	업데이트 확인 — 서버 없이 GitHub 릴리스 확인 정도만
+updates	updates.parked_branch_strategy	str	"switch"	변형	업데이트 확인 — 서버 없이 GitHub 릴리스 확인 정도만
+updates	updates.refresh_cua_driver	bool	true	변형	업데이트 확인 — 서버 없이 GitHub 릴리스 확인 정도만
+lsp	lsp.enabled	bool	true	제외	LSP 언어 서버
+lsp	lsp.wait_mode	str	"document"	제외	LSP 언어 서버
+lsp	lsp.wait_timeout	float	5.0	제외	LSP 언어 서버
+lsp	lsp.warmup_timeout	float	0.0	제외	LSP 언어 서버
+lsp	lsp.broken_retry_seconds	float	0.0	제외	LSP 언어 서버
+lsp	lsp.exclude_roots	list	[]	제외	LSP 언어 서버
+lsp	lsp.trusted_workspaces	list	[]	제외	LSP 언어 서버
+lsp	lsp.install_strategy	str	"auto"	제외	LSP 언어 서버
+lsp	lsp.package_manager	str	"npm"	제외	LSP 언어 서버
+lsp	lsp.idle_timeout	float	600.0	제외	LSP 언어 서버
+lsp	lsp.servers	dict-empty	{}	제외	LSP 언어 서버
+x_search	x_search.provider	NoneType	null	제외	X(트위터) 검색 전용
+x_search	x_search.model	str	"grok-4.5"	제외	X(트위터) 검색 전용
+x_search	x_search.reasoning_effort	NoneType	null	제외	X(트위터) 검색 전용
+x_search	x_search.timeout_seconds	int	180	제외	X(트위터) 검색 전용
+x_search	x_search.retries	int	2	제외	X(트위터) 검색 전용
+vault	vault.key_storage	str	"file"	제외	1Password/Bitwarden 연동 — 브로콜리는 DPAPI 금고
+vault	vault.onepassword.enabled	bool	true	제외	1Password/Bitwarden 연동 — 브로콜리는 DPAPI 금고
+vault	vault.onepassword.account	str	""	제외	1Password/Bitwarden 연동 — 브로콜리는 DPAPI 금고
+vault	vault.onepassword.binary_path	str	""	제외	1Password/Bitwarden 연동 — 브로콜리는 DPAPI 금고
+vault	vault.onepassword.service_account_token_env	str	"OP_SERVICE_ACCOUNT_TOKEN"	제외	1Password/Bitwarden 연동 — 브로콜리는 DPAPI 금고
+vault	vault.bitwarden.enabled	bool	true	제외	1Password/Bitwarden 연동 — 브로콜리는 DPAPI 금고
+vault	vault.bitwarden.binary_path	str	""	제외	1Password/Bitwarden 연동 — 브로콜리는 DPAPI 금고
+secrets	secrets.bitwarden.enabled	bool	false	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.access_token_env	str	"BWS_ACCESS_TOKEN"	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.project_id	str	""	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.cache_ttl_seconds	int	300	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.encrypted_cache.enabled	bool	false	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.encrypted_cache.max_stale_seconds	int	0	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.override_existing	bool	true	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.auto_install	bool	true	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.bitwarden.server_url	str	""	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.onepassword.enabled	bool	false	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.onepassword.env	dict-empty	{}	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.onepassword.account	str	""	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.onepassword.service_account_token_env	str	"OP_SERVICE_ACCOUNT_TOKEN"	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.onepassword.binary_path	str	""	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.onepassword.cache_ttl_seconds	int	300	제외	Bitwarden/1Password 시크릿 소스
+secrets	secrets.onepassword.override_existing	bool	true	제외	Bitwarden/1Password 시크릿 소스
+paste_collapse_threshold	paste_collapse_threshold	int	5	이식	긴 붙여넣기 접기(글자 수)
+paste_collapse_threshold_fallback	paste_collapse_threshold_fallback	int	5	이식	긴 붙여넣기 접기(줄 수)
+paste_collapse_char_threshold	paste_collapse_char_threshold	int	2000	이식	긴 붙여넣기 접기 보조 기준
+bot_desktop	bot_desktop.geometry	str	"1440x900"	제외	봇 데스크톱
+bot_desktop	bot_desktop.auto_start	bool	false	제외	봇 데스크톱
+bot_desktop	bot_desktop.min_free_memory_mb	int	1536	제외	봇 데스크톱
+bot_desktop	bot_desktop.idle_stop_minutes	int	30	제외	봇 데스크톱
+bot_desktop	bot_desktop.placement	str	"auto"	제외	봇 데스크톱
+computer_use	computer_use.cua_telemetry	bool	false	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.autostart	bool	false	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.native_wayland	bool	false	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.max_image_dimension	int	1456	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.capture_after_mode	str	"som"	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.ax_max_elements	int	200	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.no_overlay	NoneType	null	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.permission_mode	str	"standard"	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.capability_manifest	str	""	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+computer_use	computer_use.allow_unsigned_driver	bool	false	제외	화면 제어(마우스·키보드) — 고위험·대형 작업, 별도 판단
+proxy	proxy.enabled	bool	false	제외	터널 프록시
+proxy	proxy.tunnel_port	int	9090	제외	터널 프록시
+proxy	proxy.auto_install	bool	true	제외	터널 프록시
+proxy	proxy.credential_source	str	"env"	제외	터널 프록시
+proxy	proxy.enforce_on_docker	bool	true	제외	터널 프록시
+proxy	proxy.allow_env_fallback	bool	false	제외	터널 프록시
+proxy	proxy.upstream_deny_cidrs	NoneType	null	제외	터널 프록시
+proxy	proxy.extra_allowed_hosts	list	[]	제외	터널 프록시
+desktop	desktop.font_family	str	""	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.repo_scan_enabled	bool	true	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.repo_scan_roots	list	[]	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.repo_scan_exclude_paths	list	[]	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.electron_flags	list	[]	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.renderer_max_old_space_mb	int	0	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.ozone_platform_hint	str	"auto"	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.disable_gpu	str	"auto"	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.password_store	str	"auto"	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.renderer_accessibility	bool	true	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.manage_launcher_entry	bool	true	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.macos_signing_identity	str	""	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.ssh_path	str	""	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.auto_continue.enabled	bool	true	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.auto_continue.freshness_minutes	int	15	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+desktop	desktop.auto_continue.max_attempts	int	2	제외	Electron 데스크톱 앱 — 브로콜리는 pywebview
+nous	nous.keepalive_interval_seconds	int	900	제외	Nous 포털
+nous	nous.anthropic_wire	str	"chat"	제외	Nous 포털
+nous	nous.guest	bool	true	제외	Nous 포털
+vertex	vertex.project_id	str	""	제외	GCP Vertex
+vertex	vertex.region	str	"global"	제외	GCP Vertex
+local_runtime	local_runtime.enabled	bool	false	변형	로컬 LLM 자동 감지
+local_runtime	local_runtime.backend	str	"auto"	변형	로컬 LLM 자동 감지(Ollama/LM Studio 포트) — 브로콜리 공급자 목록 보강에 유용
+local_runtime	local_runtime.models_max	int	4	변형	로컬 LLM 자동 감지(Ollama/LM Studio 포트) — 브로콜리 공급자 목록 보강에 유용
+local_runtime	local_runtime.port	int	0	변형	로컬 LLM 자동 감지(Ollama/LM Studio 포트) — 브로콜리 공급자 목록 보강에 유용
+local_runtime	local_runtime.detect_ports	list	[]	변형	Ollama 11434·LM Studio 1234
+_config_version	_config_version	int	59	제외	설정 마이그레이션 버전

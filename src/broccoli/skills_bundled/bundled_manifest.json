@@ -1,0 +1,1741 @@
+{
+  "bundle_version": 8,
+  "generated": "2026-12-20",
+  "count": 43,
+  "skills": [
+    {
+      "slug": "architecture-diagram",
+      "name": "architecture-diagram",
+      "description": "짙은 테마의 SVG 아키텍처·클라우드·인프라 다이어그램을 단일 HTML로 만든다.",
+      "sha256": "50b116239a915924ef5fbb0755220debf5d28e3225d7beb91d3f2104d11249bf",
+      "chars": 3913,
+      "bytes": 6965,
+      "files": [
+        {
+          "path": "templates/template.html",
+          "sha256": "d17a1631a14f108dd469ad16c83d667d917565ebe780f42fad7321be327de442",
+          "bytes": 12483
+        }
+      ]
+    },
+    {
+      "slug": "arxiv",
+      "name": "arxiv",
+      "description": "arXiv 논문을 키워드·저자·분야·ID로 검색하고 인용·전문까지 정리한다.",
+      "sha256": "8f39df1a0c2f0439cba9cd7875d0af4703ff07e70d4066199594e9f566fb216f",
+      "chars": 6851,
+      "bytes": 9126,
+      "files": [
+        {
+          "path": "scripts/search_arxiv.py",
+          "sha256": "67d5d51b2751e9fde4b00aefec563ad3bfcc77565c70f385a46afd5779259458",
+          "bytes": 4388
+        }
+      ]
+    },
+    {
+      "slug": "ascii-video",
+      "name": "ascii-video",
+      "description": "비디오·오디오를 컬러 ASCII 문자 아트 영상(MP4/GIF)으로 변환한다.",
+      "sha256": "9e535838c8bfb59efffd0085b3d6ba2315fa536b60b448574578c171871b30db",
+      "chars": 6603,
+      "bytes": 12577,
+      "files": []
+    },
+    {
+      "slug": "baoyu-infographic",
+      "name": "baoyu-infographic",
+      "description": "정보그래픽 생성 — 레이아웃 21종×스타일 21종을 조합해 시각 요약을 만든다.",
+      "sha256": "fd54cac2c2d0502c7689637de507fc454dc5d85b1b3af35e18135ca88055fe04",
+      "chars": 6977,
+      "bytes": 11479,
+      "files": [
+        {
+          "path": "references/analysis-framework.md",
+          "sha256": "666d5682334ffde15bbd095a19d0720aa877b0f8c411cafbb60889f3f16fe71a",
+          "bytes": 7490
+        },
+        {
+          "path": "references/base-prompt.md",
+          "sha256": "a0d476aa0042d25d4c757e7f400883a04f586e74920ac822b89a50dffa185d16",
+          "bytes": 1082
+        },
+        {
+          "path": "references/layouts/bento-grid.md",
+          "sha256": "b8dfb690b90d935483c5bfcfbd1476f31b392990fe81b1b67ad571008f6e6e99",
+          "bytes": 851
+        },
+        {
+          "path": "references/layouts/binary-comparison.md",
+          "sha256": "6740c77e89b4cd120e2da9c96feb447fb707e40ef42ee1774794337c8079c8ee",
+          "bytes": 1278
+        },
+        {
+          "path": "references/layouts/bridge.md",
+          "sha256": "ead9bd74c76c6de214e0fcee0b6bb756764b10f67ccaba52b591d05136bc7e1d",
+          "bytes": 907
+        },
+        {
+          "path": "references/layouts/circular-flow.md",
+          "sha256": "96c560cdf274e62cebecdd864e7d7a18ce44863c78cbda3ff62f48233839e859",
+          "bytes": 759
+        },
+        {
+          "path": "references/layouts/comic-strip.md",
+          "sha256": "3ed52755443e435304cb28925da1f7465bd6186aac2ac125d9336c8e0afed028",
+          "bytes": 847
+        },
+        {
+          "path": "references/layouts/comparison-matrix.md",
+          "sha256": "77bfeb08fd66287e11db575582262f80a6c8471c5dfa6b9508e3c48e567ae14e",
+          "bytes": 893
+        },
+        {
+          "path": "references/layouts/dashboard.md",
+          "sha256": "045514ab6f196ff0ab2c7ead9755e955eff582c5cdedc163eb0a4b18aebee2b6",
+          "bytes": 776
+        },
+        {
+          "path": "references/layouts/dense-modules.md",
+          "sha256": "5d73084f494c863b5c6186925f0eec0372a80157b63ebc6021379a5659b10420",
+          "bytes": 3673
+        },
+        {
+          "path": "references/layouts/funnel.md",
+          "sha256": "e505f04f334d8da00607972b19b23f9a2e24b6c2cff8cdb8fbe6baa0698c7286",
+          "bytes": 821
+        },
+        {
+          "path": "references/layouts/hierarchical-layers.md",
+          "sha256": "5fdacc7c543788a32d9e73b4cc26465e54adec498dd4975cdcff85ca2f2d1da9",
+          "bytes": 1180
+        },
+        {
+          "path": "references/layouts/hub-spoke.md",
+          "sha256": "d79526313a7f6550e5586652d871dee3b958c2ea400242a9a9c3f2bccf4b57a5",
+          "bytes": 865
+        },
+        {
+          "path": "references/layouts/iceberg.md",
+          "sha256": "26a21caf9a3d8dd4172565953f2cd060bca0b3ab2afd82f54828dc7542f5e9e3",
+          "bytes": 884
+        },
+        {
+          "path": "references/layouts/isometric-map.md",
+          "sha256": "ec0be8d54e5a8db5182696c637fd8769f9b9a6c7f4f190ca9f6f4ea7fc00732a",
+          "bytes": 833
+        },
+        {
+          "path": "references/layouts/jigsaw.md",
+          "sha256": "1b5566cdf0981677bf79437a6c5877749a7ecc22fcf1cccc1bee864c9d865e75",
+          "bytes": 844
+        },
+        {
+          "path": "references/layouts/linear-progression.md",
+          "sha256": "65dea6f3fc3c131c7d3fc32050e541b3f60e5896699adc0e8624d1c5cc469757",
+          "bytes": 1238
+        },
+        {
+          "path": "references/layouts/periodic-table.md",
+          "sha256": "8fa5c1823092eecd84e88cf8a3f9547e5ce7389dfeec4fd87b6277154f33f858",
+          "bytes": 774
+        },
+        {
+          "path": "references/layouts/story-mountain.md",
+          "sha256": "251491e38320301caa0e2c29c4d7c73f910f598c8a00f924eb7e58a70cc7f2e8",
+          "bytes": 815
+        },
+        {
+          "path": "references/layouts/structural-breakdown.md",
+          "sha256": "eff60da27c0603113a283488824312e1078140872ff204935bf2c3cfe712c1fc",
+          "bytes": 1118
+        },
+        {
+          "path": "references/layouts/tree-branching.md",
+          "sha256": "f493c76aa8d5ace6b5cf96a8ca2480f1131ee2ad41d335fdcb82f3ab83d928fc",
+          "bytes": 913
+        },
+        {
+          "path": "references/layouts/venn-diagram.md",
+          "sha256": "c0babb164e540dcdc83f9006835024d04e3e2782665ceac4742e59b02a0cfd48",
+          "bytes": 825
+        },
+        {
+          "path": "references/layouts/winding-roadmap.md",
+          "sha256": "52dc70d953e795696a71a4331b951cc428283016d8a01e0ffcf9f1d79eb6e4f4",
+          "bytes": 799
+        },
+        {
+          "path": "references/structured-content-template.md",
+          "sha256": "d979b8d4fb37746fbf404d5737ec76e5837f066b97f6bd45c9b9b9478bee0877",
+          "bytes": 5515
+        },
+        {
+          "path": "references/styles/aged-academia.md",
+          "sha256": "596be4263818615dc491531bb326370a276c3995d13b27a7d3222da7ab8fffd3",
+          "bytes": 990
+        },
+        {
+          "path": "references/styles/bold-graphic.md",
+          "sha256": "d7262e681a5d8ca93aea397dbd4f00925724af9d20909adef877f5f117e2dabd",
+          "bytes": 920
+        },
+        {
+          "path": "references/styles/chalkboard.md",
+          "sha256": "d903ffb1bd67b7f05972acbf82fec2305d93c149f458ad434097e4b18ff94df5",
+          "bytes": 2204
+        },
+        {
+          "path": "references/styles/claymation.md",
+          "sha256": "c55e726c0d1156f2715107dd3b3d3c60af385b48db33b6121cb569494aa59644",
+          "bytes": 654
+        },
+        {
+          "path": "references/styles/corporate-memphis.md",
+          "sha256": "156e6e27009fdc3305e97ef242cb1a45fac65a054f73cd62718ce99bf5171ebf",
+          "bytes": 612
+        },
+        {
+          "path": "references/styles/craft-handmade.md",
+          "sha256": "91740549239ab391d18532c83317a137c68cb11ab33ea154130db68a791288c0",
+          "bytes": 1429
+        },
+        {
+          "path": "references/styles/cyberpunk-neon.md",
+          "sha256": "68fdaa033dbece53c5e788972ab47fc548df621f23c1ab408c7c633b457f6491",
+          "bytes": 625
+        },
+        {
+          "path": "references/styles/hand-drawn-edu.md",
+          "sha256": "f08c3abbdde1b63a8ff8e5a6d82024d2bf961fcff42c032510cf8dd0194e48b8",
+          "bytes": 2648
+        },
+        {
+          "path": "references/styles/ikea-manual.md",
+          "sha256": "64816d33fd9fb5c22024d2db48f9e4ca7ca38c64cfad1d020880c7f32ccd5690",
+          "bytes": 572
+        },
+        {
+          "path": "references/styles/kawaii.md",
+          "sha256": "d88bf32f4257c13ee68b6b13e7af733aa67b4eedce14e50182a791272f389f3a",
+          "bytes": 653
+        },
+        {
+          "path": "references/styles/knolling.md",
+          "sha256": "59302d093c12766b1924e659c406429cc2543055ddf791f0d42760a1b2eaafbd",
+          "bytes": 584
+        },
+        {
+          "path": "references/styles/lego-brick.md",
+          "sha256": "3753f54d30e02bce4de89a1ace9db4ba82bd8395ae8f643c3670449aaaab04c7",
+          "bytes": 574
+        },
+        {
+          "path": "references/styles/morandi-journal.md",
+          "sha256": "13d230f40671f05d80c6e8b134e426da1c7f5a463d354ab241ca0f1ee30fec0d",
+          "bytes": 2233
+        },
+        {
+          "path": "references/styles/origami.md",
+          "sha256": "58f51438267c1499591d272bd7e434283565799889a4b0c75debf2329f2b919b",
+          "bytes": 607
+        },
+        {
+          "path": "references/styles/pixel-art.md",
+          "sha256": "1a1dffbccf818e77fd8b16f7a5872e245a934db77ce2aa2a5b6348268bb2f5f3",
+          "bytes": 562
+        },
+        {
+          "path": "references/styles/pop-laboratory.md",
+          "sha256": "c920d07989697c46aa3482fe2b2f4c6387ab803e3f19ca11206a35a2ac7b7ff9",
+          "bytes": 2174
+        },
+        {
+          "path": "references/styles/retro-pop-grid.md",
+          "sha256": "d59faa1639c15a6624c51746d9725de50a40c448dbbeba8faf6eb00ac3468023",
+          "bytes": 2106
+        },
+        {
+          "path": "references/styles/storybook-watercolor.md",
+          "sha256": "d7067bc69f56f3fad42e3f2671c86317c36962f38fd69a181f9d606d6fd54f88",
+          "bytes": 703
+        },
+        {
+          "path": "references/styles/subway-map.md",
+          "sha256": "a122e7f9f5b990f804b717d6e696f916922ff61227e72bfe5e540fd51c66d359",
+          "bytes": 591
+        },
+        {
+          "path": "references/styles/technical-schematic.md",
+          "sha256": "2b21ce445c6a2b1ef280c2d7b4cb8e87e2f6e720f85cb68a8ba40a5c2d73a12d",
+          "bytes": 983
+        },
+        {
+          "path": "references/styles/ui-wireframe.md",
+          "sha256": "9a27502ab6bba76ad042cfa08834053f9e563c76cc8ffb46456cd3db2a6523a3",
+          "bytes": 596
+        }
+      ]
+    },
+    {
+      "slug": "blocked-page-recovery",
+      "name": "blocked-page-recovery",
+      "description": "페이지 수집이 403/429·페이월·WAF로 막혔을 때 대체 경로로 복구한다.",
+      "sha256": "70e12b9352b21736e733d8230a8dfb1c32b7629f6f9a011d4cfc21cf3bc8eb62",
+      "chars": 3911,
+      "bytes": 6851,
+      "files": [
+        {
+          "path": "scripts/recover_page.py",
+          "sha256": "22b996996ae2bf252b31cfd2636231f08936729a381dce7ba8bfa4afb8ffe8c6",
+          "bytes": 8481
+        }
+      ]
+    },
+    {
+      "slug": "claude-code",
+      "name": "claude-code",
+      "description": "Claude Code CLI에 기능 구현, 리뷰, PR 같은 코딩 작업을 위임하고 오케스트레이션한다.",
+      "sha256": "86238b6b6043e4926be5dfad18722b5b3b53517c8727a4b81f129373a198d956",
+      "chars": 6774,
+      "bytes": 10113,
+      "files": []
+    },
+    {
+      "slug": "claude-design",
+      "name": "claude-design",
+      "description": "랜딩·덱·프로토타입 같은 일회성 HTML 디자인 아티팩트를 만든다.",
+      "sha256": "d40fa519b5e2a3924d254b0f7081c346240b91fc6183ac29740f8516efbe7f49",
+      "chars": 6845,
+      "bytes": 13853,
+      "files": []
+    },
+    {
+      "slug": "codebase-inspection",
+      "name": "codebase-inspection",
+      "description": "pygount로 코드베이스의 코드 줄 수(LOC), 언어별 비중, 주석 비율을 검사한다.",
+      "sha256": "0797513e62ba29c6ad907c8c8bde54aeea963b005df582439dcd649211e0ee54",
+      "chars": 2670,
+      "bytes": 4476,
+      "files": []
+    },
+    {
+      "slug": "codex",
+      "name": "codex",
+      "description": "OpenAI Codex CLI에 기능 구현, 리팩터링, PR 리뷰 같은 코딩 작업을 위임한다.",
+      "sha256": "34015be5c7beffc48397bf211e26034539e5e87378af7cbe24b75a4a1d346557",
+      "chars": 5021,
+      "bytes": 7439,
+      "files": []
+    },
+    {
+      "slug": "competitor-news-monitor",
+      "name": "competitor-news-monitor",
+      "description": "지정한 경쟁사들의 중요한 새 소식을 1차 출처 증거와 함께 추적하고, 중복을 걸러 인용 가능한 다이제스트로 보고한다.",
+      "sha256": "21f2960ccffbfbfd65e2fe4986e7b20c4f9ee9ec2b66418ba74da3575ec7b710",
+      "chars": 3128,
+      "bytes": 6604,
+      "files": []
+    },
+    {
+      "slug": "computer-use",
+      "name": "computer-use",
+      "description": "데스크톱을 백그라운드로 제어하고 신호가 오면 단계적으로 승격한다.",
+      "sha256": "b099726d8e063bf5fbe4b9a9a1affcb1253c099ad9bae32831957ceab9635d81",
+      "chars": 6868,
+      "bytes": 11245,
+      "files": []
+    },
+    {
+      "slug": "document-to-action-items",
+      "name": "document-to-action-items",
+      "description": "문서에서 근거 인용이 붙은 의무·마감일·작업 항목을 추출해 제안한다.",
+      "sha256": "881564d547640ea572b0ee6472a61ebcf0e0cee8d94876f11c73738685872893",
+      "chars": 2271,
+      "bytes": 5170,
+      "files": []
+    },
+    {
+      "slug": "dogfood",
+      "name": "dogfood",
+      "description": "웹 앱을 탐색적으로 QA해 버그·증거·보고서를 만든다.",
+      "sha256": "da233c56183c980506ff2d2e186a2abaf39a9c3b12eca12d6158c156ff978fac",
+      "chars": 6414,
+      "bytes": 10146,
+      "files": [
+        {
+          "path": "references/issue-taxonomy.md",
+          "sha256": "b90546fab5b59494ebea35b957ccc1d98bab8eaeaaa3529a142b15ea96df2b31",
+          "bytes": 3682
+        },
+        {
+          "path": "templates/dogfood-report-template.md",
+          "sha256": "6311175cd257d2146eb182a010ee97928361dfc2ca8e9e504b7eaeed720f6b23",
+          "bytes": 1528
+        }
+      ]
+    },
+    {
+      "slug": "email-inbox-triage",
+      "name": "email-inbox-triage",
+      "description": "받은편지함을 우선순위 대기열로 정리하고, 스레드 맥락과 사용자의 말투에 맞춰 답장 초안을 안전하게 만든다.",
+      "sha256": "631ab4847a93c17f8c32e4f5d89a19bdee9d3cd62f77648ca4088cdace95212b",
+      "chars": 3183,
+      "bytes": 7295,
+      "files": []
+    },
+    {
+      "slug": "expense-report",
+      "name": "expense-report",
+      "description": "영수증 이미지·PDF·거래 내역에서 날짜·거래처·금액을 뽑아 지출결의서(.hwpx)나 엑셀 품의서(.xlsx)로 만들고, 회사 양식이 있으면 그 양식 그대로 채워 새 파일로 저장한다.",
+      "sha256": "2ab98b2d927a81d42a36b02de44c199be7f8bb55f8d6691f0aa1b7a900ded4d1",
+      "chars": 5269,
+      "bytes": 9749,
+      "files": [
+        {
+          "path": "scripts/make_expense_report.py",
+          "sha256": "55f0ad0b9543da201f80fd5f2acd7ff36a780943b290a348e898a267be651014",
+          "bytes": 6526
+        },
+        {
+          "path": "scripts/make_expense_xlsx.py",
+          "sha256": "1d0033ca121e33fb75086e411dfc949d2943c67d730432d3a5ad0de61978643c",
+          "bytes": 4766
+        }
+      ]
+    },
+    {
+      "slug": "folder-organizer",
+      "name": "folder-organizer",
+      "description": "다운로드·바탕화면·문서 폴더를 확장자·날짜별로 정리 계획을 세우고, 승인 한 번으로 일괄 이동하며 되돌리기까지 안내한다.",
+      "sha256": "db9e7c3a30069297b793d1680b1120f9c2470e2ecb5aebbc1dc705c2bef4485f",
+      "chars": 3865,
+      "bytes": 8216,
+      "files": []
+    },
+    {
+      "slug": "github",
+      "name": "github",
+      "description": "gh CLI로 GitHub의 PR, 이슈, 코드 리뷰, 저장소, 인증, CI를 다룬다.",
+      "sha256": "df508df16a43e3db1f34310bb75f95e258db051bd8c07e044442455097f7b399",
+      "chars": 2413,
+      "bytes": 4067,
+      "files": [
+        {
+          "path": "references/auth.md",
+          "sha256": "454881f93a5f61a9c64ac65acd049995c4f7a6a0759610d98c3d10e8948ecbe3",
+          "bytes": 11601
+        },
+        {
+          "path": "references/ci-troubleshooting.md",
+          "sha256": "ed315075afd09ec8ec5ef84db21d291294311f7eb054d6786a20c66df8793702",
+          "bytes": 4957
+        },
+        {
+          "path": "references/code-review.md",
+          "sha256": "2bdacc3050ae6302e301f1f2ef9ba708c3e25b71ad86781a2a8106d74bc9e17a",
+          "bytes": 13270
+        },
+        {
+          "path": "references/conventional-commits.md",
+          "sha256": "2d71a3b701b08c2e5ed5248d17928eb11e27d7b357f9e2dca27caee9cc017aab",
+          "bytes": 2417
+        },
+        {
+          "path": "references/github-api-cheatsheet.md",
+          "sha256": "513b002ec618b197640450907492f41bed84851713da77049cd98b9317207d9f",
+          "bytes": 6081
+        },
+        {
+          "path": "references/issue-to-pr.md",
+          "sha256": "9fc6de82f9b8e65a1611a5e3eee9f6f35cc9118a90a9df3de547cb65f2766dab",
+          "bytes": 5638
+        },
+        {
+          "path": "references/issues.md",
+          "sha256": "8862d0dc7574b9b697f6754b58adf99ccdcd006107062fc9862a8717e5f3f36c",
+          "bytes": 8967
+        },
+        {
+          "path": "references/pr-workflow.md",
+          "sha256": "37d6212dac69f36653886993753aae8c77e977544b69f4d875a6aff26c6d4167",
+          "bytes": 9839
+        },
+        {
+          "path": "references/repo-management.md",
+          "sha256": "7d8059ec64407ea0d7a6c6d6bdd7d03d9b3e4a37d82df24f580e4e3bbc1430ef",
+          "bytes": 13416
+        },
+        {
+          "path": "references/review-output-template.md",
+          "sha256": "cd9b1b59fddaeb84a7733940f2ae31112b8f0c37959b0244a57156858e9b3b04",
+          "bytes": 2465
+        },
+        {
+          "path": "templates/bug-report.md",
+          "sha256": "4b3144ccf47a85dcec889c7610d6b739a7ae6f19aa8d4709942112ef09e11a5b",
+          "bytes": 469
+        },
+        {
+          "path": "templates/feature-request.md",
+          "sha256": "43962f5a398b4badeeb94280299ba4511940ad0e32afcfce5f2a6e1afd21c7a8",
+          "bytes": 598
+        },
+        {
+          "path": "templates/pr-body-bugfix.md",
+          "sha256": "e8c31915b87dba0454d7520a3aa45ef8650fd0e50e48e277db855ff919e6251a",
+          "bytes": 513
+        },
+        {
+          "path": "templates/pr-body-feature.md",
+          "sha256": "875e815da6e0e3df2763a85c9c2a56a776461da39d4181a1487333c0bf5b9276",
+          "bytes": 580
+        }
+      ]
+    },
+    {
+      "slug": "google-workspace",
+      "name": "google-workspace",
+      "description": "Gmail·Calendar·Drive·Docs·Sheets 를 gws CLI 또는 파이썬으로 다룬다.",
+      "sha256": "06ce292c35c77f88aa32b11fa6e68941842f581fedae8a02042ac457b68277bd",
+      "chars": 6975,
+      "bytes": 9956,
+      "files": [
+        {
+          "path": "references/daily-brief.md",
+          "sha256": "d4b78bad4121fea470dfe1aa92b2fc0ae2368af6ffbdd0b29ef40c7c8f99067c",
+          "bytes": 3217
+        },
+        {
+          "path": "references/gmail-search-syntax.md",
+          "sha256": "340b78000fba67b9c5373978185446eb549a474870decf8c439edb03b3883bc5",
+          "bytes": 2150
+        }
+      ]
+    },
+    {
+      "slug": "grounded-citations",
+      "name": "grounded-citations",
+      "description": "답변과 문서를 인용 가능한 검증된 출처에 근거시키는 스킬.",
+      "sha256": "039c98c7206b01c39fe434fe721c3b1792778b33efe3f9d6cd2df1c8ef031072",
+      "chars": 5804,
+      "bytes": 11248,
+      "files": [
+        {
+          "path": "references/citation-formats.md",
+          "sha256": "0cf381542b4c636cc7e365f9213e41d284d346b14eebe0abea4cfa78e728b1ae",
+          "bytes": 2436
+        },
+        {
+          "path": "references/grounding-rationale.md",
+          "sha256": "0ce3977a0f97764ee1ee20a36a1ff9dc612bb0c0609ba14f24886582ef70b9e9",
+          "bytes": 3133
+        }
+      ]
+    },
+    {
+      "slug": "himalaya",
+      "name": "himalaya",
+      "description": "Himalaya CLI 로 터미널에서 IMAP·SMTP 메일을 읽고 보낸다.",
+      "sha256": "45195803fb9c962e829575fbaa9cab4fd9b06ac132148428ff07bf18c601f0ab",
+      "chars": 5701,
+      "bytes": 7907,
+      "files": [
+        {
+          "path": "references/configuration.md",
+          "sha256": "ccd540fa964f843903b17400a5f45ef610a16f23fe1e0ca3e625f717fa951b89",
+          "bytes": 5906
+        },
+        {
+          "path": "references/message-composition.md",
+          "sha256": "84d889972f5f4243d891405b83e67bddc7e835b2c4e434efd77fdc6bca9fe307",
+          "bytes": 3799
+        }
+      ]
+    },
+    {
+      "slug": "humanizer",
+      "name": "humanizer",
+      "description": "AI 문체의 티를 없애고 사람다운 목소리를 넣어 글을 다시 쓰는 스킬.",
+      "sha256": "768f174f476eebd207066f451d70cd0fd436f0dafe1554883f42977e843562a6",
+      "chars": 6991,
+      "bytes": 12267,
+      "files": []
+    },
+    {
+      "slug": "hwpx-docs",
+      "name": "hwpx-docs",
+      "description": "받은 한글(.hwpx·.hwp) 양식의 빈칸·표를 서식 그대로 채워 새 파일로 저장하고, hangeul-gosu 엔진으로 공문서·보고서·계획서·회의록·지출결의서를 만들며, 제출 전 빈칸·날짜/요일·개인정보를 검수한다.",
+      "sha256": "48c1cdf9249c38f0d12ad86f004b67ed7124f2c69835a2e0f2c5426bcfb8a972",
+      "chars": 6862,
+      "bytes": 13384,
+      "files": [
+        {
+          "path": "gosu/docs/engine.md",
+          "sha256": "9b1040b3692608461bc7fb5dcec43adc6b934ba30e74ac3ac8805ca87e697524",
+          "bytes": 20575
+        },
+        {
+          "path": "gosu/docs/parts.md",
+          "sha256": "d5585f7c8c9b0d8f04bb90a4fcdf50a9c2376075f5345571561bb4772a554afe",
+          "bytes": 33389
+        },
+        {
+          "path": "gosu/docs/spec.md",
+          "sha256": "98d0c7486ee5709ac813b6b40003ad9600bcf695feb1a6610be569b48502160c",
+          "bytes": 11707
+        },
+        {
+          "path": "gosu/engine/art.py",
+          "sha256": "bb5e8da17373e21cb5cee7b551cf0739064e5641f9b11d0f820730442c2f7ddd",
+          "bytes": 50062
+        },
+        {
+          "path": "gosu/engine/blocks.py",
+          "sha256": "d30cc8bc728d3c6ad3af18160f596ec3ebc8c2ceb9e264c2a8eaae41aa4fa7cc",
+          "bytes": 55592
+        },
+        {
+          "path": "gosu/engine/deco.py",
+          "sha256": "4a8a2e8a90252a32bb29a0e5c521d1a414e4732e08111b90bda951a90fde51ad",
+          "bytes": 66309
+        },
+        {
+          "path": "gosu/engine/gosu.py",
+          "sha256": "adf046cec1b43724d3224ce41792f4d55b7abb3e3aee94dda48833f164bc06c8",
+          "bytes": 110298
+        },
+        {
+          "path": "gosu/engine/hwpx.py",
+          "sha256": "de15ef1972b530ae0193e5ba784ed3859a747de2f42f729e77274fbdb1da31ab",
+          "bytes": 73050
+        },
+        {
+          "path": "gosu/engine/school.py",
+          "sha256": "e85717502660a549a60de5d2d3d125f879d84772d6d9d41a36f83052ed1de55a",
+          "bytes": 29187
+        },
+        {
+          "path": "gosu/engine/shapes.py",
+          "sha256": "be30cc520dd80420462bbffdd19c656c80cd0b00f2079282ab113c33081e5a22",
+          "bytes": 12247
+        },
+        {
+          "path": "gosu/engine/show.py",
+          "sha256": "962990e96e57fec51c11096bd82aae5a4c0add9bb91fea95d245ccf8cba73d68",
+          "bytes": 100378
+        },
+        {
+          "path": "gosu/engine/thinking.py",
+          "sha256": "a27a50162ccf62e069364ffaee385af74a07da947722129f3d68050e433d776e",
+          "bytes": 31641
+        },
+        {
+          "path": "gosu/LICENSE",
+          "sha256": "871c30d3c33f30fcabf91549f6085ca1b4b450f16a7024a8c8d4579e86f91257",
+          "bytes": 1077
+        },
+        {
+          "path": "gosu/presets/casual.json",
+          "sha256": "d1e2d9d15adc8431a35e8eaec054d8130b3435505edb9c384ac830f8863b951f",
+          "bytes": 1754
+        },
+        {
+          "path": "gosu/presets/formal.json",
+          "sha256": "520215555f40e9de2490b60c56892aa3d0666937644b0369f7c9199b1fda7f00",
+          "bytes": 1555
+        },
+        {
+          "path": "gosu/presets/plain.json",
+          "sha256": "f67662647065e2a4ed573c3fb5e21529ddbe4b869213fc94f719912e2387c351",
+          "bytes": 788
+        },
+        {
+          "path": "gosu/presets/refined.json",
+          "sha256": "a7102658e2b6df2cfbd044e4b98c7c2d99ee35cca8907a219b720e94a31e7cef",
+          "bytes": 1648
+        },
+        {
+          "path": "gosu/presets/report-band.json",
+          "sha256": "4105f55f07c8825df6988c3796db64a50aaded2d69226d3c4a84068473bfa4c4",
+          "bytes": 555
+        },
+        {
+          "path": "gosu/presets/report-box.json",
+          "sha256": "b12992a0753f5f0e2fef7d15e98a8fac425926ef2038e72f9af7d259e3f0b4d8",
+          "bytes": 1394
+        },
+        {
+          "path": "gosu/presets/school.json",
+          "sha256": "e5f206e23b19ce817644da58a943d85e60d810a565235b962c39d616758954f1",
+          "bytes": 1368
+        },
+        {
+          "path": "gosu/README.md",
+          "sha256": "17e9fa25cf19cfd53d44595cdcc90b1cd55ddb431c4e2aa38650cd5cd8df513c",
+          "bytes": 1136
+        },
+        {
+          "path": "gosu/refs/calibration.md",
+          "sha256": "1666814b93fa8fc974f5a1d92eab3cf652422417830f57344c056a89448387e7",
+          "bytes": 4824
+        },
+        {
+          "path": "gosu/refs/corpus-findings.md",
+          "sha256": "19b3626d51643a217c419e674f0d5719c71d3e8034ef95c5f5a9aea134139f97",
+          "bytes": 1844
+        },
+        {
+          "path": "gosu/refs/doc-profiles.md",
+          "sha256": "0dd4027c3bf3603ec51ef84cca7eed7336e4a391d4648ec62a7d05c321406ed7",
+          "bytes": 3715
+        },
+        {
+          "path": "gosu/refs/examples/fit.py",
+          "sha256": "323b6e9ae1fb295b5af3a337686eacdceffab7e20d33b6f3eeb83f364b80ca1f",
+          "bytes": 4145
+        },
+        {
+          "path": "gosu/refs/examples/fit2.py",
+          "sha256": "8df02afde699d638f265b9415ca101c9bc14f90073ee675b883d1a8c391cb133",
+          "bytes": 3104
+        },
+        {
+          "path": "gosu/refs/examples/README.md",
+          "sha256": "fd46af77f10af071d88ee2dc42d1810d1e7d45289d948c4bff25c8b5414cce25",
+          "bytes": 945
+        },
+        {
+          "path": "gosu/refs/examples/tailfix.py",
+          "sha256": "9517b2c72fb67850904b6b2fe36ab99dfa925eda1c6303fe84d2d88101bdbdaa",
+          "bytes": 3743
+        },
+        {
+          "path": "gosu/refs/external-tools.md",
+          "sha256": "6db7d97043acf9f98ebdb7d26f3ebc65ef7afd74f4260a4b4082de436ad1ced2",
+          "bytes": 13366
+        },
+        {
+          "path": "gosu/refs/faq.md",
+          "sha256": "ac03e51c90367afb8501dafc61fb1a2476076d26e1530b8b38ecb445924bb726",
+          "bytes": 3543
+        },
+        {
+          "path": "gosu/refs/hangul-check.md",
+          "sha256": "43a945049c777d4ea9a32abca8eadf63ba16fe8a6eb795a8227c3b3ca2e0a826",
+          "bytes": 5665
+        },
+        {
+          "path": "gosu/refs/hwpx-features.md",
+          "sha256": "d5ebc28956ff727cf44f83612fa40a3863a74dd6d7da2cbf30d2eb18918cc102",
+          "bytes": 9037
+        },
+        {
+          "path": "gosu/rules/checklist.md",
+          "sha256": "86347c5120c7494cb5e6a9f9df3d2c8906f5eed0f0ee23b000f0f20d101499cf",
+          "bytes": 3043
+        },
+        {
+          "path": "gosu/rules/content.md",
+          "sha256": "fb4ee87fcf7b191ed653b91d3da6fd65e888f58b83acb43437576b387a893ff8",
+          "bytes": 20526
+        },
+        {
+          "path": "gosu/rules/design.md",
+          "sha256": "07f1241361a23261e9d1957b1c84cf248704b083e4185e58ebc4e7edd5333344",
+          "bytes": 21607
+        },
+        {
+          "path": "gosu/rules/layout.md",
+          "sha256": "f6782039f0b9719b5244a17eeb26fc42489a7b53e3ef887bb0009ba25ddb05b3",
+          "bytes": 5243
+        },
+        {
+          "path": "gosu/rules/official-doc.md",
+          "sha256": "cd93d16922da91312fdaa7a880497e313c59f8dfafcda69d328a292db006d8a8",
+          "bytes": 4154
+        },
+        {
+          "path": "gosu/rules/terms.md",
+          "sha256": "8e6eab97d8521e808c531aa3c32a3626da2a422b08a03ef02ddb50ff64e71187",
+          "bytes": 2375
+        },
+        {
+          "path": "gosu/rules/writing.md",
+          "sha256": "f461f4ecd524bbe99227307fbd0bfb9d8e69ba48e02dfb1756c3247e94100cc6",
+          "bytes": 4247
+        },
+        {
+          "path": "gosu/samples/diagrams.fit.json",
+          "sha256": "84a3318864eb8778a5cfbd1106c3e4fb7181c6f20d303933f848df69648f8541",
+          "bytes": 128
+        },
+        {
+          "path": "gosu/samples/diagrams.tight.json",
+          "sha256": "d2df8aad5d86dd664486c36dd03f76d82c6fc2ba6fc282494d94841bc13faf89",
+          "bytes": 60
+        },
+        {
+          "path": "gosu/samples/fonts.fit.json",
+          "sha256": "37d1a92527e0706e69e7afc577c5f9f39a8d9c1905fcfb4fa1f2e95c29e7a150",
+          "bytes": 54
+        },
+        {
+          "path": "gosu/samples/fonts.tight.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "bytes": 2
+        },
+        {
+          "path": "gosu/samples/form_data.json",
+          "sha256": "bf27a3d5e844d873838643007de62d8e90cbce68511b597685086c1c45dcc910",
+          "bytes": 842
+        },
+        {
+          "path": "gosu/samples/guide.fit.json",
+          "sha256": "49e0d6c4a896a5952971886d30c2316450ceb4b9c9de84a78f08170e6f7f2756",
+          "bytes": 61
+        },
+        {
+          "path": "gosu/samples/guide.tight.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "bytes": 2
+        },
+        {
+          "path": "gosu/samples/images/CREDITS.md",
+          "sha256": "4f1579de70d3ea7532ea1d06cc77dc1b699e9a982afb518a54f2bb0b80580d16",
+          "bytes": 2296
+        },
+        {
+          "path": "gosu/samples/images/festival-author.jpg",
+          "sha256": "0822ca2f82a75ca1dadda72d9b6178e9c9602d6c173fe6488bb1e384e3ff16c4",
+          "bytes": 80961
+        },
+        {
+          "path": "gosu/samples/images/festival-booth.jpg",
+          "sha256": "6c7111f18c5e237dac125206bc47ab3847db732411f466c66c0ed202d847120d",
+          "bytes": 71323
+        },
+        {
+          "path": "gosu/samples/images/festival-cover.jpg",
+          "sha256": "2fe02e53c4bb70f6246294e34ce9eeff9cb60ab56ebb4c7c1d3be9b07fb0563c",
+          "bytes": 281847
+        },
+        {
+          "path": "gosu/samples/images/festival-craft.jpg",
+          "sha256": "90642955fb30c15c7142ff97cfc40273732f51be66ed835c087292375e281621",
+          "bytes": 137941
+        },
+        {
+          "path": "gosu/samples/images/festival-head.jpg",
+          "sha256": "e469c6226f2be15e7b8ef17cc64bfb68a48dd489e0a10a3f2de7d36829f2b515",
+          "bytes": 84273
+        },
+        {
+          "path": "gosu/samples/images/jobs-cover.jpg",
+          "sha256": "2c95b5da1db6904a049a04a77e143982c26f45d4b11f70d985723dc319e3a2ee",
+          "bytes": 219798
+        },
+        {
+          "path": "gosu/samples/images/jobs-mentor.jpg",
+          "sha256": "fb3a42e62ebbc4aea4f819c24cbb63781fdabe687dd2c65456c9554ad3aa90ba",
+          "bytes": 61221
+        },
+        {
+          "path": "gosu/samples/images/letter-head.jpg",
+          "sha256": "bb49987a98c4ba1752b9c3a2abcac9757c8b022e4acc811849db26a79fe9255d",
+          "bytes": 115875
+        },
+        {
+          "path": "gosu/samples/images/news-book.jpg",
+          "sha256": "ea78340975613fc52851c4455bb3a13b0d5cb397e1d0fb4644a4767943deca6b",
+          "bytes": 247981
+        },
+        {
+          "path": "gosu/samples/images/news-head.jpg",
+          "sha256": "bdfa6acab81aa2817049c5f96188680a681db7bfc3a355c41dccfb079f3af15e",
+          "bytes": 101252
+        },
+        {
+          "path": "gosu/samples/images/news-helper.jpg",
+          "sha256": "ad7b556aacbdd2607533cc5f7f864b91d8aff953d03d5725d62a4252ce0a9901",
+          "bytes": 157242
+        },
+        {
+          "path": "gosu/samples/images/plan-cover.jpg",
+          "sha256": "0e370624220b9b559a2a62cf46c6f8b8107d4d6b99204d30f2007e4878dfad8e",
+          "bytes": 216187
+        },
+        {
+          "path": "gosu/samples/images/plan-shelf.jpg",
+          "sha256": "f53a540a8eb9158a3057e7352c051d85465a024fc669d4bc01ade5ebeb8353fb",
+          "bytes": 74992
+        },
+        {
+          "path": "gosu/samples/images/plan-swap.jpg",
+          "sha256": "798a17ae769037a6cdf4f925b7aa53a14e513523ceaf42231c9fdea1ce973af1",
+          "bytes": 116077
+        },
+        {
+          "path": "gosu/samples/images/rep-open1.jpg",
+          "sha256": "73c0abc62e1ba3087e8c140c1ec2509c433a4a7e4904d1cc6651923376772ae5",
+          "bytes": 88810
+        },
+        {
+          "path": "gosu/samples/images/rep-open2.jpg",
+          "sha256": "5fa573626dbeff070b7d32a1d506989af8da692711c9a5566875f95c17fa2d2f",
+          "bytes": 67024
+        },
+        {
+          "path": "gosu/samples/images/rep-open3.jpg",
+          "sha256": "dca06779fda1bbd0560a0494473b35a80a0fe5d49427150a033854c695a66563",
+          "bytes": 81818
+        },
+        {
+          "path": "gosu/samples/images/rep-record.jpg",
+          "sha256": "0172571498c89359a8f5e710385c1c259271f1c2024ad8fe3a40fecd21dcc4d1",
+          "bytes": 95018
+        },
+        {
+          "path": "gosu/samples/images/rep-shelf.jpg",
+          "sha256": "b1840279146888b1b71f7bc624735d78c9fc627a7f04cf3c9d44603b76068320",
+          "bytes": 54335
+        },
+        {
+          "path": "gosu/samples/images/rep-swap.jpg",
+          "sha256": "f09c1b74535f9a8c2b184e806b80d393fe671638d7465ce50263250bbe67fa78",
+          "bytes": 59111
+        },
+        {
+          "path": "gosu/samples/images/rep-van.jpg",
+          "sha256": "e374c195d0242d826f7c31ce4d064bcbacf823413a703dffec76f90a90ed6773",
+          "bytes": 85487
+        },
+        {
+          "path": "gosu/samples/letter.fit.json",
+          "sha256": "50e362185b68d9f4143e1302d602a6d2d364b362061d836026b222cccf1d9263",
+          "bytes": 47
+        },
+        {
+          "path": "gosu/samples/letter.tight.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "bytes": 2
+        },
+        {
+          "path": "gosu/samples/make_calibration.py",
+          "sha256": "db2786fd6f7c35843161cbe9051e04c2adc464c171a48bfc6240432c51796f64",
+          "bytes": 5141
+        },
+        {
+          "path": "gosu/samples/make_diagrams.py",
+          "sha256": "b1abc65bdcc4c95ae4e00c44b34f296eab58aa66e1786673fe6ab8fa8a7330af",
+          "bytes": 21404
+        },
+        {
+          "path": "gosu/samples/make_feature_test.py",
+          "sha256": "fefd7d6291b46bdd1ec3547ed7e7831ba8ed3e4c488ba6f7f44fcbafb38a4443",
+          "bytes": 1930
+        },
+        {
+          "path": "gosu/samples/make_fonts.py",
+          "sha256": "8fb9b30508399cefc8d46ca045a0f3ca7995dbc043f4a286e2198ad93170472f",
+          "bytes": 4493
+        },
+        {
+          "path": "gosu/samples/make_form.py",
+          "sha256": "c6908ed7691f1aecc50be9750f62c630c832b016e39e119aee65287dd5b0d844",
+          "bytes": 2370
+        },
+        {
+          "path": "gosu/samples/make_formative.py",
+          "sha256": "ddccec1c8be7d731f90b58b70d204e69c24d26a03f0fa99cff9570cebb66a367",
+          "bytes": 6391
+        },
+        {
+          "path": "gosu/samples/make_guide.py",
+          "sha256": "1b79ef525129fea810cf4d39296ab246439cd72c6380ebd04b6709982a9d884d",
+          "bytes": 7205
+        },
+        {
+          "path": "gosu/samples/make_junctions.py",
+          "sha256": "3e954b5213c06016f856e35cf8b7e12b128c348d3488be6c41190ca8bd7dda6f",
+          "bytes": 2980
+        },
+        {
+          "path": "gosu/samples/make_letter.py",
+          "sha256": "d4806fdb0471b410dc6ddbab0592239a3ac07b9e124cc6ffbdfab9e8dca927d9",
+          "bytes": 3613
+        },
+        {
+          "path": "gosu/samples/make_memo.py",
+          "sha256": "7454a1d35c71ee079152ac721a499d3d1ef326fc8655d91ae426320465eee8e1",
+          "bytes": 6837
+        },
+        {
+          "path": "gosu/samples/make_news.py",
+          "sha256": "f0bbf948892be4abc431af1cea00d1bea1fa619affe4590b46cc81cea045e995",
+          "bytes": 8245
+        },
+        {
+          "path": "gosu/samples/make_official.py",
+          "sha256": "987f53d225fa81073c07be4f3fd9fa4196cd43ecca9533c5c8721be347af7b66",
+          "bytes": 5178
+        },
+        {
+          "path": "gosu/samples/make_paged.py",
+          "sha256": "0e11c4661cf8be52da9591e0e735884a68676b87f6f192602120af583e5bc7f1",
+          "bytes": 7599
+        },
+        {
+          "path": "gosu/samples/make_parts.py",
+          "sha256": "71174e7faf2c2a06e3566f27706796784cd71769b74e03165e612c1ae9bd2832",
+          "bytes": 6355
+        },
+        {
+          "path": "gosu/samples/make_plan.py",
+          "sha256": "b2d5215c62839e41ce509786387f09abc920686bc6b2697ec05d3c968d1642a4",
+          "bytes": 36978
+        },
+        {
+          "path": "gosu/samples/make_report.py",
+          "sha256": "960a6f4ce92c69adb4de151a43a0958d618c4f2947de20fda22b66d46639c2f1",
+          "bytes": 24512
+        },
+        {
+          "path": "gosu/samples/make_report_band.py",
+          "sha256": "52081bd6bac86370065c0031932c185fd60e3255fd063c344e3c348afa7ba34e",
+          "bytes": 2701
+        },
+        {
+          "path": "gosu/samples/make_report_box.py",
+          "sha256": "7ddd2c967be86ec8def67653f93d8558c3f69ad8d046279285564e07509d8294",
+          "bytes": 2595
+        },
+        {
+          "path": "gosu/samples/make_samples.py",
+          "sha256": "e2e19442facb61301b508dfe7a590d0b98b801ece3d5673af3fac3a529c3d755",
+          "bytes": 4084
+        },
+        {
+          "path": "gosu/samples/make_themes.py",
+          "sha256": "6d633a4a9a1f356ac11510132628dd29e6357e3f9f711616c750b00dc0e9137b",
+          "bytes": 4422
+        },
+        {
+          "path": "gosu/samples/make_worksheet.py",
+          "sha256": "2c49068831f99007f1108b106e33e7b4b3523e92fbe6f4adbbecbe73cfbc274f",
+          "bytes": 4227
+        },
+        {
+          "path": "gosu/samples/memo.fit.json",
+          "sha256": "ef01b425b29691f661745ce9dd5d2d1cd3f02b8794d18a1ae7f47e52d3dcaf1f",
+          "bytes": 61
+        },
+        {
+          "path": "gosu/samples/memo.tight.json",
+          "sha256": "86c28c6aff4eeaac82377080608d03675392ecde7a11f28ef0e191ea855f3f82",
+          "bytes": 20
+        },
+        {
+          "path": "gosu/samples/news.fit.json",
+          "sha256": "2773eb5a1e45015c014db7538d8123338c6e7d17a3a26251e154ed0c806a62c7",
+          "bytes": 61
+        },
+        {
+          "path": "gosu/samples/news.tight.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "bytes": 2
+        },
+        {
+          "path": "gosu/samples/official.fit.json",
+          "sha256": "01933cd1806c50531aa552c51f30fff5ed892ec16016f5abb6290d89bb4cb9ab",
+          "bytes": 40
+        },
+        {
+          "path": "gosu/samples/official.tight.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "bytes": 2
+        },
+        {
+          "path": "gosu/samples/paged.fit.json",
+          "sha256": "6ed4f2f2cd69941ccce3937b9a25bdb88c5f5eb019704f32cdb12da8ee08ccb8",
+          "bytes": 61
+        },
+        {
+          "path": "gosu/samples/paged.tight.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "bytes": 2
+        },
+        {
+          "path": "gosu/samples/parts_casual.fit.json",
+          "sha256": "a2b1480f7c6d4a8f5a34574f4542f6c59e5b981b26443d9f23ee1be01d57782e",
+          "bytes": 93
+        },
+        {
+          "path": "gosu/samples/parts_formal.fit.json",
+          "sha256": "105e7656e146e6bce567a60b58ff4cd913bca4a94fe9e29f6b5f7e48b7d116df",
+          "bytes": 93
+        },
+        {
+          "path": "gosu/samples/parts_refined.fit.json",
+          "sha256": "64571e0d2395db493c6b38d1ba263edbd9605a8612d95c686874a6856aa4a6d2",
+          "bytes": 93
+        },
+        {
+          "path": "gosu/samples/plan.fit.json",
+          "sha256": "06d4959b10b9ff47bc62afab92801741475e6148af09862e3e836682a49cd529",
+          "bytes": 210
+        },
+        {
+          "path": "gosu/samples/plan.tight.json",
+          "sha256": "6d4628a11d2d1ebe5d72098b9840afcb17e1fda2ac6186903b16b17ceb2cb87c",
+          "bytes": 60
+        },
+        {
+          "path": "gosu/samples/plan.toc.json",
+          "sha256": "2912940f1824ed571fa1b2444728afb400a6d66338c0bb3e85459e71370c4c7d",
+          "bytes": 291
+        },
+        {
+          "path": "gosu/samples/report.fit.json",
+          "sha256": "4022b740e9db942167505db5cfae23e60fe08dfae5a2310860516d7628ddb053",
+          "bytes": 129
+        },
+        {
+          "path": "gosu/samples/report.tight.json",
+          "sha256": "c392ae4bd8a05978fe914b70975fdde3a36994f3f4f05c284b6710931c4d4a13",
+          "bytes": 20
+        },
+        {
+          "path": "gosu/samples/report.toc.json",
+          "sha256": "41de5a135b0e188959b2c3a924f5ac3037fd97440446d359759c89189bfdde68",
+          "bytes": 214
+        },
+        {
+          "path": "gosu/samples/seeded_errors.txt",
+          "sha256": "b1248d69e05b1c28f1dcde7f1307c22fa70111722707cf5a624c4ae421794a97",
+          "bytes": 477
+        },
+        {
+          "path": "gosu/samples/seeded_numbers.txt",
+          "sha256": "940b8da4fba2a8769cff4ded37b3c7c1067be39cf8cdd1cd1d57cd2c2401c9c3",
+          "bytes": 484
+        },
+        {
+          "path": "gosu/samples/seeded_official.txt",
+          "sha256": "20082ca8ceac37cafdcf8dfef21708c5db13a21f4e053039f3b4156b3591ed3f",
+          "bytes": 398
+        },
+        {
+          "path": "gosu/samples/seeded_terms.json",
+          "sha256": "b0f5dfb2eef0e92b4b186c7ccf8f2c004a9647a652629ad6d2b3e75fddf44bb7",
+          "bytes": 74
+        },
+        {
+          "path": "gosu/samples/spec_formative.json",
+          "sha256": "3de63e7a9635daf3051f868468751188172ca2ada2e5f11d0895a08c218a4cb4",
+          "bytes": 3844
+        },
+        {
+          "path": "gosu/samples/spec_formative_passage.json",
+          "sha256": "3c23407b10fd5848db43a5dcaa0576d5e54e9834507ed7e9807dcdc878ac9b63",
+          "bytes": 6424
+        },
+        {
+          "path": "gosu/samples/spec_letter.json",
+          "sha256": "bde64963a09d03101cc7d9b783362ae973ffd944481aef52e655d69af8aee475",
+          "bytes": 2587
+        },
+        {
+          "path": "gosu/samples/spec_report_band.json",
+          "sha256": "ffe82ef38bc0f467f5a27eeecb03b46625ef70f20685a1d575d5e055aa84835d",
+          "bytes": 1847
+        },
+        {
+          "path": "gosu/samples/spec_report_box.json",
+          "sha256": "e791ba85e0cc3cd508b80e772460745559fd77743e8f0de68ae07afc0a07888d",
+          "bytes": 1621
+        },
+        {
+          "path": "gosu/samples/spec_worksheet.json",
+          "sha256": "4492df0d3339dc8d8a3852e56b96a7ace3210bb4b1e7ddc34ecfb8135eaa38cd",
+          "bytes": 2463
+        },
+        {
+          "path": "gosu/samples/spec_worksheet_organizers.json",
+          "sha256": "c8f3444ceed7d5ed1a7e8b8fb667a3c767ef7f4e2522b211905aacbce995c346",
+          "bytes": 1694
+        },
+        {
+          "path": "gosu/samples/spec_worksheet_routines.json",
+          "sha256": "7a3f40a0406bfffb2f18e1bc4aca55c8bbc3f6597c9577713eab09c7fe5e96d6",
+          "bytes": 2027
+        },
+        {
+          "path": "gosu/samples/themes.fit.json",
+          "sha256": "cf9e98966768ab237987c54d090ffa51b96f5b7c6be147ceac56b370606e66a8",
+          "bytes": 70
+        },
+        {
+          "path": "gosu/samples/themes.tight.json",
+          "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "bytes": 2
+        },
+        {
+          "path": "gosu/template/Contents/content.hpf",
+          "sha256": "b1a3da0d1051880d04538d251755210ecfa53879f0b3105c3da3bb22c65145e9",
+          "bytes": 1824
+        },
+        {
+          "path": "gosu/template/Contents/header.xml",
+          "sha256": "c0a2d1061326f7e8053b7e5b3199090e36319a726d1a1b6a76f37690ffd72be3",
+          "bytes": 250850
+        },
+        {
+          "path": "gosu/template/Contents/section0.xml",
+          "sha256": "8b29cdcda94e2219f52f70aba3746f0246a3154473a4c0717805d3bff8b33e23",
+          "bytes": 3160
+        },
+        {
+          "path": "gosu/template/META-INF/container.rdf",
+          "sha256": "0cfd814c20595c841e48e62fbf7591829f13c177fa92af634c8199f85ecf3a89",
+          "bytes": 867
+        },
+        {
+          "path": "gosu/template/META-INF/container.xml",
+          "sha256": "5109d3a9249ec1058177fedab574c5d9616058aa92ebefcd33249ebb36a20f61",
+          "bytes": 475
+        },
+        {
+          "path": "gosu/template/META-INF/manifest.xml",
+          "sha256": "2b4b155c1bb6a9ccc212fef113c4831d2f558e67cf1260eb314ce54f26fd32ea",
+          "bytes": 134
+        },
+        {
+          "path": "gosu/template/mimetype",
+          "sha256": "5ab5230b5af04f78947736bf8dd1a269aa684e234f7f4a392efb85289d1655c2",
+          "bytes": 19
+        },
+        {
+          "path": "gosu/template/settings.xml",
+          "sha256": "dcc4abfcc61852badcfc866339ec626cf4ffbdf77f0553cb708be58a05d6713f",
+          "bytes": 279
+        },
+        {
+          "path": "gosu/template/version.xml",
+          "sha256": "0ea2a56a3a92e4c96f9fc90133c8b462e9ea30881380d986662f144cb78f3606",
+          "bytes": 310
+        },
+        {
+          "path": "gosu/templates/asset-ledger.md",
+          "sha256": "1e387dd1dabe31505ff5a2cc06d3ed6a29886fee8004225cfbf0d7a000f75768",
+          "bytes": 1420
+        },
+        {
+          "path": "gosu/templates/criteria-map.md",
+          "sha256": "40f6683ef7d577990eaba47ec4d03fe64dd3d0f62b911f5825dc4d2b7576f0ec",
+          "bytes": 1314
+        },
+        {
+          "path": "gosu/templates/doc.json",
+          "sha256": "e0c4adfcc5d8cc7934668f59401de5c8ea6b223b463d4d56e2d1b0ab605f796d",
+          "bytes": 800
+        },
+        {
+          "path": "gosu/templates/evidence-ledger.md",
+          "sha256": "4f393716b7acfc6933b0a962df6927b08c5b3f778316639496004d7b6ab8c610",
+          "bytes": 1412
+        },
+        {
+          "path": "gosu/templates/handoff.md",
+          "sha256": "d77c6a12408aa85a0d98347ecf0d6678180d4e0b40bdd98b49263db68fe3c833",
+          "bytes": 1056
+        },
+        {
+          "path": "gosu/templates/illustration-brief.md",
+          "sha256": "b2c6726ce3582cf7df5eaa48e7479771c7770506eeecaabf6a70d07bef363403",
+          "bytes": 1939
+        },
+        {
+          "path": "gosu/templates/locked.txt",
+          "sha256": "d78075308088dfb3411392936a0cf6a73e0409cbf4322b8221dd9a9e6dcc1aab",
+          "bytes": 372
+        },
+        {
+          "path": "gosu/templates/terms-table.md",
+          "sha256": "d5db55007ac9617e33bb2cd378edb1dd12a81376360a1f698bf1c42bd25fa6a6",
+          "bytes": 978
+        },
+        {
+          "path": "gosu/templates/terms.json",
+          "sha256": "260ed748be726bfdff2b5675764905083fefd0097cda26fb92c6259d31542cab",
+          "bytes": 559
+        },
+        {
+          "path": "gosu/tools/autofit.py",
+          "sha256": "adbd4ea1b432fc11ebaf231beb1efa4333387c8440fc17f6dd1e9d56f0df0250",
+          "bytes": 19341
+        },
+        {
+          "path": "gosu/tools/broccoli_create.py",
+          "sha256": "5eaf4ced8b228bfbf3be1324b8faf6a9de63b61ee4e22c28c96bff4af62531ed",
+          "bytes": 21415
+        },
+        {
+          "path": "gosu/tools/build.py",
+          "sha256": "20603bc3140fdb4880ad279632f94e61e6a488f1d3760e2e1fea7e99da4dd445",
+          "bytes": 13072
+        },
+        {
+          "path": "gosu/tools/calib_hangul.py",
+          "sha256": "8e67c233ac19caf8233d07e12f65548a528b4ea0c84073c4c03e5249a07f4fdb",
+          "bytes": 4237
+        },
+        {
+          "path": "gosu/tools/calib_measure.py",
+          "sha256": "da7e1bc83b25a72f986f382441b856ece56d29b5831a3a6d86f7bb4d8b08d95e",
+          "bytes": 1655
+        },
+        {
+          "path": "gosu/tools/check_all.py",
+          "sha256": "5286e7c052beee09e5f2ec6a07bd733a6c81acf4c152b96acbe01b57d353ad6a",
+          "bytes": 11555
+        },
+        {
+          "path": "gosu/tools/check_blank.py",
+          "sha256": "e5196a0c0946480348b322678483173218f0410760f896d55f98f6fda4098c26",
+          "bytes": 3308
+        },
+        {
+          "path": "gosu/tools/check_design.py",
+          "sha256": "3aec95578286c14e7156f09adc11ef571c5e4dfe4b30da1ed0bd4a6620ecdc5a",
+          "bytes": 5680
+        },
+        {
+          "path": "gosu/tools/check_locked.py",
+          "sha256": "1e9b4dec504905edfaf03665d0251a3688ae7a9125991529c278611a3248a1b7",
+          "bytes": 1657
+        },
+        {
+          "path": "gosu/tools/check_numbers.py",
+          "sha256": "02ad68f6940fb6a06e7536eb547798e8b9ea54b6cf602eb593ac612c0cd5a273",
+          "bytes": 4986
+        },
+        {
+          "path": "gosu/tools/check_official.py",
+          "sha256": "b61bdf77a9110034cc0239437f241653b61822c26eff72233638b1013a64dd8b",
+          "bytes": 4742
+        },
+        {
+          "path": "gosu/tools/check_print.py",
+          "sha256": "5262fe1b6b245e46da2ebd87f000fb196421f9979ae77dd2d05fbc8a684dab68",
+          "bytes": 10549
+        },
+        {
+          "path": "gosu/tools/check_privacy.py",
+          "sha256": "29868f14c27b42f2943f4b9d85da8c3a7e3fe37409683b1725f5d50f9d720e60",
+          "bytes": 4716
+        },
+        {
+          "path": "gosu/tools/check_refs.py",
+          "sha256": "999358c13168a9254c2a6fa23849dd3037d99e055ae8a5dfadb4dea7d5fbbe7a",
+          "bytes": 3935
+        },
+        {
+          "path": "gosu/tools/difftext.py",
+          "sha256": "490e8315d84e022fa2dc722e3bc5d6264fd003a361349bdc8780b11a24bad13b",
+          "bytes": 3402
+        },
+        {
+          "path": "gosu/tools/dumptext.py",
+          "sha256": "0e1336a822d9924fc06c720e278dd16a4818656ff63ce1ef6f8e14c277a6a559",
+          "bytes": 3448
+        },
+        {
+          "path": "gosu/tools/estimate.py",
+          "sha256": "f5fc9b387f9cfdf5302fbad1dabdc3a464f75100412ef3bcfb66908810dbc582",
+          "bytes": 9656
+        },
+        {
+          "path": "gosu/tools/extract.py",
+          "sha256": "7905224f09a42bda2596d4f1d120690c9c71fdf5a2a5ee8ebe6af81f9f214f1a",
+          "bytes": 55823
+        },
+        {
+          "path": "gosu/tools/fill_form.py",
+          "sha256": "3abe651adb5e63d989596720f1d7abfe87f74cf69b7bc85f957762060b123343",
+          "bytes": 21917
+        },
+        {
+          "path": "gosu/tools/flowfit.py",
+          "sha256": "bfd19b24b6c533589cd0f3097a34b87407cb7964dba7afa6d0c3ad30cd633b3a",
+          "bytes": 3676
+        },
+        {
+          "path": "gosu/tools/hwp2hwpx.py",
+          "sha256": "83fc328c401d768163285190224ccad5e423df696b6b99045890f3f83a2d75b2",
+          "bytes": 2528
+        },
+        {
+          "path": "gosu/tools/images.py",
+          "sha256": "627a00225cadcf25f6d6f7db20869423e9c13eaf316c8a2f7a3cc65f3f74f152",
+          "bytes": 18231
+        },
+        {
+          "path": "gosu/tools/like.py",
+          "sha256": "e181446c5e40c2eb6d0d88f1df462b14a67e0247078554a09dc0bf053ee3eb69",
+          "bytes": 20639
+        },
+        {
+          "path": "gosu/tools/lint_fit.py",
+          "sha256": "cb2fb95501a8439df929bc4c1ab1daba1610b4a62c32b3bed4d3c3b109855fdb",
+          "bytes": 10347
+        },
+        {
+          "path": "gosu/tools/lint_hwpx.py",
+          "sha256": "5103d1416b97a0f69aade67488d4d9de649971e0efe3a02f81e2236bbf0fade8",
+          "bytes": 6824
+        },
+        {
+          "path": "gosu/tools/lint_lines.py",
+          "sha256": "13462bddc15b3be8984f108e73bc60212ce15bcf4445540269b30ae9f0a5ba91",
+          "bytes": 3496
+        },
+        {
+          "path": "gosu/tools/lint_style.py",
+          "sha256": "37be95b779eadfc91b7bdd832ee3dc5be9afd5ba50338de6dfccad17df7d2656",
+          "bytes": 4711
+        },
+        {
+          "path": "gosu/tools/no_terms.json",
+          "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+          "bytes": 3
+        },
+        {
+          "path": "gosu/tools/nudge.py",
+          "sha256": "ffbf0695dd889f53dd566c2aaa12d99a4ef024c09fa265a19bdcb67812443d4a",
+          "bytes": 2161
+        },
+        {
+          "path": "gosu/tools/pagetext.py",
+          "sha256": "d18eee302ba78997ecd7ea843ada4dfd41bb88164b7b176346ac0fbeae465f80",
+          "bytes": 5347
+        },
+        {
+          "path": "gosu/tools/preview_pdf.py",
+          "sha256": "02361f32b821098c3434a85e24d2d08070c6bcc66c4ca29f2da19ffca4056d04",
+          "bytes": 1926
+        },
+        {
+          "path": "gosu/tools/render.py",
+          "sha256": "1d5d799cf440b2ceefabcc22787f5f29dae830585d8fd13e4aed140d04cb18db",
+          "bytes": 11795
+        },
+        {
+          "path": "gosu/tools/rhwp_www/index.html",
+          "sha256": "0657164ce4b61e4da8c175a1ef8f7a1961aa178b9fbd3e20032d5883c6c4b605",
+          "bytes": 1370
+        },
+        {
+          "path": "gosu/tools/strip_exif.py",
+          "sha256": "685251d329815869644a8202659d9e905dc63cf7c7ca11e45335b56533f8f574",
+          "bytes": 2118
+        },
+        {
+          "path": "gosu/tools/style_rules.json",
+          "sha256": "4265ef72ceace0119740e56693efb7c6efc405d4763196c7cbcfa70856510c4e",
+          "bytes": 9571
+        },
+        {
+          "path": "gosu/tools/svgtext.py",
+          "sha256": "bb38439cf10366593fcca6d4e1229a6a14fdeecfb866462ca23bf7d866146374",
+          "bytes": 1137
+        },
+        {
+          "path": "gosu/tools/tails.py",
+          "sha256": "e8f0c6032e51a76129ef235b2a6b252375bbf04048dea9cbec7e82b8cbd7e073",
+          "bytes": 2587
+        },
+        {
+          "path": "gosu/tools/toc.py",
+          "sha256": "a5ec795ca1dbd305ae0a2900301bcd88c93de465376d070bd096131c82ea2a57",
+          "bytes": 3965
+        },
+        {
+          "path": "gosu/tools/utf8io.py",
+          "sha256": "67999c7ba61361a17748dc6a9263ca2e2ff8c299e7efeabab0d7ecbd331a37ea",
+          "bytes": 4698
+        },
+        {
+          "path": "gosu/UPSTREAM_SKILL.md",
+          "sha256": "767e55cd0f24de2a134cb160c54cbd14fb0e3ae4d109dfe417c4269490df103f",
+          "bytes": 27298
+        },
+        {
+          "path": "references/gosu.md",
+          "sha256": "4348a7a0085c636ec5e4145dad0d94fea218ee07c2a8d7292f60c7813413bc81",
+          "bytes": 7030
+        }
+      ]
+    },
+    {
+      "slug": "korean-business-tone",
+      "name": "korean-business-tone",
+      "description": "상사·교수님·거래처·고객센터·지인에게 보내는 한국어 비즈니스 이메일과 카톡의 톤을 상황(요청·거절·사과·안부)에 맞게 다듬고 제목·첫인사·본문·맺음을 정리한다.",
+      "sha256": "4d7e5f44374adfd59241940eaafa69185237597496df01a7f5e795321252cd73",
+      "chars": 3870,
+      "bytes": 8866,
+      "files": []
+    },
+    {
+      "slug": "korean-site-auth",
+      "name": "korean-site-auth",
+      "description": "정부24·홈택스·위택스·인터넷등기소 등 한국 사이트의 본인인증·간편인증·공동인증서·휴대폰인증 단계에서 PC 브라우저 바통터치(browser_takeover)로 안전하게 사용자에게 넘긴다.",
+      "sha256": "904aeba6a3469f98da67b5a56ce71a32ee4d48e4e15d7cbc836cd30660ad54ec",
+      "chars": 3178,
+      "bytes": 6955,
+      "files": [
+        {
+          "path": "references/korean-sites.md",
+          "sha256": "0fe182e43deb9afec0dca09cfb4dbd3759116e1a7f4dba684c7c393a5a2f9b24",
+          "bytes": 4068
+        }
+      ]
+    },
+    {
+      "slug": "manim-video",
+      "name": "manim-video",
+      "description": "Manim CE 애니메이션: 3Blue1Brown 스타일 수학·알고리즘 설명 영상 제작 파이프라인.",
+      "sha256": "1f82aab0480ce09a43f84c62a27d112e6adfe8b429522e77bc8b70f6aab91aa0",
+      "chars": 6439,
+      "bytes": 9989,
+      "files": []
+    },
+    {
+      "slug": "maps",
+      "name": "maps",
+      "description": "무료 공개 지도 데이터로 지오코딩·주변 검색·경로·시간대를 조회한다.",
+      "sha256": "8075ed60724fea40af8c89be88ede90971ad0fa8c027ad7710ad653308db9dae",
+      "chars": 5821,
+      "bytes": 9025,
+      "files": [
+        {
+          "path": "scripts/maps_client.py",
+          "sha256": "ec9b4287afd6f853f29c0e43e7fb5bbcbf026b046d061e262aa4f5da34200b85",
+          "bytes": 47950
+        }
+      ]
+    },
+    {
+      "slug": "meeting-action-items",
+      "name": "meeting-action-items",
+      "description": "회의록을 근거 인용이 붙은 결정·담당자·티켓으로 정리해 후속 조치를 만든다.",
+      "sha256": "7205390387e2e772012d381f63ca52c8806e7a981574ccb41e531f95b2db4604",
+      "chars": 2206,
+      "bytes": 4961,
+      "files": []
+    },
+    {
+      "slug": "microsoft-office",
+      "name": "microsoft-office",
+      "description": "Word·PowerPoint·Excel 파일을 오프라인에서 생성·읽기·편집하는 스킬.",
+      "sha256": "22930fe698484f499ac1a919b7131532272dd849936d663403d6bfdeefbca0df",
+      "chars": 4124,
+      "bytes": 6701,
+      "files": [
+        {
+          "path": "references/excel.md",
+          "sha256": "50ccf79536a3b3b1eca26f3969cb1989c9971394b25127c450057b3b6df7b32e",
+          "bytes": 8913
+        },
+        {
+          "path": "references/powerpoint.md",
+          "sha256": "cd471bc9033618d98a70d891b1654cc7f1c0aabdeba0cb52bc928ab5dea7305a",
+          "bytes": 9569
+        },
+        {
+          "path": "references/restructuring.md",
+          "sha256": "75ad895aabfc5e48d6226384d268efd2cea4feca230b2835fcef6c50672e6e04",
+          "bytes": 3799
+        },
+        {
+          "path": "references/revisions-and-comments.md",
+          "sha256": "cd861f6e9ea77767b1a5e2ec3f48dd620b0664811d8f204c59c61571b408e9ba",
+          "bytes": 3997
+        },
+        {
+          "path": "references/word.md",
+          "sha256": "102ed2e3986f3b0c283062ae020f9569255f1894f5fa989a26a970db81023455",
+          "bytes": 9404
+        }
+      ]
+    },
+    {
+      "slug": "obsidian",
+      "name": "obsidian",
+      "description": "Obsidian 보관함의 노트를 읽고 검색하고 생성·편집하는 스킬.",
+      "sha256": "f8eded1cb94eaeadcdce2af044e5d1f137ef9d55f76ef26094e528fd7fcd4d94",
+      "chars": 2176,
+      "bytes": 4395,
+      "files": []
+    },
+    {
+      "slug": "p5js",
+      "name": "p5js",
+      "description": "p5.js 스케치 제작: 제너레이티브 아트, 셰이더, 인터랙티브, 3D, 데이터 시각화와 내보내기.",
+      "sha256": "a3da0143d991012cb0ef173c4d439f0e9f305150d8f2064d057fe4885d0c7f44",
+      "chars": 6790,
+      "bytes": 10743,
+      "files": [
+        {
+          "path": "templates/viewer.html",
+          "sha256": "6a0f3f42fbc6a52cc82cd5990a856474cdbf43d2f157d2183a09b9cec91a331a",
+          "bytes": 10858
+        }
+      ]
+    },
+    {
+      "slug": "pdf",
+      "name": "pdf",
+      "description": "PDF 생성·읽기·병합·양식 채우기·OCR·텍스트 편집을 다루는 스킬.",
+      "sha256": "7e74e8acae41ba25e74c58676208ecb5b18ea4bccd4159ed391267f3f94452c4",
+      "chars": 7000,
+      "bytes": 11317,
+      "files": [
+        {
+          "path": "references/forms.md",
+          "sha256": "471517e0b154fb765d04416f089b7e999103804b964a84675af49e2d53ee8da0",
+          "bytes": 3950
+        },
+        {
+          "path": "references/nano-pdf-editing.md",
+          "sha256": "66b5f187e09ae4c0733fd6558d91a9d0082bcf77d8c83cb371d349124aef635f",
+          "bytes": 1348
+        },
+        {
+          "path": "references/ocr-extraction.md",
+          "sha256": "15077db19386a3ec16e44bfdf0e0bd54d42a0618f67ad7191149b6ece9dc0434",
+          "bytes": 8916
+        },
+        {
+          "path": "scripts/pdf_read.py",
+          "sha256": "a6db8a581b7d2e1c8230b2bb5fd7d21acdc383f3c81eb87b07c690ee829d8504",
+          "bytes": 5971
+        }
+      ]
+    },
+    {
+      "slug": "popular-web-designs",
+      "name": "popular-web-designs",
+      "description": "실제 디자인 시스템 54종(Stripe, Linear, Vercel)을 참고해 HTML/CSS 페이지를 만든다.",
+      "sha256": "c00d14ce4d844c87a0c6f663a9796ff0d45f16de928830b61dab99a4f076b4d1",
+      "chars": 6130,
+      "bytes": 10126,
+      "files": []
+    },
+    {
+      "slug": "product-price-monitor",
+      "name": "product-price-monitor",
+      "description": "특정 상품·항공권·매물의 가격과 재고를 추적해 총액 기준이나 구매 조건 충족 시 중복 없이 알린다.",
+      "sha256": "2fe34ef03c29a85bb82f359c7ec040cb7989115e56870f6f66dd89c20341b0d7",
+      "chars": 3119,
+      "bytes": 6645,
+      "files": []
+    },
+    {
+      "slug": "requesting-code-review",
+      "name": "requesting-code-review",
+      "description": "커밋 전 검증: 보안 스캔, 품질 게이트, 자동 수정.",
+      "sha256": "35f5b911741b49e00185765466330122b649b22037382735a2b18e39ffa6b95a",
+      "chars": 6542,
+      "bytes": 10022,
+      "files": []
+    },
+    {
+      "slug": "sdlc-review",
+      "name": "sdlc-review",
+      "description": "Kanban 핸드오프를 검증하고 결과를 승인·수정 요청·에스컬레이션으로 라우팅.",
+      "sha256": "b2f677e8513ea8c1b7e0ba0ccc15007635ab7177ad1bdeba4a8dc14c46948a22",
+      "chars": 4945,
+      "bytes": 9913,
+      "files": []
+    },
+    {
+      "slug": "simplify-code",
+      "name": "simplify-code",
+      "description": "병렬 4개 리뷰어로 최근 코드 변경을 정리하고 단순화.",
+      "sha256": "21280551a77994e88000eeebb05e5136eed93a2a093cdc2a4322ceda51fb5836",
+      "chars": 6839,
+      "bytes": 13537,
+      "files": []
+    },
+    {
+      "slug": "songwriting-and-ai-music",
+      "name": "songwriting-and-ai-music",
+      "description": "작사 기법과 Suno AI 음악 프롬프트: 곡 구조, 라임, 패러디, 메타태그, 가수 표기.",
+      "sha256": "2b677c955e7e3afb915ee80d99a11a503c8de1dfeee3a4c9c3795e8c8846022f",
+      "chars": 6609,
+      "bytes": 11879,
+      "files": []
+    },
+    {
+      "slug": "spike",
+      "name": "spike",
+      "description": "빌드 전에 아이디어를 검증하는 일회용 실험.",
+      "sha256": "d90968d054ec837ca0ed87dce9ae5c0f7e4676d1e8ae2034f4fe5fe5c8a5141f",
+      "chars": 5551,
+      "bytes": 9615,
+      "files": []
+    },
+    {
+      "slug": "systematic-debugging",
+      "name": "systematic-debugging",
+      "description": "4단계 근본 원인 디버깅: 버그를 고치기 전에 원인을 먼저 이해하고 재현 루프를 만든다.",
+      "sha256": "5e99fe48afd7b053e14ed5bb2f62c4ba21d654a0c19fcad077b338693e334d38",
+      "chars": 6981,
+      "bytes": 14213,
+      "files": []
+    },
+    {
+      "slug": "teams-meeting-pipeline",
+      "name": "teams-meeting-pipeline",
+      "description": "Microsoft Teams 회의 요약·대본·실행 항목 파이프라인을 운영하고, 저장 작업 재실행과 Graph 구독을 관리한다.",
+      "sha256": "dd80a50ece0ec20616eb23adf318ab9b9ff5e740bc8c53dc142d8ab5988205d0",
+      "chars": 5173,
+      "bytes": 8235,
+      "files": []
+    },
+    {
+      "slug": "test-driven-development",
+      "name": "test-driven-development",
+      "description": "TDD: RED-GREEN-REFACTOR를 강제해 코드보다 테스트를 먼저 작성한다.",
+      "sha256": "a6d3e8bc534effa50933975d9eab13b730e2c96219850ba3fcb498c5cc4dee60",
+      "chars": 6346,
+      "bytes": 12271,
+      "files": []
+    },
+    {
+      "slug": "weekly-review-planning",
+      "name": "weekly-review-planning",
+      "description": "주간 리뷰로 약속과 밀린 일을 정리하고 다음 주 계획을 세운다.",
+      "sha256": "009007a09570d5722f8afc6748ec896d16f87c1fa7eca9c08b7f2fb21c52316c",
+      "chars": 2448,
+      "bytes": 5509,
+      "files": []
+    },
+    {
+      "slug": "youtube-content",
+      "name": "youtube-content",
+      "description": "YouTube 자막을 받아 요약·스레드·블로그·챕터로 변환한다.",
+      "sha256": "63cf5b5b525059957bd00f6e6e53ec1598c3543e6b1c2da7915e8c2b9a9737fe",
+      "chars": 3047,
+      "bytes": 5529,
+      "files": [
+        {
+          "path": "references/output-formats.md",
+          "sha256": "f24e6939b47511a7dfc1257f3087c9dafd027fe7836d0e65b0feb3214f598cd1",
+          "bytes": 1259
+        }
+      ]
+    }
+  ]
+}

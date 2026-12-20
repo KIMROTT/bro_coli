@@ -1,0 +1,48 @@
+# environment / caches
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+htmlcov/
+node_modules/
+
+# secrets & local data
+.env
+.env.*
+data/
+data_*/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+vault.dat
+browser/
+browser-profile/
+profiles/
+attachments/
+*.log
+screen_url.txt
+*.pem
+*.key
+*.p12
+*.pfx
+
+# dev scratch / local captures
+shots/
+!docs/landing/assets/shots/
+docs/landing/assets/shots/*
+!docs/landing/assets/shots/brows-search-before.png
+!docs/landing/assets/shots/brows-search-after.png
+!docs/landing/assets/shots/hwpx-before.png
+!docs/landing/assets/shots/hwpx-after.png
+!docs/landing/assets/shots/folder-before.png
+!docs/landing/assets/shots/folder-after.png
+
+# packaging outputs (rebuild: scripts/build.ps1)
+build/
+dist/

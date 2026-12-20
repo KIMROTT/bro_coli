@@ -1,0 +1,287 @@
+/* ==========================================================================
+   브로콜리 — 디자인 토큰 (단일 관리 파일)
+   색 · 폰트 크기 · 여백 · 모서리 둥글기 · 모션 · 라이트/다크 테마 변수는
+   반드시 이 파일에만 둔다. style.css 는 var(--…) 로만 참조한다.
+   출처: dickwu/apple-design-skill (MIT) · emilkowalski/skills apple-design (MIT)
+   테마: 시스템 설정(prefers-color-scheme)을 따르고, 설정의 수동 토글(data-theme="light|dark")이 우선한다.
+   ========================================================================== */
+
+/* ── 글꼴 파일 (로컬 번들, 오프라인) ─────────────────────────
+   · Paperlogy(페이퍼로지) 4종 — SIL OFL 1.1, 본문·채팅용 (fonts/OFL-Paperlogy.txt)
+   · NemoBandeut(네모반듯체) Regular — SIL OFL 1.1, 제목 전용 (fonts/OFL-NemoBandeut.txt).
+     한글 2,780자(앱 UI 음절 전부 포함)·숫자·기호만 있고 로마자가 없어, 제목의 영문(AI·MCP 등)과
+     드문 음절은 다음 글꼴 Paperlogy 로 대체된다. 원본 무수정 번들(RFN: NemoBandeut/네모반듯체)
+   · PixelKkwakchan13 — SIL OFL 1.1, 상태 표시 전용 (fonts/OFL-PixelKkwakchan13.txt) */
+@font-face { font-family: "Paperlogy"; src: url("/fonts/Paperlogy-4Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Paperlogy"; src: url("/fonts/Paperlogy-5Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Paperlogy"; src: url("/fonts/Paperlogy-6SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Paperlogy"; src: url("/fonts/Paperlogy-7Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "PixelKkwakchan13"; src: url("/fonts/PixelKkwakchan13.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "NemoBandeut"; src: url("/fonts/NemoBandeut-Regular.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+
+  /* ── 글꼴 ─────────────────────────────────────────────── */
+  --font: "Paperlogy", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI",
+          "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  /* 메인 제목(브랜드 이름·세션 제목·페이지/모달/빈 채팅 제목) 전용 — 네모반듯체(OFL 1.1).
+     제목 규칙은 font-weight: 700 이고 @font-face 도 700 으로 매핑해 합성 볼드 없이 Regular 원형을 그린다.
+     로마자·드문 음절은 다음 글꼴 Paperlogy(700)가 대신 그린다. */
+  --font-title: "NemoBandeut", "Paperlogy", -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  /* 채팅 말풍선 굵기: 700 = Paperlogy Bold(현재). 길게 느껴지면 500(Medium)으로 이 값만 바꾸면 된다. */
+  --chat-weight: 700;
+  /* 상태 표시(생각 중…·작업 단계 칩) 전용 — 픽셀꽉찬체13(OFL 1.1). 픽셀 글꼴이라 13px(원본)·26px(2배)에서만 또렷하다 */
+  --font-pixel: "PixelKkwakchan13", var(--font);
+  --text-pixel: 0.8125rem;        /* 13px — 픽셀꽉찬체13 기본 크기 */
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+  /* ── 폰트 크기 (Apple Dynamic Type 기준) ──────────────── */
+  --text-large-title: 2.125rem;   /* 34 */
+  --text-title1: 1.75rem;         /* 28 */
+  --text-title2: 1.375rem;        /* 22 */
+  --text-title3: 1.25rem;         /* 20 */
+  --text-headline: 1.0625rem;     /* 17 semibold */
+  --text-body: 1.0625rem;         /* 17 */
+  --text-subhead: 0.9375rem;      /* 15 */
+  --text-footnote: 0.8125rem;     /* 13 */
+  --text-caption: 0.75rem;        /* 12 */
+  --text-caption2: 0.6875rem;     /* 11 */
+
+  /* ── 여백 (4·8·12·16·20·24·32) ───────────────────────── */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-7: 32px;
+
+  /* ── 모서리 둥글기 ────────────────────────────────────── */
+  --r-sm: 10px; --r-md: 14px; --r-lg: 22px; --r-pill: 999px;
+
+  /* ── 아이콘 크기 (Phosphor, 256 스케일 SVG를 CSS로 축소) ── */
+  --icon-sm: 16px; --icon-md: 18px; --icon-lg: 20px;
+
+  /* ── 모션 (v0.6.0 파트 B 기본 원칙: 300ms 이하 · 표준 easing) ── */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-motion: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 0.15s;
+  --dur-base: 0.3s;
+  --dur-swap: 0.2s;       /* 텍스트 상태 스왑 (총 200ms) */
+  --dur-collapse: 0.25s;  /* 목록 항목 삭제 접힘 */
+  --dur-dissolve: 0.15s;  /* 입력 비우기 디졸브 */
+  --dur-toast: 0.22s;     /* 토스트 등장/퇴장 */
+  --shimmer-dur: 1.4s;    /* 대기 문구 shimmer 흐름(연속 앰비언트 루프) */
+
+  /* ── 레이아웃 치수 ────────────────────────────────────── */
+  --hit: 44px;            /* 최소 클릭/터치 영역 */
+  --sidebar-w: 272px;
+  --topbar-h: 56px;
+  --topbar-feather: 14px;   /* 툴바 아래에서 진한 베일이 풀리며 옅은 블러층으로 넘어가는 구간 */
+  --topbar-clear: 108px;    /* 상단 블러 띠(0→104px, 위가 가장 진하고 아래 0)가 끝나는 자리 — 화면 제목·첫 말풍선은 여기서부터(평소엔 선명) */
+  --bottom-dock-h: 70px;    /* 아래 블러 띠의 전체 높이(= 입력창 위쪽 끝) — 이 위로는 절대 번지지 않는다 */
+  --bottom-feather: 14px;   /* 아래 띠 안에서 베일이 풀리는 구간 */
+  --bottom-clear: 84px;     /* 마지막 말풍선이 끝나는 자리(아래에서) — 하단 블러 띠(70px) 위에서 끝나 평소엔 선명 */
+  --queue-gap: 8px;         /* 입력창 위 대기열 바 사이 간격 (v0.5.3) */
+  --queue-bar-h: 36px;      /* 지금 그려진 대기열 바 높이(접힘 한 줄 36px · 펼치면 chat.js 가 목록까지의 실제 높이로 갱신) — 대화 영역 아래 여백·토스트·팝오버가 이 높이만큼 바를 비켜 간다 */
+  --progress-gap: 6px;      /* 입력창 위 진행률 바 사이 간격 (v0.7.0 C1) */
+  --progress-bar-h: 32px;   /* 지금 그려진 진행률 바 높이(접힘 한 줄 32px · 펼치면 chat.js 가 목록까지의 실제 높이로 갱신) */
+  --glass-blur: 28px;
+  --topbar-blur: 8px;       /* 스크롤 블러 베일 전용 — 지금의 절반 세기(22→16→8px), 툴바·도크 뒤 내용이 아주 옅게 번지며 사라진다 */
+
+  /* ── 라이트 테마 색 ───────────────────────────────────── */
+  --bg-grouped: #f2f2f7;
+  --bg-cell: #ffffff;
+  --label: #000000;
+  --label-2: rgba(60, 60, 67, 0.78);
+  --placeholder: rgba(60, 60, 67, 0.76);
+  --separator: rgba(60, 60, 67, 0.29);
+  --hairline: rgba(60, 60, 67, 0.12);
+  --fill: rgba(120, 120, 128, 0.2);
+  --fill-2: rgba(120, 120, 128, 0.12);
+  --fill-hover: rgba(120, 120, 128, 0.28);
+  --accent: #007aff;
+  --accent-fill: #0071ec;
+  --accent-text: #0062ce;
+  --green: #248a3d;
+  --orange: #c93400;
+  --red: #d70015;
+  /* 유리(기능 레이어) — blur 20~40, fill 60~80%, saturate 1.2~1.5 */
+  --glass-fill: rgba(255, 255, 255, 0.62);
+  --glass-fill-strong: rgba(255, 255, 255, 0.80);
+  --glass-edge: rgba(60, 60, 67, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 10px 30px rgba(15, 23, 42, 0.10);
+  --topbar-veil: rgba(246, 246, 250, 0.25);   /* 툴바 뒤로 지나가는 내용을 흐리게 비추는 스크롤 블러 베일 */
+  /* 콘텐츠 표면(표준 재질) — 유리 아님 */
+  --content-bg: #f6f6fa;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --toast-bg: rgba(28, 28, 30, 0.94);
+  --toast-fg: #ffffff;
+  --toast-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  /* 브랜드 마크·강조 위 글자(유리 버튼 글자색 포함) */
+  --on-accent: #ffffff;
+  --glass-label: #101216;
+  --glass-ring: 0 0 0 1px var(--glass-edge), 0 4px 14px rgba(0, 0, 0, 0.16);
+  --glass-canvas-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  --char-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.16));
+  --char-shadow-lg: drop-shadow(0 12px 26px rgba(36, 138, 61, 0.28));
+  --accent-soft: rgba(0, 122, 255, 0.12);
+  --green-soft: rgba(36, 138, 61, 0.12);
+  --orange-soft: rgba(255, 149, 0, 0.14);
+  --red-soft: rgba(215, 0, 21, 0.12);
+  --code-bg: rgba(120, 120, 128, 0.14);
+  --bubble-user-bg: #0071ec;
+  --bubble-user-fg: #ffffff;
+  --bubble-ai-bg: #ffffff;
+  --chip-bg: rgba(120, 120, 128, 0.12);
+  --overlay-bg: rgba(15, 23, 42, 0.36);
+  /* 배경은 단색 — 색 그라디언트를 깔지 않는다(사이드바·콘텐츠도 표준 표면) */
+  --wallpaper: #eceef2;
+}
+
+/* ── 다크 테마 색 — 시스템이 다크이거나 사용자가 다크를 고른 경우 ── */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --bg-grouped: #000000;
+  --bg-cell: #1c1c1e;
+  --label: #ffffff;
+  --label-2: rgba(235, 235, 245, 0.62);
+  --placeholder: rgba(235, 235, 245, 0.62);
+  --separator: rgba(84, 84, 88, 0.6);
+  --hairline: rgba(84, 84, 88, 0.45);
+  --fill: rgba(120, 120, 128, 0.36);
+  --fill-2: rgba(120, 120, 128, 0.24);
+  --fill-hover: rgba(120, 120, 128, 0.46);
+  --accent: #0a84ff;
+  --accent-fill: #0974df;
+  --accent-text: #3f9eff;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --red: #ff453a;
+  --glass-fill: rgba(28, 30, 36, 0.60);
+  --glass-fill-strong: rgba(24, 26, 32, 0.76);
+  --glass-edge: rgba(255, 255, 255, 0.10);
+  --glass-highlight: rgba(255, 255, 255, 0.10);
+  --glass-shadow: 0 14px 44px rgba(0, 0, 0, 0.50);
+  --topbar-veil: rgba(13, 14, 18, 0.25);
+  --content-bg: #0d0e12;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 30px rgba(0, 0, 0, 0.30);
+  --toast-bg: rgba(58, 58, 62, 0.96);
+  --toast-fg: #ffffff;
+  --glass-label: #ffffff;
+  --accent-soft: rgba(10, 132, 255, 0.22);
+  --green-soft: rgba(48, 209, 88, 0.18);
+  --orange-soft: rgba(255, 159, 10, 0.20);
+  --red-soft: rgba(255, 69, 58, 0.20);
+  --code-bg: rgba(120, 120, 128, 0.28);
+  --bubble-user-bg: #0974df;
+  --bubble-user-fg: #ffffff;
+  --bubble-ai-bg: #1c1c1e;
+  --chip-bg: rgba(120, 120, 128, 0.26);
+  --overlay-bg: rgba(0, 0, 0, 0.58);
+  --wallpaper: #0b0c10;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-grouped: #000000;
+  --bg-cell: #1c1c1e;
+  --label: #ffffff;
+  --label-2: rgba(235, 235, 245, 0.62);
+  --placeholder: rgba(235, 235, 245, 0.62);
+  --separator: rgba(84, 84, 88, 0.6);
+  --hairline: rgba(84, 84, 88, 0.45);
+  --fill: rgba(120, 120, 128, 0.36);
+  --fill-2: rgba(120, 120, 128, 0.24);
+  --fill-hover: rgba(120, 120, 128, 0.46);
+  --accent: #0a84ff;
+  --accent-fill: #0974df;
+  --accent-text: #3f9eff;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --red: #ff453a;
+  --glass-fill: rgba(28, 30, 36, 0.60);
+  --glass-fill-strong: rgba(24, 26, 32, 0.76);
+  --glass-edge: rgba(255, 255, 255, 0.10);
+  --glass-highlight: rgba(255, 255, 255, 0.10);
+  --glass-shadow: 0 14px 44px rgba(0, 0, 0, 0.50);
+  --topbar-veil: rgba(13, 14, 18, 0.25);
+  --content-bg: #0d0e12;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 30px rgba(0, 0, 0, 0.30);
+  --toast-bg: rgba(58, 58, 62, 0.96);
+  --toast-fg: #ffffff;
+  --glass-label: #ffffff;
+  --accent-soft: rgba(10, 132, 255, 0.22);
+  --green-soft: rgba(48, 209, 88, 0.18);
+  --orange-soft: rgba(255, 159, 10, 0.20);
+  --red-soft: rgba(255, 69, 58, 0.20);
+  --code-bg: rgba(120, 120, 128, 0.28);
+  --bubble-user-bg: #0974df;
+  --bubble-user-fg: #ffffff;
+  --bubble-ai-bg: #1c1c1e;
+  --chip-bg: rgba(120, 120, 128, 0.26);
+  --overlay-bg: rgba(0, 0, 0, 0.58);
+  --wallpaper: #0b0c10;
+}
+
+/* 시스템이 다크여도 사용자가 라이트를 고르면 라이트 색을 쓴다 */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="light"] {
+    color-scheme: light;
+  /* ── 라이트 테마 색 ───────────────────────────────────── */
+  --bg-grouped: #f2f2f7;
+  --bg-cell: #ffffff;
+  --label: #000000;
+  --label-2: rgba(60, 60, 67, 0.78);
+  --placeholder: rgba(60, 60, 67, 0.76);
+  --separator: rgba(60, 60, 67, 0.29);
+  --hairline: rgba(60, 60, 67, 0.12);
+  --fill: rgba(120, 120, 128, 0.2);
+  --fill-2: rgba(120, 120, 128, 0.12);
+  --fill-hover: rgba(120, 120, 128, 0.28);
+  --accent: #007aff;
+  --accent-fill: #0071ec;
+  --accent-text: #0062ce;
+  --green: #248a3d;
+  --orange: #c93400;
+  --red: #d70015;
+  /* 유리(기능 레이어) — blur 20~40, fill 60~80%, saturate 1.2~1.5 */
+  --glass-fill: rgba(255, 255, 255, 0.62);
+  --glass-fill-strong: rgba(255, 255, 255, 0.80);
+  --glass-edge: rgba(60, 60, 67, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 10px 30px rgba(15, 23, 42, 0.10);
+  --topbar-veil: rgba(246, 246, 250, 0.25);   /* 툴바 뒤로 지나가는 내용을 흐리게 비추는 스크롤 블러 베일 */
+  /* 콘텐츠 표면(표준 재질) — 유리 아님 */
+  --content-bg: #f6f6fa;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --toast-bg: rgba(28, 28, 30, 0.94);
+  --toast-fg: #ffffff;
+  --toast-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  /* 브랜드 마크·강조 위 글자(유리 버튼 글자색 포함) */
+  --on-accent: #ffffff;
+  --glass-label: #101216;
+  --glass-ring: 0 0 0 1px var(--glass-edge), 0 4px 14px rgba(0, 0, 0, 0.16);
+  --glass-canvas-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  --char-shadow: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.16));
+  --char-shadow-lg: drop-shadow(0 12px 26px rgba(36, 138, 61, 0.28));
+  --accent-soft: rgba(0, 122, 255, 0.12);
+  --green-soft: rgba(36, 138, 61, 0.12);
+  --orange-soft: rgba(255, 149, 0, 0.14);
+  --red-soft: rgba(215, 0, 21, 0.12);
+  --code-bg: rgba(120, 120, 128, 0.14);
+  --bubble-user-bg: #0071ec;
+  --bubble-user-fg: #ffffff;
+  --bubble-ai-bg: #ffffff;
+  --chip-bg: rgba(120, 120, 128, 0.12);
+  --overlay-bg: rgba(15, 23, 42, 0.36);
+  /* 배경은 단색 — 색 그라디언트를 깔지 않는다(사이드바·콘텐츠도 표준 표면) */
+  --wallpaper: #eceef2;
+  }
+}
+
+/* ── 접근성: 고대비 ─────────────────────────────────────── */
+@media (prefers-contrast: more) {
+  :root:not([data-theme="light"]) { --label-2: rgba(235, 235, 245, 0.88); --placeholder: rgba(235, 235, 245, 0.88); }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) { --label-2: rgba(28, 28, 30, 0.92); --placeholder: rgba(28, 28, 30, 0.92); }
+}
