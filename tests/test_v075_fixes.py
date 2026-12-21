@@ -13,7 +13,7 @@ from broccoli.config import APP_VERSION
 from broccoli.core import ocr, prompts, updates
 from broccoli.db import repo
 from broccoli.db.connection import connect
-from broccoli.tools import ToolError, get_tool
+from broccoli.tools import ToolContext, ToolError, get_tool
 from broccoli.tools import browser as TB
 from broccoli.tools import fs as fs_tools
 
@@ -187,3 +187,139 @@ def test_click_prefers_exact_name_over_longer_partial_match():
     ]
     with pytest.raises(ToolError, match="2개"):
         TB.find_target(dup, None, "저장")
+
+
+# ── 4. 추가 보강: 저해상도 안내 · hwpx_expense OCR 대조 · 클릭 안전장치 ─────
+def test_low_resolution_detection_and_fs_read_notice(tmp_path, monkeypatch):
+    from PIL import Image
+    small = io.BytesIO()
+    Image.new("RGB", (400, 500), (255, 255, 255)).save(small, format="PNG")
+    small_raw = small.getvalue()
+    big = io.BytesIO()
+    Image.new("RGB", (1400, 900), (255, 255, 255)).save(big, format="PNG")
+    assert ocr.is_low_resolution(small_raw) is True
+    assert ocr.is_low_resolution(big.getvalue()) is False
+    assert ocr.image_long_side(small_raw) == 500
+    assert ocr.is_low_resolution(b"not an image") is False
+
+    img = tmp_path / "작은영수증.png"
+    img.write_bytes(small_raw)
+    monkeypatch.setattr(fs_tools.ocr, "config_from", lambda conn: {"enabled": True, "max_pages": 20})
+    monkeypatch.setattr(fs_tools.ocr, "image_to_text", lambda raw, suffix=".png", **kw: "가평주유소 89000")
+    from broccoli.tools import ToolContext
+    ctx = ToolContext(allowed_folders=[str(tmp_path)])
+    out = get_tool("fs_read").handler({"path": str(img)}, ctx)
+    assert out["ocr_low_resolution"] is True
+    assert "글자가 작아 판독이 어려울 수 있어요. 영수증을 가까이서 따로 찍어 보내 주시면 더 정확해요." in out["note"]
+
+
+def test_low_resolution_notice_on_attachment_and_llm_content(settings, monkeypatch):
+    from broccoli.core import attachments
+    from PIL import Image
+    small = io.BytesIO()
+    Image.new("RGB", (500, 400), (255, 255, 255)).save(small, format="PNG")
+    monkeypatch.setattr(ocr, "image_to_text", lambda raw, suffix=".png", **kw: "가평주유소 89,000원")
+    conn = connect(settings.db_path)
+    try:
+        meta = attachments.save_upload(settings, conn, small.getvalue(), "영수증.png")
+        assert meta.get("notice") == ocr.LOW_RES_MESSAGE
+        msg = attachments.build_content(settings, {"content": "영수증 봐줘"}, [{
+            "id": meta["id"], "kind": "image", "filename": "영수증.png", "mime": "image/png",
+            "bytes": meta["bytes"], "width": meta["width"], "height": meta["height"],
+            "chars": meta["chars"], "text_content": "가평주유소 89,000원",
+        }], include_images=False)
+        assert "저해상도 안내" in msg and ocr.LOW_RES_MESSAGE in msg
+        # 큰 이미지는 안내를 붙이지 않는다
+        big = io.BytesIO()
+        Image.new("RGB", (1400, 900), (255, 255, 255)).save(big, format="PNG")
+        meta2 = attachments.save_upload(settings, conn, big.getvalue(), "큰영수증.png")
+        assert "notice" not in meta2
+    finally:
+        conn.close()
+
+
+def test_hwpx_expense_warns_when_values_missing_from_ocr_source(settings, tmp_path, monkeypatch):
+    from broccoli.core import hwpx_engine
+    from broccoli.tools import ToolContext
+    from broccoli.tools import hwpx as hwpx_tools
+    conn = connect(settings.db_path)
+    try:
+        sess = repo.create_session(conn, "영수증 정리")
+        run = repo.create_run(conn, sess["id"], "영수증으로 지출결의서 만들어 줘")
+        call = repo.add_tool_call(conn, run["id"], 1, "fs_read",
+                                  {"path": str(tmp_path / "D영수증샘플.jpg")}, "h1")
+        repo.update_tool_call(conn, call["id"], status="succeeded", output_json=json.dumps({
+            "kind": "image", "ocr": True,
+            "text": "[왼쪽 영수증]\n가평주유소(춘천방향) 2025-09-01 89,000원\n\n[오른쪽 영수증]\n[판독 불가]",
+        }, ensure_ascii=False))
+        monkeypatch.setattr(hwpx_engine, "create_expense", lambda data, final, fmt, gosu_dir=None: {
+            "output": str(final), "format": fmt, "ok": True, "total": int(data.get("amount") or 0),
+            "items": len(data.get("items") or []), "vendor": str(data.get("vendor") or ""),
+            "source_unchanged": True, "check": {"ok": True},
+        })
+        ctx = ToolContext(settings=settings, conn=conn, run_id=run["id"], session_id=sess["id"],
+                          allowed_folders=[str(tmp_path)])
+        data = {"date": "2025-12-19", "vendor": "서울시 강서구 강서로47길", "amount": 89000,
+                "items": [{"name": "주유", "qty": 1, "unit_price": 89000}]}
+        prev = get_tool("hwpx_expense").preview({"output": str(tmp_path / "out.hwpx"), "data": data}, ctx)
+        assert "주의" in prev and "거래처" in prev and "날짜" in prev
+        res = get_tool("hwpx_expense").handler({"output": str(tmp_path / "out.hwpx"), "data": data}, ctx)
+        warnings = res.get("ocr_warnings") or []
+        assert warnings and "거래처" in warnings[0] and "날짜" in warnings[0]
+        assert "금액" not in warnings[0]          # 89,000원은 OCR 원문에 있음
+        # OCR 원문과 맞는 값이면 경고가 없다
+        good = {"date": "2025-09-01", "vendor": "가평주유소", "amount": 89000,
+                "items": [{"name": "주유", "qty": 1, "unit_price": 89000}]}
+        res2 = get_tool("hwpx_expense").handler({"output": str(tmp_path / "out2.hwpx"), "data": good}, ctx)
+        assert "ocr_warnings" not in res2
+    finally:
+        conn.close()
+
+
+def test_click_filter_excludes_disabled_and_covered_candidates():
+    els = [
+        {"ref": "e1", "tag": "button", "role": "", "text": "저장", "label": "", "placeholder": "",
+         "href": "", "disabled": True},
+        {"ref": "e2", "tag": "button", "role": "", "text": "저장", "label": "", "placeholder": "",
+         "href": "", "covered": True},
+        {"ref": "e3", "tag": "button", "role": "", "text": "저장", "label": "", "placeholder": "",
+         "href": "", "disabled": False, "covered": False},
+    ]
+    idx, el = TB.find_target(els, None, "저장")
+    assert idx == 2 and el["ref"] == "e3"
+    unusable = [els[0], els[1]]
+    with pytest.raises(ToolError, match="비활성화"):
+        TB.find_target(unusable, None, "저장")
+
+
+def test_snapshot_marks_covered_and_aria_disabled():
+    js = TB_core_snapshot()
+    assert "covered" in js and "elementFromPoint" in js
+    assert "aria-disabled" in js and "covered: covered" in js
+
+
+def TB_core_snapshot():
+    from broccoli.core import browser as core_browser
+    return core_browser.SNAPSHOT_SCRIPT
+
+
+def test_last_unchanged_click_detection_helpers(settings):
+    conn = connect(settings.db_path)
+    try:
+        sess = repo.create_session(conn, "b")
+        run = repo.create_run(conn, sess["id"], "g")
+        ctx = ToolContext(settings=settings, conn=conn, run_id=run["id"])
+        assert TB._last_unchanged_click(ctx, "https://example.com/") == {}
+        call = repo.add_tool_call(conn, run["id"], 1, "browser_click", {"text": "저장"}, "h1")
+        repo.update_tool_call(conn, call["id"], status="succeeded", output_json=json.dumps({
+            "clicked": {"ref": "e3", "text": "저장", "tag": "button", "href": ""},
+            "changed": False, "url": "https://example.com/",
+        }, ensure_ascii=False))
+        prev = TB._last_unchanged_click(ctx, "https://example.com/")
+        assert prev.get("ref") == "e3" and prev.get("text") == "저장"
+        assert TB._last_unchanged_click(ctx, "https://example.com/other") == {}
+        assert TB._same_clicked_el({"ref": "e3", "text": "다른글자"}, prev) is True
+        assert TB._same_clicked_el({"ref": "e9", "text": "저장", "tag": "button", "href": ""}, prev) is True
+        assert TB._same_clicked_el({"ref": "e9", "text": "취소", "tag": "button", "href": ""}, prev) is False
+    finally:
+        conn.close()

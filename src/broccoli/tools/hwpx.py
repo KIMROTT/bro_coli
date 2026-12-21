@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 from ..core import hwpx_engine, hwpx_rules
@@ -389,6 +390,107 @@ def _parse_expense_data(args: dict) -> dict:
     return data
 
 
+def _ocr_match_norm(value) -> str:
+    """OCR 원문 대조용 글자 정리 — 공백·흔한 문장부호·방향 제어 문자를 지운다."""
+    s = re.sub(r"[\s\u200e\u200f\u202a-\u202e]", "", str(value or "")).casefold()
+    return re.sub(r"[·•,.:;()\[\]{}'\"~/\-_]", "", s)
+
+
+def _date_digits(value) -> str:
+    raw = str(value or "")
+    m = re.search(r"(\d{4})\D+(\d{1,2})\D+(\d{1,2})", raw)
+    if m:
+        return f"{int(m.group(1)):04d}{int(m.group(2)):02d}{int(m.group(3)):02d}"
+    digits = re.sub(r"\D", "", raw)
+    return digits if len(digits) >= 6 else ""
+
+
+def _expense_total_amount(data: dict) -> int | None:
+    raw = data.get("amount") or data.get("합계") or data.get("금액")
+    if raw not in (None, ""):
+        try:
+            return int(float(str(raw).replace(",", "").replace("원", "").strip()))
+        except (TypeError, ValueError):
+            pass
+    items = data.get("items") or data.get("항목") or data.get("품목") or []
+    if isinstance(items, dict):
+        items = [items]
+    total = 0
+    found = False
+    if isinstance(items, list):
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            amt = it.get("amount") or it.get("금액")
+            if amt in (None, ""):
+                try:
+                    amt = int(float(str(it.get("qty") or it.get("수량") or 1))) * int(
+                        float(str(it.get("unit_price") or it.get("단가") or 0).replace(",", "")))
+                except (TypeError, ValueError):
+                    amt = 0
+            try:
+                total += int(float(str(amt).replace(",", "").replace("원", "").strip()))
+                found = True
+            except (TypeError, ValueError):
+                pass
+    return total if found else None
+
+
+def _expense_ocr_source(ctx: ToolContext) -> str:
+    """이번 실행·대화에서 읽은 이미지 OCR 원문을 모은다(없으면 빈 문자열)."""
+    conn = getattr(ctx, "conn", None)
+    if conn is None:
+        return ""
+    texts: list[str] = []
+    try:
+        if getattr(ctx, "run_id", ""):
+            for call in repo.list_tool_calls(conn, ctx.run_id):
+                if call.get("tool") != "fs_read" or call.get("status") != "succeeded":
+                    continue
+                out = call.get("output")
+                if isinstance(out, dict) and out.get("kind") == "image" and out.get("ocr") and out.get("text"):
+                    texts.append(str(out.get("text") or ""))
+        session_id = str(getattr(ctx, "session_id", "") or "")
+        if session_id:
+            for att in repo.list_attachments(conn, session_id):
+                if att.get("kind") == "image" and att.get("text_content"):
+                    texts.append(str(att.get("text_content") or ""))
+            for call in repo.list_session_tool_calls(conn, session_id, tools=("fs_read",), limit=10):
+                out = call.get("output")
+                if isinstance(out, dict) and out.get("kind") == "image" and out.get("ocr") and out.get("text"):
+                    texts.append(str(out.get("text") or ""))
+    except Exception:  # noqa: BLE001 — OCR 원문 확인 실패가 지출 문서 생성을 막지 않게
+        return ""
+    return "\n".join(texts)
+
+
+def _expense_ocr_warnings(data: dict, ctx: ToolContext) -> list[str]:
+    """hwpx_expense 로 넘긴 거래처·날짜·금액·주소가 OCR 원문에 없으면 경고를 돌려준다."""
+    ocr_text = _expense_ocr_source(ctx)
+    if not ocr_text.strip():
+        return []
+    norm_ocr = _ocr_match_norm(ocr_text)
+    ocr_digits = re.sub(r"\D", "", ocr_text)
+    missing: list[str] = []
+    vendor = str(data.get("vendor") or data.get("거래처") or data.get("상호") or "").strip()
+    if vendor and _ocr_match_norm(vendor) not in norm_ocr:
+        missing.append(f"거래처 '{vendor[:40]}'")
+    date = str(data.get("date") or data.get("날짜") or "").strip()
+    date_digits = _date_digits(date)
+    if date_digits and date_digits not in ocr_digits:
+        missing.append(f"날짜 '{date}'")
+    total = _expense_total_amount(data)
+    if total and str(total) not in ocr_digits:
+        missing.append(f"금액 {total:,}원")
+    address = str(data.get("address") or data.get("주소") or "").strip()
+    if address and _ocr_match_norm(address) not in norm_ocr:
+        missing.append(f"주소 '{address[:50]}'")
+    if not missing:
+        return []
+    return ["OCR 원문에서 확인되지 않음: " + ", ".join(missing) +
+            ". 다른 영수증 값이거나 지어낸 값일 수 있으니 [판독 불가]로 비우거나 사용자에게 다시 확인하세요."]
+
+
 def _hwpx_expense(args: dict, ctx: ToolContext) -> dict:
     """영수증·거래 내역 JSON → 지출결의서(.hwpx) 또는 엑셀 품의서(.xlsx). 외부 파이썬 없이 같은 프로세스에서 만든다."""
     data = _parse_expense_data(args)
@@ -412,6 +514,9 @@ def _hwpx_expense(args: dict, ctx: ToolContext) -> dict:
     res["requested_output"] = str(target)
     res["output"] = str(final)
     res["renamed"] = bool(final != target)
+    warnings = _expense_ocr_warnings(data, ctx)
+    if warnings:
+        res["ocr_warnings"] = warnings
     if own_target_before:
         res["overwrote_draft"] = True
     return res
@@ -560,6 +665,8 @@ def _preview_expense(args: dict, ctx: ToolContext) -> str:
             pass
         if bits:
             lines.append("- " + " · ".join(bits))
+        for warning in _expense_ocr_warnings(data, ctx):
+            lines.append("- 주의: " + warning)
         lines.append("- 브로콜리 안에서 바로 만들어요(파이썬 설치·pip 불필요). 원본은 그대로 둬요.")
     except Exception as exc:  # noqa: BLE001 — 미리보기 실패는 안내 문구로 대신
         lines.append(f"- 입력 확인 필요: {str(exc)[:120]}")

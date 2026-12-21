@@ -452,6 +452,8 @@ def save_upload(settings, conn, raw: bytes, filename: str) -> dict:
     notice = ""
     if subtype == "pdf" and chars == 0:
         notice = "PDF 에서 글자를 찾지 못했어요 — 스캔 PDF 라면 이미지로 첨부해 주세요."
+    elif kind == "image" and 0 < max(width, height) < ocr.LOW_RES_LONG_SIDE:
+        notice = ocr.LOW_RES_MESSAGE
     elif subtype == "hwp":
         if chars:
             notice = ("구형 한글 문서(.hwp)를 임시로 변환해 내용을 읽었어요. 원본을 고치거나 양식으로 채우려면 "
@@ -573,6 +575,12 @@ def build_content(settings, msg: dict, atts: list[dict], *, include_images: bool
             continue
         head = (f"[첨부 이미지 글자 추출 {index}: {att.get('filename') or '이미지'} "
                 f"({_size_text(int(att.get('bytes') or 0))}, {int(att.get('chars') or 0):,}자)]")
+        try:
+            att_w, att_h = int(att.get("width") or 0), int(att.get("height") or 0)
+        except (TypeError, ValueError):
+            att_w, att_h = 0, 0
+        if 0 < max(att_w, att_h) < ocr.LOW_RES_LONG_SIDE:
+            head += f"\n(저해상도 안내: {ocr.LOW_RES_MESSAGE})"
         excerpt = body[:1600]
         if len(body) > 1600:
             excerpt += "\n(나머지 생략)"

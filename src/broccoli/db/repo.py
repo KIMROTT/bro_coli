@@ -464,7 +464,7 @@ __all__ = [
     "add_message", "list_messages",
     "create_run", "get_run", "update_run", "add_event", "list_events", "list_session_tool_events",
     "record_usage",
-    "list_tool_calls", "expire_stale", "latest_event_id", "latest_input_card_event",
+    "list_tool_calls", "list_session_tool_calls", "expire_stale", "latest_event_id", "latest_input_card_event",
     # M3-7 첨부
     "add_attachment", "get_attachment", "list_attachments", "attachments_for_messages",
     "bind_attachments", "pending_attachments_before", "delete_attachment_rows", "all_attachment_rows",
@@ -778,6 +778,21 @@ def list_tool_calls(conn: sqlite3.Connection, run_id: str) -> list[dict]:
     rows = conn.execute(
         "SELECT * FROM tool_calls WHERE run_id = ? ORDER BY step_no ASC, rowid ASC", (run_id,)
     ).fetchall()
+    return [_decode_tool_call(r) for r in rows]
+
+
+def list_session_tool_calls(conn: sqlite3.Connection, session_id: str, *, tools: tuple[str, ...] = (),
+                            limit: int = 30) -> list[dict]:
+    """한 대화 세션의 최근 도구 호출 기록(최신순) — 이전 턴의 OCR 원문 확인 등에 쓴다."""
+    params: list = [str(session_id or "")]
+    sql = ("SELECT tc.* FROM tool_calls tc JOIN runs r ON r.id = tc.run_id "
+           "WHERE r.session_id = ? AND tc.status = 'succeeded'")
+    if tools:
+        sql += " AND tc.tool IN (" + ",".join("?" for _ in tools) + ")"
+        params.extend(tools)
+    sql += " ORDER BY tc.rowid DESC LIMIT ?"
+    params.append(max(1, int(limit)))
+    rows = conn.execute(sql, params).fetchall()
     return [_decode_tool_call(r) for r in rows]
 
 

@@ -142,17 +142,16 @@ def _is_field_el(el: dict) -> bool:
             or tag in ("input", "textarea", "select") or role in ("combobox", "textbox", "searchbox"))
 
 
-def find_target(elements: list[dict], ref=None, text=None, exact: bool = False) -> tuple[int, dict]:
-    """요소 목록에서 ref('e12') 또는 보이는 글자(text)로 대상을 고른다 → (0-기반 index, 요소)."""
-    if isinstance(ref, str) and ref.strip():
-        match = REF_RE.match(ref.strip())
-        if not match:
-            raise ToolError("ref 는 'e1' 같은 형식이어야 해요. 최신 browser_read 결과의 elements 에서 골라 주세요.")
-        idx = int(match.group(1)) - 1
-        if idx < 0 or idx >= len(elements):
-            raise ToolError(f"{ref.strip()} 요소가 없어요(ref는 호출마다 새로 발급돼요). "
-                            "browser_read 로 최신 요소 목록을 다시 확인하세요.")
-        return idx, elements[idx]
+def _is_unusable_el(el: dict) -> bool:
+    """v0.7.5: 비활성·가려진 요소는 클릭 후보에서 먼저 뺀다."""
+    return bool(el.get("disabled")) or bool(el.get("covered")) or el.get("visible") is False
+
+
+def _candidate_label(el: dict, limit: int = 30) -> str:
+    return str(el.get("text") or el.get("label") or el.get("placeholder") or "")[:limit]
+
+
+def _text_match_hits(elements: list[dict], text, exact: bool):
     want = _clean_match_text(text)
     if not want:
         raise ToolError("ref 또는 text 중 하나로 대상 요소를 지정해 주세요.")
@@ -167,10 +166,38 @@ def find_target(elements: list[dict], ref=None, text=None, exact: bool = False) 
             continue
         if any(((c == want) if exact else (want in c)) for c in cands):
             hits.append((i, el))
+    return want, hits
+
+
+def find_candidates(elements: list[dict], ref=None, text=None, exact: bool = False) -> list[tuple[int, dict]]:
+    """글자로 일치하는 후보 전부(비활성·가려진 요소 제외). ref 면 그 요소 하나만 돌려준다."""
+    if isinstance(ref, str) and ref.strip():
+        match = REF_RE.match(ref.strip())
+        if not match:
+            raise ToolError("ref 는 'e1' 같은 형식이어야 해요. 최신 browser_read 결과의 elements 에서 골라 주세요.")
+        idx = int(match.group(1)) - 1
+        if idx < 0 or idx >= len(elements):
+            raise ToolError(f"{ref.strip()} 요소가 없어요(ref는 호출마다 새로 발급돼요). "
+                            "browser_read 로 최신 요소 목록을 다시 확인하세요.")
+        return [(idx, elements[idx])]
+    _want, hits = _text_match_hits(elements, text, exact)
     if not hits:
-        sample = "; ".join(f"{el.get('ref')}「{str(el.get('text') or '')[:30]}」" for el in elements[:8])
+        sample = "; ".join(f"{el.get('ref')}「{_candidate_label(el)}」" for el in elements[:8])
         raise ToolError(f"「{text}」와 일치하는 요소를 찾지 못했어요. "
                         f"지금 보이는 요소: {sample or '(없음)'}")
+    usable = [(i, el) for i, el in hits if not _is_unusable_el(el)]
+    if not usable:
+        listed = ", ".join(f"{el.get('ref')}(「{_candidate_label(el)}」)" for _i, el in hits[:6])
+        raise ToolError(f"「{text}」와 일치하는 요소가 비활성화됐거나 가려져 있어 누를 수 없어요: {listed}")
+    return usable
+
+
+def find_target(elements: list[dict], ref=None, text=None, exact: bool = False) -> tuple[int, dict]:
+    """요소 목록에서 ref('e12') 또는 보이는 글자(text)로 대상을 고른다 → (0-기반 index, 요소)."""
+    if isinstance(ref, str) and ref.strip():
+        return find_candidates(elements, ref=ref)[0]
+    want = _clean_match_text(text)
+    hits = find_candidates(elements, None, text, exact)
     if len(hits) > 1:
         # v0.7.5: 부분 일치가 여러 개여도 이름이 정확히 같은 요소가 하나면 그것을 고른다.
         # (Gmail '보내기' vs '보내기 옵션 더보기' 처럼 부분 일치가 겹치는 버튼)
@@ -184,7 +211,7 @@ def find_target(elements: list[dict], ref=None, text=None, exact: bool = False) 
         fields = [(i, el) for i, el in hits if _is_field_el(el)]
         if len(fields) == 1:
             return fields[0]
-        listed = ", ".join(f"{el.get('ref')}(「{str(el.get('text') or '')[:30]}」)" for _i, el in hits[:6])
+        listed = ", ".join(f"{el.get('ref')}(「{_candidate_label(el)}」)" for _i, el in hits[:6])
         raise ToolError(f"「{text}」와 일치하는 요소가 {len(hits)}개예요. ref 로 골라 주세요: {listed}")
     return hits[0]
 
@@ -514,6 +541,38 @@ def _browser_screenshot(args: dict, ctx: ToolContext) -> dict:
     return out
 
 
+def _last_unchanged_click(ctx: ToolContext, url: str) -> dict:
+    """같은 페이지에서 바로 전 browser_click 이 화면 변화 없이 끝났으면 그 클릭 정보를 돌려준다."""
+    conn = getattr(ctx, "conn", None)
+    run_id = str(getattr(ctx, "run_id", "") or "")
+    if conn is None or not run_id:
+        return {}
+    try:
+        calls = repo.list_tool_calls(conn, run_id)
+    except Exception:  # noqa: BLE001
+        return {}
+    for call in reversed(calls):
+        if call.get("status") != "succeeded" or call.get("tool") != "browser_click":
+            continue
+        out = call.get("output") if isinstance(call.get("output"), dict) else {}
+        if str(out.get("url") or "") != str(url or ""):
+            return {}
+        if out.get("changed") is False and isinstance(out.get("clicked"), dict):
+            return out["clicked"]
+        return {}
+    return {}
+
+
+def _same_clicked_el(el: dict, prev: dict) -> bool:
+    ref, prev_ref = str(el.get("ref") or ""), str(prev.get("ref") or "")
+    if ref and prev_ref and ref == prev_ref:
+        return True
+    t1, t2 = _clean_match_text(el.get("text")), _clean_match_text(prev.get("text"))
+    return bool(t1 and t1 == t2
+                and str(el.get("tag") or "") == str(prev.get("tag") or "")
+                and str(el.get("href") or "") == str(prev.get("href") or ""))
+
+
 def _browser_click(args: dict, ctx: ToolContext) -> dict:
     _ensure_enabled(ctx)
     ref = args.get("ref")
@@ -526,6 +585,26 @@ def _browser_click(args: dict, ctx: ToolContext) -> dict:
         m.ensure(headless=True)
         snap = m.snapshot(include_elements=True)
         idx, el = find_target(snap["elements"], ref, text, exact)
+        if _is_unusable_el(el):
+            why = "비활성화" if el.get("disabled") else "다른 요소에 가려져"
+            raise ToolError(f"「{_candidate_label(el)}」 요소는 {why} 있어 누를 수 없어요. "
+                            "browser_read로 화면을 다시 확인하거나 browser_takeover로 직접 눌러 주세요.")
+        prev = _last_unchanged_click(ctx, snap.get("url") or "")
+        if prev and _same_clicked_el(el, prev):
+            others: list[dict] = []
+            lookup = str(text or el.get("text") or "")
+            if lookup:
+                try:
+                    cands = find_candidates(snap["elements"], None, lookup, exact if text else False)
+                    others = [cand for _i, cand in cands if not _same_clicked_el(cand, prev)]
+                except ToolError:
+                    others = []
+            if others:
+                listed = ", ".join(f"{cand.get('ref')}(「{_candidate_label(cand)}」)" for cand in others[:5])
+                raise ToolError("방금 누른 요소는 화면 변화가 없었어요. 같은 요소를 다시 누르지 않았어요. "
+                                f"다른 후보: {listed}. 다른 요소를 누르려면 ref 로 골라 주세요.")
+            raise ToolError("방금 누른 요소는 화면 변화가 없었어요. 같은 요소를 다시 누르지 않았어요. "
+                            "browser_read로 화면을 다시 확인하거나 browser_takeover로 직접 눌러 주세요.")
         m.click(idx)
         after = m.snapshot(max_chars=_READ_CACHE_CHARS, include_elements=True)
         return el, snap, after
@@ -534,9 +613,12 @@ def _browser_click(args: dict, ctx: ToolContext) -> dict:
     _remember_page_view(m, ctx, _view(after, _READ_CACHE_CHARS))
     changed = (after["url"] != before["url"] or after["title"] != before["title"]
                or after["text"][:200] != before["text"][:200])
-    out = {"clicked": {"text": str(el.get("text") or "")[:80], "tag": str(el.get("tag") or ""),
-                       "href": str(el.get("href") or "")},
+    out = {"clicked": {"ref": str(el.get("ref") or ""), "text": str(el.get("text") or "")[:80],
+                       "tag": str(el.get("tag") or ""), "href": str(el.get("href") or "")},
            "changed": changed, **_view(after, max_chars)}
+    if not changed:
+        out["note"] = ("화면 변화가 없었어요. 같은 요소를 다시 누르지 말고 다른 후보를 찾거나 "
+                       "browser_read로 화면을 다시 확인하세요.")
     out["blocked_hint"] = blocked_hint(after["title"], after["text"])
     return out
 

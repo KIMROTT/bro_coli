@@ -416,11 +416,30 @@ def _safe_suffix(suffix: str) -> str:
     return allowed if len(allowed) > 1 else ".png"
 
 
-# ── 좌우 2장 영수증 분리 · OCR 품질 어림 ─────────────────────
+# ── 저해상도 안내 · 좌우 2장 영수증 분리 · OCR 품질 어림 ─────────
+LOW_RES_LONG_SIDE = 1000
+LOW_RES_MESSAGE = ("글자가 작아 판독이 어려울 수 있어요. 영수증을 가까이서 따로 찍어 보내 주시면 더 정확해요.")
 SPLIT_MIN_DIM = 300
 SPLIT_LABELS = ("왼쪽 영수증", "오른쪽 영수증")
 ODD_TEXT_RATIO = 0.03
 _OCR_COMMON_SYMBOLS = set("·•‘’“”…※○□△→←≤≥℃₩￦∼~")
+
+
+def image_long_side(raw: bytes) -> int:
+    """이미지의 긴 변 길이(px). 읽지 못하면 0."""
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(raw)) as im:
+            w, h = im.size
+        return int(max(w, h))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def is_low_resolution(raw: bytes, min_long_side: int = LOW_RES_LONG_SIDE) -> bool:
+    """긴 변이 min_long_side 미만이면 글자가 작아 판독이 어려울 수 있는 이미지로 본다."""
+    side = image_long_side(raw)
+    return bool(side and side < int(min_long_side))
 
 
 def split_side_by_side(image_bytes: bytes) -> list[bytes] | None:
@@ -543,6 +562,7 @@ def pdf_to_text(path: Path | str, *, max_pages: int = DEFAULT_MAX_PAGES, timeout
 
 __all__ = [
     "DEFAULT_MAX_PAGES", "MAX_PAGES_LIMIT", "IMAGE_TIMEOUT_S", "PDF_TIMEOUT_S", "MAX_OCR_IMAGE_DIM",
-    "SPLIT_LABELS", "available", "reset_cache", "config_from", "prepare_image", "split_side_by_side",
-    "text_quality", "image_to_text", "pdf_to_text",
+    "LOW_RES_LONG_SIDE", "LOW_RES_MESSAGE", "SPLIT_LABELS", "available", "reset_cache", "config_from",
+    "prepare_image", "image_long_side", "is_low_resolution", "split_side_by_side", "text_quality",
+    "image_to_text", "pdf_to_text",
 ]

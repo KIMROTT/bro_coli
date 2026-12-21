@@ -193,10 +193,23 @@ SNAPSHOT_SCRIPT = r"""(function(){/*BROCCOLI_SNAPSHOT*/
         }
       }
       var cls = String(el.getAttribute('class') || '').slice(0, 60);
+      /* v0.7.5: 지금 화면에서 다른 요소에 가려진 버튼은 후보에서 먼저 제외한다. */
+      var covered = false;
+      try {
+        var er = el.getBoundingClientRect();
+        if (er.width >= 2 && er.height >= 2) {
+          var ex = er.left + er.width / 2, ey = er.top + er.height / 2;
+          if (ex >= 0 && ey >= 0 && ex < window.innerWidth && ey < window.innerHeight) {
+            var topEl = document.elementFromPoint(ex, ey);
+            if (topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el)) covered = true;
+          }
+        }
+      } catch (e) {}
       return {ref: 'e' + (i + 1), tag: tag, role: role, type: type,
               text: sens ? '(민감 입력칸)' : text,
               placeholder: sens ? '' : clean(el.getAttribute('placeholder') || '').slice(0, 80),
-              href: href, disabled: !!el.disabled, sensitive: sens,
+              href: href, disabled: !!(el.disabled || el.getAttribute('aria-disabled') === 'true'),
+              covered: covered, sensitive: sens,
               editable: !!editable, contenteditable: (editable && ce !== null) ? String(ce) : '',
               label: label, alias: alias, cls: cls};
     });

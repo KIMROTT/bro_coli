@@ -453,6 +453,48 @@ def test_browser_click_ambiguous_missing_and_blocked(fake_browser, tmp_path):
         _call("browser_click", {"ref": "e1"}, ctx)
 
 
+def test_browser_click_skips_unusable_and_blocks_repeat(fake_browser, tmp_path):
+    s = _settings(tmp_path)
+    page = "https://example.com/receipt"
+    off = "https://example.com/off"
+    _write_page(s, _pages(pages={
+        page: {"title": "영수증", "text": "저장",
+               "els": [_el("e1", "button", "저장", disabled=True),
+                       _el("e2", "button", "저장", covered=True),
+                       _el("e3", "button", "저장"),
+                       _el("e4", "button", "저장하기")]},
+        off: {"title": "꺼짐", "text": "전송 가림",
+              "els": [_el("e1", "button", "전송", disabled=True),
+                      _el("e2", "button", "가림", covered=True)]},
+    }))
+    conn = connect(s.db_path)
+    try:
+        sess = repo.create_session(conn, "브라우저")
+        run = repo.create_run(conn, sess["id"], "영수증 버튼 눌러")
+        ctx = _ctx(s, conn=conn, run_id=run["id"])
+        _call("browser_open", {"url": page}, ctx)
+        out = _call("browser_click", {"text": "저장"}, ctx)
+        # 비활성(e1)·가려진(e2)은 건너뛰고 정확히 같은 이름 e3을 첫 클릭에 고른다
+        assert out["clicked"]["ref"] == "e3" and out["clicked"]["text"] == "저장"
+        assert out["changed"] is False and "화면 변화가 없었어요" in out["note"]
+        call = repo.add_tool_call(conn, run["id"], 1, "browser_click", {"text": "저장"}, "h1")
+        repo.update_tool_call(conn, call["id"], status="succeeded",
+                              output_json=json.dumps(out, ensure_ascii=False))
+        with pytest.raises(ToolError) as err:
+            _call("browser_click", {"text": "저장"}, ctx)
+        assert "다시 누르지 않았어요" in err.value.message and "e4" in err.value.message
+
+        _call("browser_open", {"url": off}, ctx)
+        with pytest.raises(ToolError, match="비활성화"):
+            _call("browser_click", {"text": "전송"}, ctx)
+        with pytest.raises(ToolError, match="가려져"):
+            _call("browser_click", {"text": "가림"}, ctx)
+        with pytest.raises(ToolError, match="비활성화"):
+            _call("browser_click", {"ref": "e1"}, ctx)
+    finally:
+        conn.close()
+
+
 def test_browser_click_blocks_private_redirect(fake_browser, tmp_path):
     s = _settings(tmp_path)
     _write_page(s, _pages(on_click_navigate="http://192.168.0.1/admin"))
