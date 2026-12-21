@@ -62,9 +62,9 @@ def test_seed_copies_43_builtin_skills_and_indexes_them(tmp_path):
         rows = skills.list_skills(s, conn)
         builtin = [r for r in rows if r["source"] == "builtin"]
         assert len(builtin) == 43
-        # v0.7.3: expense-report 는 지정 영수증 출처 보호·둘 다 만들기 규칙으로 올려 version 3
-        assert all(r["enabled"] and r["version"] == (3 if r["slug"] == "expense-report" else 1) for r in builtin)
-        assert any(r["slug"] == "expense-report" and r["version"] == 3 for r in builtin)
+        # v0.7.5: expense-report 는 좌우 2장 분리·[판독 불가] 가드레일 규칙으로 올려 version 4
+        assert all(r["enabled"] and r["version"] == (4 if r["slug"] == "expense-report" else 1) for r in builtin)
+        assert any(r["slug"] == "expense-report" and r["version"] == 4 for r in builtin)
         # DB 제약(source auto/user) 호환 — DB 행은 user 로 저장되지만 파일 메타는 builtin
         db_sources = {r["source"] for r in conn.execute("SELECT source FROM skills").fetchall()}
         assert db_sources <= {"auto", "user"}

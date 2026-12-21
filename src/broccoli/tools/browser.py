@@ -172,6 +172,14 @@ def find_target(elements: list[dict], ref=None, text=None, exact: bool = False) 
         raise ToolError(f"「{text}」와 일치하는 요소를 찾지 못했어요. "
                         f"지금 보이는 요소: {sample or '(없음)'}")
     if len(hits) > 1:
+        # v0.7.5: 부분 일치가 여러 개여도 이름이 정확히 같은 요소가 하나면 그것을 고른다.
+        # (Gmail '보내기' vs '보내기 옵션 더보기' 처럼 부분 일치가 겹치는 버튼)
+        exact_hits = [
+            (i, el) for i, el in hits
+            if any(_clean_match_text(el.get(key)) == want for key in ("text", "placeholder", "label", "role"))
+        ]
+        if len(exact_hits) == 1:
+            return exact_hits[0]
         # v0.7.1: 입력칸(콤보박스 포함)이 하나뿐이면 라벨 글자와 겹쳐도 그 입력칸을 고른다(Gmail '받는사람' 등)
         fields = [(i, el) for i, el in hits if _is_field_el(el)]
         if len(fields) == 1:

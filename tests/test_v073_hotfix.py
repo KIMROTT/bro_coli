@@ -209,7 +209,7 @@ def test_prompt_and_skill_rules_for_receipt_source_and_both_docs():
     assert "특정 영수증 이미지 경로를 직접 지정하면" in prompts.HARD_RULES_HWP
     assert "둘 다 만들고" in prompts.HARD_RULES_HWP
     skill = (ROOT / "src" / "broccoli" / "skills_bundled" / "expense-report.md").read_text(encoding="utf-8")
-    assert "version: 3" in skill
+    assert "version: 4" in skill
     assert "지정한 영수증만 읽는다" in skill and "expense_data.json" in skill
     assert "둘 다 요청하면 둘 다 만든다" in skill
     assert "fs_list" in skill and "뒤지지 말고" in skill

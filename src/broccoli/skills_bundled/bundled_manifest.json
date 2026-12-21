@@ -1,6 +1,6 @@
 {
   "bundle_version": 8,
-  "generated": "2026-12-20",
+  "generated": "2026-12-21",
   "count": 43,
   "skills": [
     {
@@ -388,9 +388,9 @@
       "slug": "expense-report",
       "name": "expense-report",
       "description": "영수증 이미지·PDF·거래 내역에서 날짜·거래처·금액을 뽑아 지출결의서(.hwpx)나 엑셀 품의서(.xlsx)로 만들고, 회사 양식이 있으면 그 양식 그대로 채워 새 파일로 저장한다.",
-      "sha256": "146e16ae0d76644fd0f33b2450a2c8a5a6c53ed51d920cbe6f563e530fd4c8a5",
-      "chars": 5806,
-      "bytes": 10869,
+      "sha256": "fc8f98374991b409ae77f5fcfd8d921e06ee7c7b3b511d6cb3512947a22a7777",
+      "chars": 6440,
+      "bytes": 12288,
       "files": [
         {
           "path": "scripts/make_expense_report.py",

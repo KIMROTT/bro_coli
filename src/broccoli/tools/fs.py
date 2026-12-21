@@ -253,12 +253,21 @@ def _fs_read(args: dict, ctx: ToolContext) -> dict:
                 text = ocr.image_to_text(raw, suffix=path.suffix.lower()) or ""
         except Exception:  # noqa: BLE001 — OCR 실패가 파일 읽기 자체를 막지 않는다
             text = ""
+        quality = ocr.text_quality(text) if text else "empty"
+        regions = sum(1 for label in ocr.SPLIT_LABELS if f"[{label}]" in text)
+        note = ("이미지 파일입니다. 아래 글자 추출(OCR) 결과와 함께 보이는 이미지가 사용자가 지정한 "
+                "영수증의 실제 내용입니다. 이 내용만으로 날짜·거래처·금액을 판단하고 폴더의 다른 "
+                ".json·임시 문서를 읽어 데이터를 대체하지 마세요. 읽지 못한 값은 지어내지 말고 "
+                "ask_user로 확인하세요.")
+        if regions:
+            note += (f" 사진에서 좌우로 나란히 놓인 영수증 {regions}장을 나눠 각각 읽었어요. "
+                     "각 구역의 거래처·날짜·금액을 다른 영수증에 복사하지 말고, 읽지 못한 구역은 [판독 불가]로 두세요.")
+        if quality == "low":
+            note += (" OCR 글자가 깨져 있을 수 있어요(신뢰도 낮음). 불확실한 거래처·주소·사업자번호·날짜·금액은 "
+                     "추측하거나 지어내지 말고 [판독 불가]로 두고 ask_user로 확인하세요.")
         return {"path": str(path), "size": size, "kind": "image", "image_path": str(path),
-                "ocr": bool(text), "text": text[:limit], "truncated": len(text) > limit,
-                "note": ("이미지 파일입니다. 아래 글자 추출(OCR) 결과와 함께 보이는 이미지가 사용자가 지정한 "
-                         "영수증의 실제 내용입니다. 이 내용만으로 날짜·거래처·금액을 판단하고 폴더의 다른 "
-                         ".json·임시 문서를 읽어 데이터를 대체하지 마세요. 읽지 못한 값은 지어내지 말고 "
-                         "ask_user로 확인하세요.")}
+                "ocr": bool(text), "ocr_quality": quality, "ocr_regions": regions,
+                "text": text[:limit], "truncated": len(text) > limit, "note": note}
     try:
         text = _decode(raw)
     except OSError as exc:

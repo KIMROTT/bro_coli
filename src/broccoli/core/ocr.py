@@ -416,8 +416,92 @@ def _safe_suffix(suffix: str) -> str:
     return allowed if len(allowed) > 1 else ".png"
 
 
+# ── 좌우 2장 영수증 분리 · OCR 품질 어림 ─────────────────────
+SPLIT_MIN_DIM = 300
+SPLIT_LABELS = ("왼쪽 영수증", "오른쪽 영수증")
+ODD_TEXT_RATIO = 0.03
+_OCR_COMMON_SYMBOLS = set("·•‘’“”…※○□△→←≤≥℃₩￦∼~")
+
+
+def split_side_by_side(image_bytes: bytes) -> list[bytes] | None:
+    """한 사진에 좌우로 나란히 놓인 영수증 2장을 세로 여백(valley) 기준으로 나눈다.
+
+    v0.7.5: 두 장을 한 번에 읽으면 글자가 섞이고 한쪽 내용이 다른 쪽으로 복사되기 쉬워
+    가운데 어둡거나 비어 있는 세로 띠가 뚜렷할 때만 [왼쪽, 오른쪽]으로 나눠 각각 OCR한다.
+    """
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(image_bytes)).convert("L")
+    except Exception:  # noqa: BLE001
+        return None
+    w, h = im.size
+    if w < SPLIT_MIN_DIM or h < SPLIT_MIN_DIM:
+        return None
+    mask = im.point(lambda p: 255 if p > 140 else 0)
+    cols = list(mask.resize((w, 1), Image.BOX).getdata())
+    if len(cols) != w:
+        return None
+    win = max(3, w // 60)
+    half = win // 2
+    smooth = [sum(cols[max(0, x - half):min(w, x + half + 1)]) / (min(w, x + half + 1) - max(0, x - half))
+              for x in range(w)]
+
+    def _median(vals: list[float]) -> float:
+        vals = sorted(vals)
+        return vals[len(vals) // 2] if vals else 0.0
+
+    left_ref = _median(smooth[int(w * 0.05):max(int(w * 0.05) + 1, int(w * 0.25))])
+    right_ref = _median(smooth[min(int(w * 0.75), w - 2):max(int(w * 0.75) + 1, int(w * 0.95))])
+    if left_ref < 90 or right_ref < 90:      # 양쪽 모두 종이(밝은 영역)가 있어야 한다
+        return None
+    lo, hi = int(w * 0.30), int(w * 0.70)
+    if hi <= lo:
+        return None
+    split_x = min(range(lo, hi), key=lambda x: smooth[x])
+    gap = smooth[split_x]
+    if gap > min(left_ref, right_ref) - 12 or gap > min(left_ref, right_ref) * 0.94:
+        return None                          # 뚜렷한 세로 여백이 아니면 나누지 않는다
+    parts = []
+    for box in ((0, 0, split_x, h), (split_x, 0, w, h)):
+        part = im.crop(box)
+        buf = io.BytesIO()
+        part.save(buf, format="PNG")
+        parts.append(buf.getvalue())
+    return parts
+
+
+def text_quality(text: str) -> str:
+    """OCR 글자 품질 어림 → 'ok' | 'low' | 'empty'.
+
+    v0.7.5: 한글·영문·숫자·흔한 기호가 아닌 글자가 많으면 깨진 OCR 로 보고 'low'.
+    """
+    chars = [c for c in str(text or "") if not c.isspace()]
+    if not chars:
+        return "empty"
+    odd = 0
+    for c in chars:
+        if "\uac00" <= c <= "\ud7a3" or c.isascii() or "\u3131" <= c <= "\u318e" or c in _OCR_COMMON_SYMBOLS:
+            continue
+        odd += 1
+    if len(chars) < 8 or (odd / len(chars)) > ODD_TEXT_RATIO:
+        return "low"
+    return "ok"
+
+
+def _ocr_prepared(prepared: bytes, suffix: str, backend: str, tmpdir: str, stem: str, timeout: float) -> str:
+    image_path = Path(tmpdir) / (stem + _safe_suffix(suffix))
+    image_path.write_bytes(prepared)
+    resolved = str(image_path.resolve())   # WinRT 는 백슬래시 절대 경로만 받는다
+    if backend == "windows":
+        return _run_winrt(_WINRT_IMAGE_PS, [resolved], timeout=timeout)
+    return _rapidocr_image(image_path)
+
+
 def image_to_text(raw: bytes, suffix: str = ".png", *, timeout: float = IMAGE_TIMEOUT_S) -> str:
-    """이미지 바이트 → 글자(실패·미가용 → ""). 임시 파일에 원본을 쓰고 지운다."""
+    """이미지 바이트 → 글자(실패·미가용 → ""). 임시 파일에 원본을 쓰고 지운다.
+
+    v0.7.5: 좌우로 나란히 놓인 영수증 2장이면 영역을 나눠 각각 읽고 [왼쪽 영수증]·[오른쪽 영수증]으로 표시한다.
+    """
     if not raw:
         return ""
     backend = available()
@@ -426,12 +510,14 @@ def image_to_text(raw: bytes, suffix: str = ".png", *, timeout: float = IMAGE_TI
     tmpdir = tempfile.mkdtemp(prefix="brococr-")
     try:
         prepared, prepared_suffix = prepare_image(raw, suffix)
-        image_path = Path(tmpdir) / ("input" + _safe_suffix(prepared_suffix))
-        image_path.write_bytes(prepared)
-        resolved = str(image_path.resolve())   # WinRT 는 백슬래시 절대 경로만 받는다
-        if backend == "windows":
-            return _run_winrt(_WINRT_IMAGE_PS, [resolved], timeout=timeout)
-        return _rapidocr_image(image_path)
+        parts = split_side_by_side(prepared)
+        if parts:
+            chunks = []
+            for i, (label, part) in enumerate(zip(SPLIT_LABELS, parts)):
+                text = (_ocr_prepared(part, ".png", backend, tmpdir, f"part{i + 1}", timeout) or "").strip()
+                chunks.append(f"[{label}]\n{text or '[판독 불가]'}")
+            return "\n\n".join(chunks).strip()
+        return _ocr_prepared(prepared, prepared_suffix, backend, tmpdir, "input", timeout)
     except Exception:  # noqa: BLE001
         return ""
     finally:
@@ -457,5 +543,6 @@ def pdf_to_text(path: Path | str, *, max_pages: int = DEFAULT_MAX_PAGES, timeout
 
 __all__ = [
     "DEFAULT_MAX_PAGES", "MAX_PAGES_LIMIT", "IMAGE_TIMEOUT_S", "PDF_TIMEOUT_S", "MAX_OCR_IMAGE_DIM",
-    "available", "reset_cache", "config_from", "prepare_image", "image_to_text", "pdf_to_text",
+    "SPLIT_LABELS", "available", "reset_cache", "config_from", "prepare_image", "split_side_by_side",
+    "text_quality", "image_to_text", "pdf_to_text",
 ]

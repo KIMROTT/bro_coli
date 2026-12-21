@@ -15,8 +15,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import __version__
+
 APP_NAME = "브로콜리"
-APP_VERSION = "0.7.3"
+# v0.7.5: 버전은 __init__.py 한 곳에서만 관리한다(업데이트 안내가 이전 버전을 캐시해 보여 주던 문제).
+APP_VERSION = __version__
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 SCHEMA_VERSION = 13

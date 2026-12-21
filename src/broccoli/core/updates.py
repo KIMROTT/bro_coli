@@ -153,10 +153,30 @@ def _status_from(conn, cache: dict | None, *, error: str = "") -> dict:
     return out
 
 
+def _sync_cache_version(conn, cache: dict | None) -> dict | None:
+    """캐시가 다른 앱 버전에서 만들어진 것이면 현재 버전 기준으로 다시 계산해 저장한다.
+
+    v0.7.5: 업데이트 후에도 예전 버전 기준 has_update 가 남지 않게 하고, 앱 시작 시
+    새 버전 기준으로 현재 버전·새 버전 여부를 다시 맞춘다.
+    """
+    if not isinstance(cache, dict) or cache.get("app_version") == APP_VERSION:
+        return cache
+    updated = dict(cache)
+    updated["app_version"] = APP_VERSION
+    latest = updated.get("latest")
+    updated["has_update"] = bool(latest) and is_newer(latest, APP_VERSION)
+    try:
+        repo.set_setting(conn, LAST_CHECK_KEY, updated)
+    except Exception:  # noqa: BLE001 — 캐시 저장 실패가 상태 조회를 막지 않게
+        pass
+    return updated
+
+
 def status(conn) -> dict:
     cache = _cached(conn)
     repo_id = configured_repo(conn)
     cache = cache if isinstance(cache, dict) and cache.get("repo") == repo_id else None
+    cache = _sync_cache_version(conn, cache)
     return _status_from(conn, cache, error=str(cache.get("error") or "") if cache else "")
 
 
@@ -168,6 +188,7 @@ def check(conn, *, force: bool = False) -> dict:
     now = datetime.now(repo.KST)
     cache = _cached(conn)
     cache = cache if isinstance(cache, dict) and cache.get("repo") == repo_id else None
+    cache = _sync_cache_version(conn, cache)
     if not force and _fresh(cache, repo_id, now):
         return _status_from(conn, cache, error=str(cache.get("error") or ""))
     try:
@@ -181,7 +202,8 @@ def check(conn, *, force: bool = False) -> dict:
     tag = str(payload.get("tag_name") or "").strip()
     latest = tag.lstrip("vV") if parse_version(tag) else None
     record = {
-        "repo": repo_id, "checked_at": now.isoformat(timespec="seconds"), "latest": latest,
+        "repo": repo_id, "app_version": APP_VERSION,
+        "checked_at": now.isoformat(timespec="seconds"), "latest": latest,
         "has_update": bool(latest and is_newer(latest, APP_VERSION)),
         "url": str(payload.get("html_url") or ""), "name": str(payload.get("name") or tag),
         "published_at": str(payload.get("published_at") or ""),

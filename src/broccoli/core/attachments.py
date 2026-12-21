@@ -411,6 +411,10 @@ def save_upload(settings, conn, raw: bytes, filename: str) -> dict:
         if ocr_cfg["enabled"]:
             ocr_text = ocr.image_to_text(raw, suffix="." + EXT_BY_MIME.get(mime, "png"))
             if ocr_text:
+                # v0.7.5: 깨진 OCR 이면 모델이 값을 지어내지 않도록 신뢰도 경고를 본문에 붙인다
+                if ocr.text_quality(ocr_text) == "low":
+                    ocr_text += ("\n[OCR 신뢰도 낮음: 글자가 깨졌을 수 있음. 읽지 못한 거래처·주소·날짜·금액은 "
+                                 "추측하지 말고 [판독 불가]로 두고 사용자에게 확인]")
                 truncated = len(ocr_text) > cfg["max_file_chars"]
                 text_content = ocr_text[:cfg["max_file_chars"]] if truncated else ocr_text
                 chars = len(text_content)
