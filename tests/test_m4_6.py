@@ -25,11 +25,11 @@ def test_m46_settings_home_is_category_list_with_popup_editor(client):
     # 분류 수는 SETTINGS_CATEGORIES 길이에서 계산해 표시한다
     general = re.findall(r'\{ id: "([a-z0-9-]+)", mode: "simple"', js)
     dev = re.findall(r'\{ id: "([a-z0-9-]+)", mode: "dev"', js)
-    assert general == ["usage", "ai", "soul", "behavior", "browser", "quick", "safety", "backup"], general
+    assert general == ["usage", "ai", "soul", "behavior", "browser", "quick", "safety", "backup", "advanced"], general
     assert dev == ["keys", "mcp", "m34", "m37", "m37b", "dev-extra"], dev
-    # 13개 카테고리의 노드 선택자가 모두 실제 설정 DOM 에 존재한다
+    # 15개 카테고리의 노드 선택자가 모두 실제 설정 DOM 에 존재한다
     nodes = re.findall(r'nodes: \[([^\]]+)\]', js)
-    assert len(nodes) == 14
+    assert len(nodes) == 15
     selectors = [m for group in nodes for m in re.findall(r'"#([a-z0-9-]+)"', group)]
     for sel in selectors:
         assert f'id="{sel}"' in js, sel
@@ -80,7 +80,7 @@ def test_m46_onboarding_introduces_and_selects_mode(client):
     """v0.5.5: 온보딩 다이어트 — Google 무료 시작 중심 단일 화면, 모드·말투·폴더·저장 방식은 기본값 자동 세팅 후 설정에 위임."""
     onb = client.get("/onboarding.js").text
     for needle in [
-        "Google 계정으로 무료 시작", "이미 다른 AI 키가 있어요", "나중에 할게요",
+        "Google 계정으로 무료 시작", "이미 다른 AI 열쇠가 있어요", "나중에 할게요",
         'id="onb-google-start"', 'id="onb-next"', "시작하기", "다음",
         # 기본값 자동 세팅 + 설정 위임
         '"ui.mode": "simple"', 'theme: "system"', "skill_save_mode: \"auto\"", "memory_save_mode: \"auto\"",
@@ -94,7 +94,7 @@ def test_m46_onboarding_introduces_and_selects_mode(client):
         "읽기·정리는 바로", "새로 쓰거나 삭제·외부 전송은 먼저 확인해요",
         # AI 열쇠 도우미(설명 모달)는 보조 경로에 유지
         "AI 열쇠 발급, 어렵지 않아요", 'id="onb-api-guide-box"', 'id="onb-api-guide-open"',
-        "API가 뭔가요? · 발급 가이드", "openApiHelp(ob.provider)",
+        "AI 열쇠 발급 가이드", "openApiHelp(ob.provider)",
     ]:
         assert needle in onb, needle
     # 6단계 마법사 잔재(단계 번호 충돌·스텝 도트 6개)가 남아 있지 않다

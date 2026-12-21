@@ -13,7 +13,7 @@ from broccoli.tools import ToolContext, ToolError, all_tools, get_tool, validate
 from broccoli.tools import web as web_tools
 from broccoli.tools.shell import hard_blocked
 
-ALL_NAMES = ["browser_click", "browser_close", "browser_fill_secret", "browser_login_request", "browser_open", "browser_read", "browser_screenshot", "browser_takeover", "browser_type", "fetch_url", "fs_batch_delete", "fs_batch_move", "fs_delete", "fs_disk_usage", "fs_large_files", "fs_list", "fs_mkdir", "fs_move", "fs_plan_organize", "fs_read", "fs_search", "fs_write", "http_request", "hwpx_check", "hwpx_convert", "hwpx_create", "hwpx_expense", "hwpx_fill", "hwpx_read", "kb_search", "session_search", "shell_exec", "skill_search", "system_info", "tool_load", "web_search"]
+ALL_NAMES = ["browser_click", "browser_close", "browser_fill_secret", "browser_login_request", "browser_open", "browser_read", "browser_screenshot", "browser_takeover", "browser_type", "fetch_url", "fs_batch_delete", "fs_batch_move", "fs_delete", "fs_disk_usage", "fs_large_files", "fs_list", "fs_mkdir", "fs_move", "fs_plan_organize", "fs_read", "fs_search", "fs_write", "http_request", "hwpx_check", "hwpx_convert", "hwpx_create", "hwpx_expense", "hwpx_expense_batch", "hwpx_fill", "hwpx_read", "kb_search", "session_search", "shell_exec", "skill_search", "system_info", "tool_load", "web_search"]
 
 
 def _ctx(tmp_path, roots, **kw) -> ToolContext:

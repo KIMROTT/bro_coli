@@ -427,7 +427,7 @@ def test_ux_1_to_5_guards_web(client):
 
     # 1위 온보딩 다이어트 — Google 무료 시작 중심 + 기본값 자동 세팅 + 모달 위 모달 제거
     assert "Google 계정으로 무료 시작" in onb and 'id="onb-google-start"' in onb
-    assert "이미 다른 AI 키가 있어요" in onb and "나중에 할게요" in onb
+    assert "이미 다른 AI 열쇠가 있어요" in onb and "나중에 할게요" in onb
     assert "step-dot" not in onb and "i <= 6" not in onb and "1단계 ·" not in onb
     assert 'onboarding_done: true, "ui.mode": "simple", theme: "system"' in onb
     assert 'skill_save_mode: "auto", memory_save_mode: "auto"' in onb
@@ -457,8 +457,8 @@ def test_ux_1_to_5_guards_web(client):
     assert "updateSetupNote: updateSetupNote" in chat
     # 4위 승인 카드 — 자연어 질문 + 파일명/경로, JSON·해시·도구명은 고급 안으로, 빈 고급 옵션은 숨김
     for phrase in ("이 파일을 휴지통으로 보낼까요?", "이 파일에 내용을 저장할까요?", "이 명령을 실행할까요?",
-                   "이 내용을 외부로 보낼까요?", "분 안에 답하지 않으면 안전하게 취소돼요",
-                   "고급 승인 옵션", "card-target", "card-file", "card-dir"):
+                   "이 내용을 외부로 보낼까요?", "분 안에 누르지 않으면 이 작업은 취소돼요",
+                   "다음에도 묻지 않기(고급)", "card-target", "card-file", "card-dir"):
         assert phrase in chat, phrase
     chat_n = chat.replace("\r\n", "\n")
     assert "shield-check\") + '실행할까요?</div>" not in chat_n  # 옛 일반 문구 제거
@@ -470,9 +470,9 @@ def test_ux_1_to_5_guards_web(client):
     assert "card-tool-meta" in chat_n and "if (metaEl) metaEl.textContent = meta;" in chat_n
     assert "도구: " in chat_n and "data.args_hash" in chat_n
     # 5위 문구 일치 — 온보딩·빈 화면·설정 안내가 스마트 모드 실제 동작과 같다
-    for text in (onb, chat):
-        assert "읽기·정리는 바로" in text and "새로 쓰거나 삭제·외부 전송은 먼저 확인해요" in text
-    assert "읽기·정리(허용 폴더 안 이동)는 바로, 새로 쓰거나 삭제·외부 전송은 먼저 확인해요" in client.get("/settings.js").text
+    assert "읽기·정리는 바로" in onb and "새로 쓰거나 삭제·외부 전송은 먼저 확인해요" in onb
+    assert "읽기·정리는 바로 하고, 삭제·발송은 한 번만 확인받아요" in chat
+    assert "읽기·정리는 바로 하고, 새로 쓰거나 삭제·외부 전송처럼 되돌리기 어려운 일만 먼저 확인해요" in client.get("/settings.js").text
     assert "파일을 쓰거나 명령을 돌리기 전에는 먼저 여쭤봐요" not in chat
     # 마법사 단일 번호 체계 + onDone 전에 loadSettings 완료
     for title in ("1/3 연결", "2/3 키 확인", "3/3 연결하고 시작하기"):

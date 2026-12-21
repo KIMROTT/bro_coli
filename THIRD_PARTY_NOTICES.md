@@ -27,8 +27,6 @@
 ## 화면 라이브러리
 
 - **Phosphor Icons** 2.1.1 (subset) — MIT License, Copyright (c) 2023 Phosphor Icons — `licenses/web/phosphor-LICENSE.txt`
-- **liquid-glass-js** — MIT License, Copyright (c) 2025 Armagan Amcalar — `licenses/web/liquid-glass-LICENSE.txt`
-- **html2canvas** 1.4.1 — MIT License, Copyright (c) 2022 Niklas von Hertzen — `licenses/web/html2canvas-MIT.txt`
 
 ## 한글(.hwpx) 문서 처리 (M5-3 · v0.7.0)
 

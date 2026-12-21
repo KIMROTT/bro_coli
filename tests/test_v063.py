@@ -288,13 +288,16 @@ def test_v063_settings_usage_app_info_and_dev_extra_cleanup(client):
     assert 'id="dev-extra-msg" role="status"></span>' in settings
     assert settings.count("바꾼 항목만 저장돼요") == 1
 
-    # 생각 깊이는 입력창 모델 선택 옆, 더보기 메뉴에는 자율 목표·대화 내보내기만
+    # v0.8.0: 모델 선택·생각 깊이·알아서 끝까지 모드는 설정 > 고급으로 옮기고 id 는 유지한다
     topbar = index[index.index('class="topbar"'):index.index("</header>")]
-    assert 'id="btn-goal"' in topbar and 'id="btn-export-session"' in topbar
+    dock = index[index.index('id="advanced-dock"'):]
+    assert 'id="btn-goal"' not in topbar and 'id="btn-export-session"' in topbar
     assert 'id="btn-reasoning"' not in topbar and 'id="reasoning-pop"' not in topbar
     form = index[index.index('id="composer"'):index.index("</form>")]
-    assert form.index('id="model-picker"') < form.index('id="btn-reasoning"')
-    assert 'id="reasoning-pop"' in form
+    assert 'id="model-picker"' not in form and 'id="btn-reasoning"' not in form
+    assert 'id="model-picker"' in dock and 'id="btn-reasoning"' in dock
+    assert dock.index('id="model-picker"') < dock.index('id="btn-reasoning"')
+    assert 'id="reasoning-pop"' in dock
 
 
 # ── 6. usage 집계 — models/ 접두사 제거 + 같은 모델 두 표기 합산 ──────────────────────

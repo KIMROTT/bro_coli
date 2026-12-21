@@ -241,7 +241,7 @@ def test_system_prompt_carries_soul_memory_skills_and_skill_read_counts(client, 
     assert "스킬 사용 규칙" in system and "본문을 읽어 그 절차를 따른다" in system
     assert "관련 없는 스킬은 읽지 않는다" in system and "사용자의 현재 지시가 다르면 사용자 지시가 항상 우선" in system
     assert "스킬 보강 필요" in system
-    assert "목표: 메모 저장하는 방법대로 해줘" in system and "승인 모드: ask" in system
+    assert "목표: 메모 저장하는 방법대로 해줘" in system and "승인 모드: 바꾸는 일은 항상 확인" in system
     assert "날짜/시간: 20" in system and "PC:" in system and "모델: custom/fake/model-a" in system
 
     # 스킬 본문을 읽었으므로 skill_used 이벤트 + use_count 증가

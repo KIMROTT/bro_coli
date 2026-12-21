@@ -130,7 +130,7 @@ def test_b9_approval_auto_and_login_filled_events():
     chat = _js("chat.js")
     assert '"browser_login_filled"' in chat.split("var EVENT_TYPES = [", 1)[1].split("];", 1)[0]
     assert 'type === "approval_auto"' in chat
-    assert "보조 판정으로 자동 승인" in chat
+    assert "안전해서 바로 실행했어요" in chat
     assert 'type === "browser_login_filled"' in chat
     assert "저장한 로그인 정보를 자동으로 입력했어요" in chat
 
@@ -148,7 +148,7 @@ def test_f1_settings_counts_are_computed():
 # ── F2: 자주 쓰는 항목 일반 모드로 승격 ────────────────────────────────────
 def test_f2_frequent_settings_promoted_to_simple():
     js = _js("settings.js")
-    for needle in ('<div class="field"><label for="set-ttl">승인 카드 만료 시간</label>',
+    for needle in ('<div class="field"><label for="set-ttl">확인을 기다리는 시간</label>',
                    '<div class="field"><span class="field-label">스킬 저장 방식</span>',
                    '<div class="field"><span class="field-label">기억 저장 방식</span>',
                    '<div class="field"><span class="field-label">허용 폴더</span>'):
@@ -160,7 +160,7 @@ def test_f2_frequent_settings_promoted_to_simple():
 def test_f3_model_settings_consolidated_and_yolo_label_removed():
     js = _js("settings.js")
     assert "자율(YOLO)" not in js and "YOLO" not in js
-    assert 'label: "자율 실행"' in js
+    assert 'label: "확인 없이 알아서 실행"' in js
     assert 'id="ai-model-fallback"' not in js and 'id="ai-model-aux"' not in js
     assert 'id="m34-aux-provider"' in js and 'id="m34-aux-model"' in js
     assert 'body["llm.aux_model"]' in js
@@ -168,19 +168,22 @@ def test_f3_model_settings_consolidated_and_yolo_label_removed():
     assert "자동 폴백 체인" in js
 
 
-# ── F4: 더보기 메뉴로 정리(기능·id 유지) · v0.6.3: 생각 깊이는 모델 선택 옆으로 ──
+# ── F4: 더보기 메뉴로 정리(기능·id 유지) · v0.8.0: 고급 도구는 설정 > 고급으로 ──
 def test_f4_more_menu_holds_goal_reasoning_and_export():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'id="btn-chat-more"' in index and 'id="chat-more-menu"' in index
     menu = index[index.index('id="chat-more-menu"'):]
     menu = menu[:menu.index("</div>\n          </div>")]
-    for bid in ('id="btn-goal"', 'id="btn-export-session"'):
-        assert bid in menu, bid
+    assert 'id="btn-export-session"' in menu
+    assert 'id="btn-goal"' not in menu
     assert 'id="btn-reasoning"' not in menu and 'id="reasoning-pop"' not in menu
     form = index[index.index('id="composer"'):index.index("</form>")]
-    assert 'id="composer-reasoning"' in form and 'id="btn-reasoning"' in form
-    assert form.index('id="composer-model"') < form.index('id="composer-reasoning"')
-    pop = form[form.index('id="reasoning-pop"'):]
+    dock = index[index.index('id="advanced-dock"'):]
+    assert 'id="composer-reasoning"' not in form and 'id="btn-reasoning"' not in form
+    assert 'id="composer-model"' in dock and 'id="composer-reasoning"' in dock
+    assert 'id="btn-goal"' in dock
+    assert 'id="model-picker"' in dock and 'id="btn-reasoning"' in dock
+    pop = dock[dock.index('id="reasoning-pop"'):]
     assert 'id="reasoning-range"' in pop and 'id="reasoning-note"' in pop
     # 핸들러 유지
     app = _js("app.js")
@@ -254,7 +257,7 @@ def test_u6_index_plain_copy():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     for gone in ("Markdown .md", "셸 명령", "턴까지", "API 비용", "추론 강도", "여러 턴"):
         assert gone not in index, gone
-    assert "글 파일로 저장" in index and "명령 실행 포함" in index
+    assert "글 파일로 저장" in index and "명령 실행 같은 일" in index
     assert "번까지 스스로 이어서" in index and "요금이 평소보다" in index
     assert "생각 깊이" in index
 

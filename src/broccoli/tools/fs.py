@@ -1251,9 +1251,10 @@ def _register_fs() -> None:
     ))
     register(ToolSpec(
         name="fs_move",
-        description="파일이나 폴더 1개를 허용 폴더 안에서 옮긴다(shell_exec 없이). to 가 이미 있는 폴더면 그 안으로 원래 이름으로 옮긴다. "
+        description="파일 1개 전용(여러 개는 fs_batch_move). 허용 폴더 안에서 파일이나 폴더 1개를 옮긴다(shell_exec 없이). "
+                    "to 가 이미 있는 폴더면 그 안으로 원래 이름으로 옮긴다. "
                     "같은 이름이 있으면 절대 덮어쓰지 않고 on_conflict(rename 기본: '이름 (1).ext' 번호 붙이기 / skip: 건너뜀 / "
-                    "fail: 거부)로 처리한다. 여러 파일은 fs_batch_move를 쓴다. 승인 카드가 뜬다.",
+                    "fail: 거부)로 처리한다. 승인 카드가 뜬다.",
         input_schema={"type": "object", "properties": {
             "from": {"type": "string", "minLength": 1, "maxLength": 500},
             "to": {"type": "string", "minLength": 1, "maxLength": 500},

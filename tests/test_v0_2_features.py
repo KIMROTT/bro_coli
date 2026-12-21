@@ -92,7 +92,7 @@ def test_v02_web_guards(client):
     chat = client.get("/chat.js").text
     assert "run-live-status" not in chat
     for needle in ["desktopToastOnce", "allow_folder", "result-files", "post_run=1", "step_start", "대기 중인 요청",
-                   "이 대화에서 자동 허용", "queue-bar", "mergeApprovalBadge",
+                   "이 대화 동안 다시 묻지 않기", "queue-bar", "mergeApprovalBadge",
                    "업데이트 확인", "confirm-session"]:
         if needle == "업데이트 확인":
             assert needle in client.get("/settings.js").text

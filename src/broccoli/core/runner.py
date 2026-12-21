@@ -261,14 +261,14 @@ def wants_both_expense_docs(goal: str) -> bool:
 
 
 def _expense_outputs(conn, run_id: str) -> dict[str, str]:
-    """이번 실행에서 성공한 hwpx_expense 결과 경로(확장자 → 경로)."""
+    """이번 실행에서 성공한 지출 문서 결과 경로(확장자 → 경로). hwpx_expense_batch 의 outputs[] 도 모은다."""
     found: dict[str, str] = {}
     try:
         calls = repo.list_tool_calls(conn, run_id)
     except Exception:  # noqa: BLE001
         return found
     for call in calls:
-        if call.get("tool") != "hwpx_expense" or call.get("status") != "succeeded":
+        if call.get("tool") not in ("hwpx_expense", "hwpx_expense_batch") or call.get("status") != "succeeded":
             continue
         data = call.get("output")
         if not isinstance(data, dict):
@@ -276,9 +276,20 @@ def _expense_outputs(conn, run_id: str) -> dict[str, str]:
                 data = json.loads(call.get("output_json") or "{}")
             except (TypeError, ValueError):
                 data = {}
-        path = str((data or {}).get("output") or "").strip()
-        if path:
-            found[Path(path).suffix.lower()] = path
+        paths: list[str] = []
+        if call.get("tool") == "hwpx_expense_batch":
+            raw = (data or {}).get("outputs") if isinstance((data or {}).get("outputs"), list) else []
+            paths = [str(p or "").strip() for p in raw]
+            docs = (data or {}).get("docs")
+            if isinstance(docs, list):
+                for doc in docs:
+                    if isinstance(doc, dict) and str(doc.get("output") or "").strip():
+                        paths.append(str(doc.get("output")).strip())
+        else:
+            paths = [str((data or {}).get("output") or "").strip()]
+        for path in paths:
+            if path:
+                found[Path(path).suffix.lower()] = path
     return found
 
 
@@ -311,6 +322,7 @@ _TOOL_WORDING = {
     "tool_load": "도구 불러오기", "skill_search": "스킬 찾기",
     "hwpx_read": "문서 읽기", "hwpx_check": "문서 검사", "hwpx_fill": "양식 채우기",
     "hwpx_create": "문서 만들기", "hwpx_convert": "문서 변환", "hwpx_expense": "지출 문서 만들기",
+    "hwpx_expense_batch": "지출 문서 묶음 만들기",
     "browser_open": "브라우저 열기", "browser_read": "페이지 읽기", "browser_click": "화면 클릭",
     "browser_type": "입력하기", "browser_takeover": "직접 조작 요청", "browser_screenshot": "화면 캡처",
     "browser_close": "브라우저 닫기", "browser_login_request": "로그인 요청",
@@ -904,7 +916,7 @@ def _tool_context(settings: Settings, conn, run, cfg: dict, *, tool_call_id: str
 
 
 # ── v0.4.0 사용성: 결과 파일 버튼 · 허용 폴더 즉시 허용 ─────────────
-RESULT_FILE_TOOLS = ("fs_write", "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense")
+RESULT_FILE_TOOLS = ("fs_write", "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch")
 _PATH_TOOL_PREFIXES = ("fs_", "hwpx_")
 _ALLOW_SKIP_MODES = ("readonly",)
 
@@ -917,6 +929,20 @@ def result_files_for(tool: str, args: dict | None, output) -> list[dict]:
     """파일 생성·수정·변환 도구가 성공했을 때 결과 파일 메타 목록을 돌려준다."""
     if tool not in RESULT_FILE_TOOLS or not isinstance(output, dict):
         return []
+    if tool == "hwpx_expense_batch":
+        files: list[dict] = []
+        for raw in output.get("outputs") if isinstance(output.get("outputs"), list) else []:
+            try:
+                fp = Path(os.path.expandvars(str(raw))).expanduser()
+                if not fp.is_absolute():
+                    continue
+                resolved = fp.resolve()
+                if resolved.exists() and not resolved.is_dir():
+                    files.append({"path": str(resolved), "name": resolved.name,
+                                  "dir": str(resolved.parent), "action": "생성"})
+            except OSError:
+                continue
+        return files
     if output.get("blocked") or not output.get("output") and tool != "fs_write":
         return []
     raw = output.get("output") if tool != "fs_write" else output.get("path")
@@ -933,7 +959,7 @@ def result_files_for(tool: str, args: dict | None, output) -> list[dict]:
     except OSError:
         return []
     name = resolved.name
-    action = "생성" if (output.get("created") is True or tool in ("hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense")) else "수정"
+    action = "생성" if (output.get("created") is True or tool in ("hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch")) else "수정"
     return [{"path": str(resolved), "name": name, "dir": str(resolved.parent), "action": action}]
 
 
@@ -1391,7 +1417,7 @@ def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int,
             refusal = policy.security_refusal(reason)
             if refusal:
                 return f"실행할 수 없습니다: {reason}", refusal
-            return (f"병렬 도구 호출은 승인 없이 실행되는 읽기·검색 도구만 쓸 수 있습니다: {tool} — {reason}. "
+            return (f"병렬 도구 호출은 승인 없이 실행되는 도구만 쓸 수 있습니다: {tool} — {reason}. "
                     "이 도구는 단일 tool 호출로 요청하세요.", None)
         prepared.append({"index": idx, "spec": spec, "args": args})
 
@@ -1543,6 +1569,85 @@ def _path_key(raw: str) -> str:
 def _protected_call(tool: str, args: dict | None, cfg: dict) -> bool:
     """지침·설정 파일 보호 대상 호출인지(영구 허용에서 제외)."""
     return tool in ("fs_write", "fs_delete") and policy.is_protected(str((args or {}).get("path") or ""), cfg.get("protected"))
+
+
+# ── v0.8.0: 승인 재사용 메모(재시도 재승인 금지) ──────────────
+def _norm_output_path(raw, cfg: dict) -> str:
+    raw = str(raw or "").strip()
+    if not raw:
+        return ""
+    try:
+        p = Path(raw).expanduser()
+        if not p.is_absolute():
+            folders = cfg.get("allowed_folders") or []
+            base = Path(str(folders[0])).expanduser() if folders else Path.home()
+            p = base / p
+        p = p.resolve()
+    except (OSError, ValueError):
+        return ""
+    return str(p).replace("\\", "/").casefold()
+
+
+def _hwpx_reuse_output(conn, run_id: str, tool: str, args: dict | None, cfg: dict) -> str:
+    """같은 실행(run_id)에서 이미 승인된 (도구, 해석된 output 경로) 조합이면 그 경로를 돌려준다."""
+    args = args or {}
+
+    def _outputs(a: dict) -> list[str]:
+        if tool == "hwpx_expense_batch":
+            return [str(d.get("output") or "").strip() for d in (a.get("docs") or []) if isinstance(d, dict)]
+        return [str(a.get("output") or "").strip()]
+
+    raws = _outputs(args)
+    keys = [_norm_output_path(r, cfg) for r in raws]
+    if not raws or any(not k for k in keys):
+        return ""
+    want = "|".join(keys)
+    try:
+        rows = conn.execute(
+            "SELECT t.args_json FROM approvals a JOIN tool_calls t ON t.id = a.tool_call_id "
+            "WHERE t.run_id = ? AND t.tool = ? AND a.decision = 'approved'", (run_id, tool)).fetchall()
+    except Exception:  # noqa: BLE001 — 조회 실패면 재사용하지 않는다(카드 정상 표시)
+        return ""
+    for row in rows:
+        try:
+            prev = json.loads(row["args_json"] or "{}") if hasattr(row, "keys") else json.loads(row[0] or "{}")
+        except (TypeError, ValueError, IndexError):
+            continue
+        prev_args = prev if isinstance(prev, dict) else {}
+        pkeys = [_norm_output_path(r, cfg) for r in _outputs(prev_args)]
+        if pkeys and "|".join(pkeys) == want:
+            return raws[0] if len(raws) == 1 else ", ".join(raws)
+    return ""
+
+
+def _remember_risky_browser_approval(conn, settings, run, call: dict, cfg: dict) -> None:
+    """v0.8.0: 위험 브라우저 클릭·입력이 승인되면 같은 범주(browser:risky::<범주>)를 이 대화 동안 기억한다."""
+    if not call or call.get("tool") not in policy.BROWSER_TOOLS:
+        return
+    if cfg.get("mode") not in ("ask", "smart"):
+        return
+    cat = ""
+    try:
+        for ev in repo.list_events(conn, run["id"], limit=1000):
+            if ev.get("type") != "approval":
+                continue
+            data = ev.get("data") or {}
+            if str(data.get("tool_call_id") or "") == str(call.get("id") or ""):
+                cat = str(data.get("risk_category") or "").strip()
+                if cat:
+                    break
+    except Exception:  # noqa: BLE001
+        cat = ""
+    if not cat:
+        try:
+            from ..tools import browser as browser_tools
+            info = browser_tools.policy_context(call.get("args") or {}, settings)
+            if info.get("risky"):
+                cat = str(info.get("risk_category") or "").strip()
+        except Exception:  # noqa: BLE001
+            cat = ""
+    if cat:
+        policy.remember_session_allow(run["session_id"], f"browser:risky::{cat}")
 
 
 def _needs_verify_nudge(conn, run_id: str, cfg: dict) -> str | None:
@@ -2106,6 +2211,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
             repo.update_run(conn, run_id, status="running", resume_kind=None, pending_tool_call_id=None)
             if call and decision == "approved":
                 pending_call = call
+                _remember_risky_browser_approval(conn, settings, run, call, cfg)
             elif call:
                 # 거부·만료로 이 경로에 오면 실행하지 않고 관찰만 남긴다(라우트에서 이미 처리한 경우는 상태가 다르다)
                 repo.update_tool_call(conn, call["id"], status="denied" if decision == "rejected" else "canceled", finished_at=repo.now_iso())
@@ -2922,7 +3028,57 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 repo.update_run(conn, run_id, step_no=step)
                 continue
 
+            # v0.8.0: 스마트 모드 새 파일 자동 허용은 정책 검사와 실행 사이에 같은 이름의 파일이 생길 수 있다.
+            # 실행 직전에 다시 확인해, 그새 존재하면 덮어쓰지 않고 승인 카드로 되돌린다.
+            if (verdict == policy.VERDICT_ALLOW and cfg["mode"] == "smart"
+                    and spec.name in ("hwpx_create", "hwpx_expense")
+                    and not policy._hwpx_new_output_ok(spec.name, plan.args, cfg.get("allowed_folders"))):
+                verdict = policy.VERDICT_APPROVAL
+                reason = "실행 직전에 같은 이름의 파일이 생겨서 다시 확인할게요."
+
+            # v0.8.0: 같은 실행에서 이미 승인된 hwpx 출력 경로(해석된 경로)는 재시도 때 카드 없이 실행한다.
+            if verdict == policy.VERDICT_APPROVAL and spec.name in policy.HWPX_WRITE_TOOLS:
+                reused_output = _hwpx_reuse_output(conn, run_id, spec.name, plan.args, cfg)
+                if reused_output:
+                    repo.add_event(conn, run_id, "approval_reused", {
+                        "tool": spec.name, "output": reused_output, "step_no": step,
+                        "summary": spec.summary(plan.args)})
+                    verdict = policy.VERDICT_ALLOW
+
             if verdict == policy.VERDICT_APPROVAL:
+                # v0.8.0: 승인 카드 생성 직전 사전 검증 — 실패하면 카드 없이 실패 호출 + 관찰 메시지로 끝낸다.
+                precheck_hook = getattr(spec, "precheck", None)
+                if precheck_hook is not None:
+                    try:
+                        pre_ctx = _tool_context(settings, conn, run, cfg)
+                        precheck_hook(dict(plan.args or {}), pre_ctx)
+                    except ToolError as exc:
+                        pre_msg = redact(exc.message)
+                        pre_cls = exc.error_class
+                        call = repo.get_tool_call_by_key(conn, key) or repo.add_tool_call(
+                            conn, run_id, step, spec.name, plan.args, args_hash, status="failed")
+                        repo.update_tool_call(conn, call["id"], status="failed", error=pre_msg, finished_at=repo.now_iso())
+                        observation = f"도구 실행 실패({pre_cls}): {pre_msg}"
+                        _append_step(messages, plan_json, observation, cfg)
+                        repo.upsert_run_step(conn, run_id, step, plan_json, _obs_text(observation, cfg))
+                        repo.add_event(conn, run_id, "step", {"step_no": step, "tool": spec.name, "ok": False,
+                                                              "call_id": call["id"], "summary": spec.summary(plan.args)})
+                        step += 1
+                        repo.update_run(conn, run_id, step_no=step)
+                        continue
+                    except Exception as exc:  # noqa: BLE001 — 사전 확인 자체의 오류도 카드로 넘기지 않는다
+                        pre_msg = redact(f"사전 확인에 실패했어요: {exc}")
+                        call = repo.get_tool_call_by_key(conn, key) or repo.add_tool_call(
+                            conn, run_id, step, spec.name, plan.args, args_hash, status="failed")
+                        repo.update_tool_call(conn, call["id"], status="failed", error=pre_msg, finished_at=repo.now_iso())
+                        observation = f"도구 실행 실패(permanent): {pre_msg}"
+                        _append_step(messages, plan_json, observation, cfg)
+                        repo.upsert_run_step(conn, run_id, step, plan_json, _obs_text(observation, cfg))
+                        repo.add_event(conn, run_id, "step", {"step_no": step, "tool": spec.name, "ok": False,
+                                                              "call_id": call["id"], "summary": spec.summary(plan.args)})
+                        step += 1
+                        repo.update_run(conn, run_id, step_no=step)
+                        continue
                 call = repo.get_tool_call_by_key(conn, key)
                 if call is None or call["status"] not in ("waiting_approval", "running"):
                     call = repo.get_tool_call_by_key(conn, key) or repo.add_tool_call(conn, run_id, step, spec.name, plan.args, args_hash, status="waiting_approval")
@@ -2942,14 +3098,39 @@ def execute_run(settings: Settings, run_id: str) -> None:
                                                              allowed_folders=cfg.get("allowed_folders"))
                 prefix_scope = (policy.persistent_prefix_scope(spec.name, plan.args)
                                 if cfg["mode"] in ("ask", "smart") and not _protected_call(spec.name, plan.args, cfg) else None)
+                # v0.8.0: 위험 browser_click/type(risky 또는 submit_risky) — 사이트 전체 자동 허용 대신 범주별 세션 허용
+                risky_browser = False
+                risk_cat = None
+                if spec.name in policy.BROWSER_TOOLS:
+                    binfo = browser_info or {}
+                    risky_browser = bool(binfo.get("risky"))
+                    if spec.name == "browser_type" and bool((plan.args or {}).get("submit")) \
+                            and bool(binfo.get("submit_risky", True)):
+                        risky_browser = True
+                    if risky_browser:
+                        risk_cat = (binfo.get("risk_category")
+                                    or policy.risk_category(str((plan.args or {}).get("text") or binfo.get("target") or "")))
+                allow_session = bool(cfg["mode"] in ("ask", "smart") and session_key
+                                     and not _protected_call(spec.name, plan.args, cfg))
+                scope_label = (policy.session_scope_label(session_key) if session_key else None)
+                if risky_browser:
+                    # 1-2: 위험 클릭/입력은 allow_for_session=False, session_scope_label=None 유지(범주별 옵션은 별도 필드)
+                    allow_session = False
+                    scope_label = None
                 approval_payload = {
                     "approval_id": approval["id"], "tool_call_id": call["id"], "tool": spec.name,
                     "summary": spec.summary(plan.args), "args": redact_obj(plan.args), "args_hash": args_hash,
                     "expires_at": approval["expires_at"], "reason": reason,
                     # 승인 모드에서 굵직한 범주(허용 폴더 파일 수정 전체·읽기 전용 셸 전체·같은 사이트 등)만 '이 대화에서 자동 허용'
-                    "allow_for_session": bool(cfg["mode"] in ("ask", "smart") and session_key
-                                              and not _protected_call(spec.name, plan.args, cfg)),
-                    "session_scope_label": (policy.session_scope_label(session_key) if session_key else None),
+                    "allow_for_session": allow_session,
+                    "session_scope_label": scope_label,
+                    # v0.8.0: 위험 범주 정보 — 프런트가 '이 사이트에서 {보내기}는 이 대화 동안 다시 묻지 않기'를 그릴 수 있게 한다.
+                    "risk_category": risk_cat if risky_browser else None,
+                    "risk_category_label": (policy.risk_category_label(risk_cat) if risky_browser and risk_cat else None),
+                    "allow_for_risk_session": bool(risky_browser and risk_cat and cfg["mode"] in ("ask", "smart")),
+                    "risk_session_label": (
+                        f"이 사이트에서 {policy.risk_category_label(risk_cat)}는 이 대화 동안 다시 묻지 않기"
+                        if risky_browser and risk_cat else None),
                     # '앞으로 항상 허용' — fs_write(같은 폴더)·http_request 쓰기·shell_exec(그 명령 한 줄). 지침 파일은 제외
                     "allow_for_always": bool(
                         cfg["mode"] in ("ask", "smart") and policy.persistent_scope(spec.name, plan.args)

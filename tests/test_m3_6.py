@@ -380,7 +380,7 @@ def test_prompts_and_shell_description_prefer_fs_tools():
 # ── UI 정적 가드 ─────────────────────────────────────────────────────────
 def test_m36_ui_static(client):
     chat = client.get("/chat.js").text
-    for needle in ['data-act="prefix-allow"', "always_allow_prefix", "읽기 명령도 앞으로 항상 허용",
+    for needle in ['data-act="prefix-allow"', "always_allow_prefix", "읽기 명령도 다음에도 묻지 않기",
                    "prefixChkEl", "alwaysChkEl"]:
         assert needle in chat, needle
     st = client.get("/settings.js").text

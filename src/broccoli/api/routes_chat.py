@@ -545,6 +545,19 @@ def register(app: FastAPI, settings: Settings) -> None:
                                                   browser_host=browser_host)
                 if not scope:
                     scope = policy.session_scope(call["tool"], call["args"], browser_host=browser_host)
+                # v0.8.0: 위험 브라우저 클릭·입력은 사이트 전체가 아니라 그 범주(보내기·결제·삭제…)만 이 대화 동안 기억한다.
+                if call["tool"] in policy.BROWSER_TOOLS:
+                    from ..tools import browser as _browser_tools
+                    binfo = _browser_tools.policy_context(call.get("args") or {}, settings) or {}
+                    risky = bool(binfo.get("risky"))
+                    if (str(call["tool"]) == "browser_type" and bool((call.get("args") or {}).get("submit"))
+                            and bool(binfo.get("submit_risky", True))):
+                        risky = True
+                    if risky:
+                        cat = str(binfo.get("risk_category") or "").strip()
+                        if not cat:
+                            cat = policy.risk_category(str((call.get("args") or {}).get("text") or binfo.get("target") or ""))
+                        scope = f"browser:risky::{cat}" if cat else None
                 protected = policy.protected_spec(settings)
                 protected_hit = any(policy.is_protected(p, protected)
                                     for p in policy.protected_candidate_paths(call["tool"], call["args"] or {}))

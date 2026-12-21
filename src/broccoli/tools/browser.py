@@ -17,7 +17,7 @@ import json
 import re
 from urllib.parse import urlparse
 
-from ..core import attachments, browser as browser_core, browser_login, web_policy
+from ..core import attachments, browser as browser_core, browser_login, policy, web_policy
 from ..db import repo
 from .base import ToolContext, ToolError, ToolSpec, register
 
@@ -219,7 +219,9 @@ def find_target(elements: list[dict], ref=None, text=None, exact: bool = False) 
 def policy_context(args: dict, settings) -> dict:
     """승인 판정용 페이지 정보 — 브라우저를 새로 띄우지 않고 BrowserManager 캐시(마지막 스냅샷)만 본다.
 
-    반환: {host, risky, sensitive, unknown, target, url, title}
+    반환: {host, risky, sensitive, unknown, target, url, title, resolvable, resolution_error,
+           candidates, submit_risky, risk_category}
+    v0.8.0: resolvable("ok"|"missing"|"ambiguous") — 승인 카드 전에 대상을 찾을 수 있는지 선검사한다.
     """
     args = args or {}
     m = browser_core.manager_for(settings) if settings is not None else None
@@ -230,15 +232,30 @@ def policy_context(args: dict, settings) -> dict:
     host = (urlparse(url).hostname or "").lower() if url.startswith(("http://", "https://")) else ""
     target_el = None
     unknown = False
+    resolvable = "ok"
+    resolution_error = ""
     try:
         _idx, target_el = find_target(els, args.get("ref"), args.get("text"), bool(args.get("exact")))
-    except ToolError:
+    except ToolError as exc:
         target_el = None
+        resolution_error = str(exc.message or "")
         if not els and (args.get("ref") or args.get("text")):
             unknown = True
+        if "개여요" in resolution_error or "ref 로 골라" in resolution_error:
+            resolvable = "ambiguous"
+        else:
+            resolvable = "missing"
+    candidates = ", ".join(
+        f"{el.get('ref')}(「{_candidate_label(el)}」)" for el in els[:8] if isinstance(el, dict))
     el_text = str((target_el or {}).get("text") or "")
     probe = el_text or str(args.get("text") or "")
     risky = risk_match(probe, title) or url_risk(url)
+    # v0.8.0: submit=true 는 위험 범주/위험 페이지일 때만 제출 위험으로 본다(받는사람·검색 combobox Enter 는 비위험).
+    submit_risky = bool(risk_match(probe, title) or url_risk(url))
+    # v0.8.0: 대상 글자의 범주를 먼저 보고, 없을 때만 페이지 제목·주소에서 범주를 고른다.
+    category = policy.risk_category(probe) if risky else None
+    if risky and not category:
+        category = policy.risk_category(" ".join([title, url]))
     if not probe and target_el is None and args.get("ref"):
         sensitive = False
     else:
@@ -258,7 +275,28 @@ def policy_context(args: dict, settings) -> dict:
             login_consent = False
     return {"host": host, "site_host": site_host, "login_consent": login_consent,
             "risky": risky, "sensitive": sensitive, "unknown": unknown,
-            "target": probe[:80], "url": url[:200], "title": title[:120]}
+            "target": probe[:80], "url": url[:200], "title": title[:120],
+            "resolvable": resolvable, "resolution_error": resolution_error[:400],
+            "candidates": candidates[:400], "submit_risky": submit_risky,
+            "risk_category": category}
+
+
+def _browser_precheck(args: dict, ctx: ToolContext) -> None:
+    """v0.8.0: 승인 카드 전에 클릭·입력 대상을 찾을 수 있는지 미리 확인한다.
+
+    찾지 못하거나 후보가 여러 개면 카드 없이 실패 처리(후보 목록을 관찰 메시지로 알려 준다).
+    """
+    info = policy_context(args or {}, getattr(ctx, "settings", None))
+    if info.get("resolvable") == "ok":
+        return
+    err = str(info.get("resolution_error") or "").strip()
+    candidates = str(info.get("candidates") or "").strip()
+    if not err:
+        err = ("브라우저 페이지 정보가 아직 없어서 조작할 요소를 확인하지 못했어요. "
+               "browser_open 이나 browser_read 로 페이지를 먼저 확인하세요.")
+    if info.get("resolvable") == "ambiguous" and candidates and "후보" not in err:
+        err = f"{err} 후보: {candidates}"
+    raise ToolError(err, "permanent")
 
 
 def current_page_is_two_factor(settings) -> bool:
@@ -791,11 +829,46 @@ def _mask_value(value) -> str:
     return "***"
 
 
+def _send_preview_summary(args: dict, settings) -> dict:
+    """v0.8.0: 보내기 승인 카드에 넣을 받는사람·제목·본문 요약 — 최신 스냅샷 요소와 args 에서 모은다."""
+    out = {"to": "", "subject": "", "body": ""}
+    args = args or {}
+    for key, dest in (("to", "to"), ("recipient", "to"), ("받는사람", "to"), ("subject", "subject"),
+                      ("제목", "subject"), ("body", "body"), ("본문", "body")):
+        val = str(args.get(key) or "").strip()
+        if val and not out[dest]:
+            out[dest] = val[:160]
+    m = browser_core.manager_for(settings) if settings is not None else None
+    snap = m.last_snapshot() if m is not None else None
+    for el in list((snap or {}).get("elements") or [])[:80]:
+        if not isinstance(el, dict):
+            continue
+        label = _clean_match_text(" ".join(str(el.get(k) or "") for k in ("label", "placeholder", "alias", "aria")))
+        if not label:
+            continue
+        val = str(el.get("text") or "").strip()
+        placeholder = str(el.get("placeholder") or "").strip()
+        if not val or val in (placeholder, str(el.get("label") or "").strip()):
+            val = str(el.get("value") or "").strip()
+        if not val:
+            continue
+        if (not out["to"] and any(k in label for k in ("받는사람", "받는 사람", "수신", "recipient"))) or (
+                not out["to"] and re.search(r"(^|\s)to(\s|$)", label)):
+            out["to"] = val[:160]
+        elif not out["subject"] and any(k in label for k in ("제목", "subject")):
+            out["subject"] = val[:160]
+        elif not out["body"] and any(k in label for k in ("본문", "메시지", "body", "message")):
+            out["body"] = val[:200]
+    return out
+
+
 def _preview_click(args: dict, ctx: ToolContext) -> str:
     info = policy_context(args, getattr(ctx, "settings", None))
     target = info.get("target") or str(args.get("text") or args.get("ref") or "(대상)")
     url = info.get("url") or "(아직 페이지 정보가 없어요)"
     title = info.get("title") or ""
+    category = info.get("risk_category") or policy.risk_category(target)
+    cat_label = policy.risk_category_label(category) if category else "위험 작업"
     lines = []
     if info.get("risky"):
         lines.append(f"⚠ 되돌리기 어려운 조작일 수 있어요: 클릭 「{target}」")
@@ -803,7 +876,14 @@ def _preview_click(args: dict, ctx: ToolContext) -> str:
         lines.append(f"브라우저 조작: 클릭 「{target}」")
     lines.append(f"- 사이트: {url}" + (f" · 페이지 제목: {title}" if title else ""))
     if info.get("risky"):
-        lines.append("- 이 작업은 세션 허용과 관계없이 매번 확인해요.")
+        if category == "send":
+            summary = _send_preview_summary(args, getattr(ctx, "settings", None))
+            lines.append("- 보낼 내용 미리보기:")
+            lines.append(f"  · 받는사람: {summary['to'] or '(아직 확인된 내용이 없어요)'}")
+            lines.append(f"  · 제목: {summary['subject'] or '(없음)'}")
+            body = summary["body"] or ""
+            lines.append(f"  · 본문: {(body[:80] + ('…' if len(body) > 80 else '')) if body else '(비어 있음)'}")
+        lines.append(f"- 이 사이트에서 {cat_label}는 이 대화 동안 다시 묻지 않게 할 수 있어요(같은 종류만).")
     else:
         lines.append("- 이 사이트에서 이번 대화 동안 클릭·입력을 허용할 수 있어요(체크박스).")
     return "\n".join(lines)[:2000]
@@ -814,18 +894,21 @@ def _preview_type(args: dict, ctx: ToolContext) -> str:
     target = info.get("target") or str(args.get("text") or args.get("ref") or "(입력칸)")
     value = str(args.get("value") or "")
     submit = bool(args.get("submit"))
-    risky = bool(info.get("risky")) or submit
+    submit_risky = submit and bool(info.get("submit_risky", True))
+    risky = bool(info.get("risky")) or submit_risky
+    category = info.get("risk_category") or policy.risk_category(target)
+    cat_label = policy.risk_category_label(category) if category else "위험 작업"
     url = info.get("url") or "(아직 페이지 정보가 없어요)"
     title = info.get("title") or ""
     lines = []
     if risky:
-        lines.append(f"⚠ 되돌리기 어려운 조작일 수 있어요: 입력 「{target}」" + (" 후 Enter(제출)" if submit else ""))
+        lines.append(f"⚠ 되돌리기 어려운 조작일 수 있어요: 입력 「{target}」" + (" 후 Enter(제출)" if submit_risky else ""))
     else:
-        lines.append(f"브라우저 조작: 입력 「{target}」" + (" 후 Enter(제출)" if submit else ""))
+        lines.append(f"브라우저 조작: 입력 「{target}」" + (" 후 Enter(확정)" if submit else ""))
     lines.append(f'- 입력 "{_mask_value(value)}" ({len(value)}자)')
     lines.append(f"- 사이트: {url}" + (f" · 페이지 제목: {title}" if title else ""))
     if risky:
-        lines.append("- 이 작업은 세션 허용과 관계없이 매번 확인해요.")
+        lines.append(f"- 이 사이트에서 {cat_label}는 이 대화 동안 다시 묻지 않게 할 수 있어요(같은 종류만).")
     else:
         lines.append("- 이 사이트에서 이번 대화 동안 클릭·입력을 허용할 수 있어요(체크박스).")
     return "\n".join(lines)[:2000]
@@ -886,6 +969,7 @@ def _register() -> None:
             "max_chars": {"type": "integer", "minimum": 500, "maximum": 12000},
         }, "required": []},
         side_effect="write", handler=_browser_click, idempotent=False, preview=_preview_click,
+        precheck=_browser_precheck,
         summarize=lambda a: f"브라우저 클릭: 「{str(a.get('text') or a.get('ref') or '')[:40]}」",
     ))
     register(ToolSpec(
@@ -909,6 +993,7 @@ def _register() -> None:
             "max_chars": {"type": "integer", "minimum": 500, "maximum": 12000},
         }, "required": ["value"]},
         side_effect="write", handler=_browser_type, idempotent=False, preview=_preview_type,
+        precheck=_browser_precheck,
         summarize=lambda a: (f"브라우저 입력: 「{str(a.get('text') or a.get('ref') or '')[:40]}」에 "
                              f"{len(str(a.get('value') or ''))}자" + (" + Enter" if a.get("submit") else "")),
     ))
@@ -929,7 +1014,7 @@ def _register() -> None:
     ))
     register(ToolSpec(
         name="browser_close",
-        description="브라우저 프로세스를 닫는다(동의한 사이트의 로그인 세션·쿠키는 유지). 작업이 끝났으면 닫아 메모리를 아낀다.",
+        description="작업 끝나면 브라우저 닫기(로그인 세션·쿠키는 유지).",
         input_schema={"type": "object", "properties": {}, "required": []},
         side_effect="read", handler=_browser_close,
         summarize=lambda a: "브라우저 닫기",
@@ -969,5 +1054,5 @@ _register()
 __all__ = [
     "TOOL_NAMES", "READ_TOOL_NAMES", "WRITE_TOOL_NAMES", "TAKEOVER_ANSWER", "LOGIN_CARD_CLASS",
     "policy_context", "current_host", "current_page_is_two_factor", "return_to_headless", "cancel_takeover", "risk_match", "url_risk",
-    "sensitive_text", "blocked_hint", "find_target",
+    "sensitive_text", "blocked_hint", "find_target", "_browser_precheck",
 ]

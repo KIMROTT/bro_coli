@@ -562,7 +562,7 @@ def test_browser_blocked_hint_and_disabled(fake_browser, tmp_path):
         assert v == policy.VERDICT_DENY and "꺼져 있어요" in reason
         names = [t.name for t in runner.available_tools({"browser_enabled": False})]
         assert not any(n.startswith("browser_") for n in names)
-        assert len(runner.available_tools({"browser_enabled": True})) == 36  # v0.7.1: hwpx_expense 추가(메타 도구 2종 포함)
+        assert len(runner.available_tools({"browser_enabled": True})) == 37  # v0.8.0: hwpx_expense_batch 추가(메타 도구 2종 포함)
     finally:
         conn.close()
 
@@ -635,7 +635,7 @@ def test_risk_keywords_and_policy_context(fake_browser, tmp_path):
     assert bt.current_host(s) == "shop.example.com"
     # 미리보기 문구(위험 경고·세션 라벨 안내)
     prev = get_tool("browser_click").preview({"ref": "e1"}, ctx)
-    assert "⚠ 되돌리기 어려운 조작" in prev and "결제하기" in prev and "매번 확인" in prev
+    assert "⚠ 되돌리기 어려운 조작" in prev and "결제하기" in prev and "이 대화 동안 다시 묻지 않게" in prev
     _call("browser_open", {"url": EXAMPLE}, ctx)
     prev2 = get_tool("browser_click").preview({"ref": "e1"}, ctx)
     assert "브라우저 조작: 클릭" in prev2 and "이번 대화 동안 클릭·입력을 허용" in prev2
@@ -767,6 +767,70 @@ def test_runner_risky_click_cards_even_in_autonomy(client, auth, fake_llm, setti
     done = _wait(client, auth, run_id)
     assert done["status"] == "completed"
     assert len(_events(settings, run_id, "approval")) == 1
+
+
+def test_runner_risky_click_cards_in_smart_mode_payload_and_category_session(client, auth, fake_llm, settings, fake_browser):
+    _write_page(settings)
+    _setup_provider(client, auth, fake_llm, approval_mode="smart", allowed_folders=[str(settings.data_dir)])
+    fake_llm.script = [
+        _plan("tool", tool="browser_open", args={"url": CHECKOUT}, thought="열기"),
+        _plan("tool", tool="browser_click", args={"ref": "e1"}, thought="결제 누르기"),
+        _plan("respond", text="결제 버튼을 눌렀어요."),
+    ]
+    run_id = _start(client, auth)
+    st = _wait(client, auth, run_id, ("waiting_approval",) + TERMINAL)
+    assert st["status"] == "waiting_approval"
+    payload = _wait_event(settings, run_id, "approval")[0]
+    assert payload["tool"] == "browser_click"
+    assert payload["allow_for_session"] is False and payload["session_scope_label"] is None
+    assert payload["risk_category"] == "pay" and payload["risk_category_label"] == "결제"
+    assert payload["allow_for_risk_session"] is True
+    assert payload["risk_session_label"] == "이 사이트에서 결제는 이 대화 동안 다시 묻지 않기"
+    assert "매번 확인" not in payload["preview"]
+    client.post(f"/api/runs/{run_id}/approvals", headers=auth,
+                json={"approval_id": payload["approval_id"], "decision": "approved"})
+    done = _wait(client, auth, run_id)
+    assert done["status"] == "completed"
+    assert len(_events(settings, run_id, "approval")) == 1
+
+
+def test_runner_risky_same_category_retry_no_second_card_different_category_still_asks(client, auth, fake_llm, settings, fake_browser):
+    custom = _pages(pages={
+        CHECKOUT: {"title": "주문/결제 - 예제몰", "text": "주문/결제\\n결제하기\\n삭제",
+                   "els": [_el("e1", "button", "결제하기", type="button"),
+                           _el("e2", "button", "삭제하기", type="button")]},
+        "default": {"title": "", "text": "", "els": []},
+        "rect": {"ok": True, "x": 120, "y": 240, "w": 80, "h": 24, "hit": True},
+    })
+    _write_page(settings, custom)
+    _setup_provider(client, auth, fake_llm, approval_mode="smart", allowed_folders=[str(settings.data_dir)])
+    fake_llm.script = [
+        _plan("tool", tool="browser_open", args={"url": CHECKOUT}, thought="열기"),
+        _plan("tool", tool="browser_click", args={"ref": "e1"}, thought="결제 누르기"),
+        _plan("tool", tool="browser_click", args={"ref": "e1"}, thought="결제 다시(실패 재시도)"),
+        _plan("tool", tool="browser_click", args={"ref": "e2"}, thought="삭제 누르기"),
+        _plan("respond", text="확인했어요."),
+    ]
+    run_id = _start(client, auth)
+    st = _wait(client, auth, run_id, ("waiting_approval",) + TERMINAL)
+    assert st["status"] == "waiting_approval"
+    first = _wait_event(settings, run_id, "approval")[0]
+    assert first["risk_category"] == "pay"
+    r = client.post(f"/api/runs/{run_id}/approvals", headers=auth,
+                    json={"approval_id": first["approval_id"], "decision": "approved"})
+    assert r.status_code == 200, r.text
+    # 같은 범주(pay) 재시도는 카드 없이 진행되고, 다른 범주(delete)는 다시 카드가 뜬다
+    st2 = _wait(client, auth, run_id, ("waiting_approval",) + TERMINAL)
+    assert st2["status"] == "waiting_approval"
+    approvals = _wait_event(settings, run_id, "approval")
+    assert len(approvals) == 2 and approvals[1]["risk_category"] == "delete"
+    client.post(f"/api/runs/{run_id}/approvals", headers=auth,
+                json={"approval_id": approvals[1]["approval_id"], "decision": "rejected"})
+    done = _wait(client, auth, run_id)
+    assert done["status"] == "completed"
+    steps = _events(settings, run_id, "step")
+    clicks = [s for s in steps if s.get("tool") == "browser_click"]
+    assert len(clicks) == 2 and clicks[1]["ok"] is False  # 같은 결제 버튼 반복 클릭 가드로 실패해도 카드는 없음
 
 
 def test_runner_takeover_waits_input_then_resumes_headless(client, auth, fake_llm, settings, fake_browser):
@@ -902,18 +966,18 @@ def test_m52_static_ui_and_prompt_guards():
     chat = (web / "chat.js").read_text(encoding="utf-8")
     for needle in ("browser_takeover", "browser_open: \"브라우저 열기\"", "browser_click: \"페이지 클릭\"",
                    "browser_type: \"입력\"", "browser_screenshot: \"스크린샷\"", "browser_takeover: \"직접 조작 요청\"",
-                   "browser_close: \"브라우저 닫기\"", "showTakeoverCard", "조작 완료 · 계속 진행",
+                   "browser_close: \"브라우저 닫기\"", "showTakeoverCard", "다 했어요 · 계속하기",
                    "data-takeover-run", "browser_shot", "appendBrowserShot", "session_scope_label",
                    "TAKEOVER_DONE_ANSWER", "브라우저 조작을 마쳤어요. 계속 진행해 주세요.", "takeover-cancel"):
         assert needle in chat, needle
     assert ".takeover-card button" in chat
     settings_js = (web / "settings.js").read_text(encoding="utf-8")
-    for needle in ("PC 브라우저 도우미", "set-browser-enabled", "브라우저 세션 초기화", "btn-browser-reset",
+    for needle in ("브라우저로 일하게 하기", "set-browser-enabled", "브라우저 세션 초기화", "btn-browser-reset",
                    "/api/browser/status", "/api/browser/reset", "browser.enabled", "v0.5.4",
                    "settings-browser-status", "id: \"browser\""):
         assert needle in settings_js, needle
     index = (web / "index.html").read_text(encoding="utf-8")
-    assert 'id="app-version"' in index and "chat.js?v=20261220-v073" in index
+    assert 'id="app-version"' in index and "chat.js?v=20261221-v080" in index
     style = (web / "style.css").read_text(encoding="utf-8")
     assert ".takeover-card" in style and ".shot-thumb" in style
     assert "browser_takeover로 브라우저 창을 띄워" in prompts.HARD_RULES

@@ -156,7 +156,7 @@ def test_tool_batch_rejects_approval_or_invalid_calls(client, auth, fake_llm, se
     finally:
         conn.close()
     obs = "\n".join(row["observation"] or "" for row in db_rows(settings, "SELECT observation FROM run_steps WHERE run_id = ? ORDER BY step_no", (run_id,)))
-    assert "병렬 도구 호출은 승인 없이 실행되는 읽기·검색 도구만" in obs
+    assert "병렬 도구 호출은 승인 없이 실행되는 도구만" in obs  # v0.8.0: 정책상 허용이면 쓰기 도구도 배치 가능, 승인 필요 도구는 거부
     assert "no_such_tool" in obs and "라는 도구는 없습니다" in obs
 
 

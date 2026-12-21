@@ -308,10 +308,14 @@ def test_v064_fs_search_caps_files_and_time_but_finds_normal_env_files(settings,
 def test_v064_composer_order_model_then_reasoning_then_send():
     index = (ROOT / "src" / "broccoli" / "web" / "index.html").read_text(encoding="utf-8")
     form = index[index.index('id="composer"'):index.index("</form>")]
-    order = [form.index(tag) for tag in ('id="composer-input"', 'id="model-picker"', 'id="btn-reasoning"', 'id="btn-send"')]
-    assert order == sorted(order), "입력창 순서: [모델 드롭다운] [생각 깊이] [↑]"
-    assert 'id="composer-model"' in form and 'id="composer-reasoning"' in form
-    assert form[form.index('id="composer-model"'):].index('id="composer-reasoning"')
+    order = [form.index(tag) for tag in ('id="composer-input"', 'id="btn-send"')]
+    assert order == sorted(order), "입력창 순서: [입력] [↑]"
+    # v0.8.0: 모델 선택·생각 깊이는 설정 > 고급으로 옮기고 순서·id 는 그대로 유지한다.
+    assert 'id="model-picker"' not in form and 'id="composer-reasoning"' not in form
+    dock = index[index.index('id="advanced-dock"'):]
+    assert 'id="composer-model"' in dock and 'id="composer-reasoning"' in dock
+    assert dock[dock.index('id="composer-model"'):].index('id="composer-reasoning"')
+    assert dock[dock.index('id="model-picker"'):].index('id="btn-reasoning"')
     # 좁은 창에서 모델 버튼이 부모 폭을 넘어 옆 버튼 위로 겹치지 않게 부모 폭에 맞춘다
     css = (ROOT / "src" / "broccoli" / "web" / "style.css").read_text(encoding="utf-8")
     assert ".composer-model { position: relative; flex: 0 1 auto; align-self: center; min-width: 0; max-width: 188px; display: flex; }" in css

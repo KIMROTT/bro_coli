@@ -507,24 +507,7 @@ body {
 .toast:hover .toast-item + .toast-item,
 .toast:focus-within .toast-item + .toast-item { margin-top: 6px; }
 
-/* ── liquid-glass-js (MIT) 오버라이드 ─────────────────────
-   라이브러리 기본값은 그림자가 무겁고 글자 스타일이 고정이라 시스템에 맞춘다. */
-.glass-container { padding: 0; gap: 0; }
-.glass-button { box-shadow: none; }
-/* 원형 실루엣이 어두운 헤더에서도 보이도록 얇은 바깥 링을 준다(캔버스 바깥이라 가려지지 않음). */
-.toolbar-glass-btn { box-shadow: var(--glass-ring); }
-.glass-button canvas { box-shadow: var(--glass-canvas-shadow) !important; }
-.glass-button-text {
-  font-family: var(--font) !important;
-  font-weight: 600; letter-spacing: -0.01em; color: var(--glass-label);
-}
-.toolbar-glass-btn { cursor: pointer; }
-.toolbar-glass-btn .glass-button-text {
-  font-size: 24px !important; font-weight: 400 !important; line-height: 1 !important;
-  transform: translate(-50%, -52%) !important;
-}
-
-/* ── 유리 미지원 / 접근성 설정 대응 ─────────────────────── */
+/* ── 투명 효과 미지원 / 접근성 설정 대응 ─────────────────── */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .sidebar { background: linear-gradient(to bottom, var(--bg-cell) 0, var(--bg-cell) var(--topbar-h), var(--bg-grouped) var(--topbar-h), var(--bg-grouped) 100%); }
   .topbar::before, .composer-blur::before { background: var(--bg-cell); }

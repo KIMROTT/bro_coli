@@ -3,8 +3,7 @@
  * - 해시 라우터(#/chat, #/chat/<id>, #/kb, #/skills[/<slug>], #/memory, #/settings)로 화면을 전환한다(§10.3).
  * - 사이드바: 대화 목록·하단 사용량 위젯(/api/usage)·메뉴.
  * - 테마: 시스템 설정을 따르고, 설정의 수동 토글(light/dark/system)이 우선한다(data-theme).
- * - 리퀴드 글래스(liquid-glass-js, MIT © 2025 Armagan Amcalar) — 툴바 '+' 버튼은 걷어냈다(밴더 자산만 유지).
- *   캐릭터 이미지는 사용하지 않는다(브랜드·빈 채팅·메시지는 텍스트와 레이아웃으로만 표시).
+ * - 캐릭터 이미지는 사용하지 않는다(브랜드·빈 채팅·메시지는 텍스트와 레이아웃으로만 표시).
  */
 (function () {
   "use strict";
@@ -33,6 +32,35 @@
   };
 
   var VIEW_TITLES = { chat: "새 대화", kb: "내 자료", skills: "스킬", memory: "기억·성격", cron: "예약", settings: "설정" };
+
+  /* v0.8.0: 첫 화면에는 설정 화면 스크립트를 내려받지 않는다. 설정에 들어갈 때 한 번만 불러온다. */
+  var ASSET_VERSION = "20261221-v080";
+  var settingsScriptPromise = null;
+  function loadSettingsScript() {
+    if (window.BroccoliViews && typeof window.BroccoliViews.settings === "function") return Promise.resolve();
+    if (settingsScriptPromise) return settingsScriptPromise;
+    settingsScriptPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = "/settings.js?v=" + ASSET_VERSION;
+      s.setAttribute("data-broccoli-lazy", "settings");
+      s.onload = function () { resolve(); };
+      s.onerror = function () {
+        settingsScriptPromise = null;
+        reject(new Error("settings.js"));
+      };
+      document.head.appendChild(s);
+    });
+    return settingsScriptPromise;
+  }
+
+  /* v0.8.0: 설정 > 고급으로 옮긴 도구 DOM 은 다른 화면으로 넘어갈 때 본문(body)의 숨김 자리로 되돌린다. */
+  var advancedDock = null;
+  function restoreAdvancedDock() {
+    if (!advancedDock || !advancedDock.isConnected) advancedDock = document.getElementById("advanced-dock") || advancedDock;
+    if (!advancedDock) return;
+    if (advancedDock.parentNode !== document.body) document.body.appendChild(advancedDock);
+    advancedDock.hidden = true;
+  }
 
   function ph(name) { return window.phIcon ? window.phIcon(name) : ""; }
 
@@ -450,17 +478,21 @@
 
   function openUsageDetail() {
     showView("settings");
-    setTimeout(function () {
-      /* v0.6.2: 숨은 저장소의 usage-detail 을 스크롤하지 않고 설정 '사용량' 팝업을 바로 연다. */
-      if (window.BroccoliSettings && typeof window.BroccoliSettings.openCategory === "function") {
-        window.BroccoliSettings.openCategory("usage");
-      }
-      var el = document.getElementById("usage-detail");
-      if (!el) return;
-      el.focus({ preventScroll: true });
-      el.classList.add("flash");
-      setTimeout(function () { el.classList.remove("flash"); }, 1600);
-    }, 40);
+    /* v0.8.0: 설정 스크립트를 지연 로드하므로 openCategory 전에 로더가 끝났는지 보장한다. */
+    loadSettingsScript().then(function () {
+      if (state.view !== "settings") return;
+      setTimeout(function () {
+        /* v0.6.2: 숨은 저장소의 usage-detail 을 스크롤하지 않고 설정 '사용량' 팝업을 바로 연다. */
+        if (window.BroccoliSettings && typeof window.BroccoliSettings.openCategory === "function") {
+          window.BroccoliSettings.openCategory("usage");
+        }
+        var el = document.getElementById("usage-detail");
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        el.classList.add("flash");
+        setTimeout(function () { el.classList.remove("flash"); }, 1600);
+      }, 40);
+    }).catch(function (err) { errText(err); });
   }
 
   /* pywebview 브리지 준비 완료 후에만 JS API를 호출한다(주입 스크립트와 부팅 스크립트 경합 방지) */
@@ -781,6 +813,7 @@
     if (!VIEW_TITLES[name]) name = "chat";
     state.view = name;
     state.viewParam = param || null;
+    restoreAdvancedDock();
     if (name === "chat") state.sessionId = param || null;
 
     document.querySelectorAll(".nav-item").forEach(function (btn) {
@@ -827,10 +860,24 @@
     renderSessions();
 
     var root = document.getElementById("view");
-    var views = window.BroccoliViews || {};
-    var render = views[name] || views.chat;
-    if (root && typeof render === "function") render(root, state.viewParam);
-    if (root) root.scrollTop = 0;
+    function renderCurrent() {
+      var views = window.BroccoliViews || {};
+      var render = views[name] || views.chat;
+      if (root && typeof render === "function") render(root, state.viewParam);
+      if (root) root.scrollTop = 0;
+    }
+    if (name === "settings" && !(window.BroccoliViews && typeof window.BroccoliViews.settings === "function")) {
+      loadSettingsScript().then(function () {
+        if (state.view === name && state.viewParam === (param || null)) renderCurrent();
+      }).catch(function (err) {
+        errText(err);
+        if (state.view === name && root) {
+          root.innerHTML = '<div class="page"><p class="page-desc">설정 화면을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p></div>';
+        }
+      });
+    } else {
+      renderCurrent();
+    }
     reportPresence();   /* v0.5.3: 화면·대화방 전환을 바로 알린다(창 포커스 상태 포함) */
   }
 

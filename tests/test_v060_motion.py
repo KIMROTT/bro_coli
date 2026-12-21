@@ -37,8 +37,10 @@ def test_index_loads_motion_js_before_screen_scripts(client):
     assert r.status_code == 200
     index = client.get("/").text
     assert '<script src="/motion.js' in index
+    # v0.8.0: settings.js 는 첫 화면에서 빼고 설정에 들어갈 때 지연 로드한다.
+    assert 'src="/settings.js' not in index
     motion_at = index.index('src="/motion.js')
-    for later in ("/vault_ux.js", "/chat.js", "/memory.js", "/cron.js", "/settings.js", "/onboarding.js", "/gemini_wizard.js", "/app.js"):
+    for later in ("/vault_ux.js", "/chat.js", "/memory.js", "/cron.js", "/onboarding.js", "/gemini_wizard.js", "/app.js"):
         assert motion_at < index.index(f'src="{later}'), later
     assert "window.BroccoliMotion" in r.text
 
@@ -158,7 +160,7 @@ def test_toast_stack_helper_and_css(client):
 
     css = _css()
     toast = css[css.index("/* ── 토스트"):]
-    toast = toast[:toast.index("/* ── liquid-glass-js")]
+    toast = toast[:toast.index("@supports not (")]  # v0.8.0: 주석 마커 대신 CSS 규칙으로 토스트 구역을 끊는다
     assert ".toast {" in toast and "position: fixed" in toast and "translateX(-50%)" in toast
     assert ".toast-item {" in toast
     # 겹침 간격(음수 margin) + 호버 시 펼침

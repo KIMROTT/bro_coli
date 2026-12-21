@@ -388,9 +388,9 @@
       "slug": "expense-report",
       "name": "expense-report",
       "description": "영수증 이미지·PDF·거래 내역에서 날짜·거래처·금액을 뽑아 지출결의서(.hwpx)나 엑셀 품의서(.xlsx)로 만들고, 회사 양식이 있으면 그 양식 그대로 채워 새 파일로 저장한다.",
-      "sha256": "fc8f98374991b409ae77f5fcfd8d921e06ee7c7b3b511d6cb3512947a22a7777",
-      "chars": 6440,
-      "bytes": 12288,
+      "sha256": "6795bb3e3fc63384e1eded6402f3b24f84eddb83a135d5dda18d8148cea766b8",
+      "chars": 6997,
+      "bytes": 13288,
       "files": [
         {
           "path": "scripts/make_expense_report.py",
@@ -408,9 +408,9 @@
       "slug": "folder-organizer",
       "name": "folder-organizer",
       "description": "다운로드·바탕화면·문서 폴더를 확장자·날짜별로 정리 계획을 세우고, 승인 한 번으로 일괄 이동하며 되돌리기까지 안내한다.",
-      "sha256": "db9e7c3a30069297b793d1680b1120f9c2470e2ecb5aebbc1dc705c2bef4485f",
-      "chars": 3865,
-      "bytes": 8216,
+      "sha256": "bde9cab3aebf488bc061d502c446caf8362b8ac64000e35c977888f479978fd0",
+      "chars": 4228,
+      "bytes": 9049,
       "files": []
     },
     {

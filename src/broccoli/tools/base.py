@@ -43,6 +43,8 @@ class ToolSpec:
     handler: Callable[[dict, ToolContext], dict]
     summarize: Callable[[dict], str] | None = None
     preview: Callable[[dict, ToolContext], str] | None = None   # 승인 카드에 보여 줄 변경 미리보기(diff 등)
+    # v0.8.0: 승인 카드 생성 직전 사전 검증 — 실패(ToolError)하면 카드 없이 실패 처리한다.
+    precheck: Callable[[dict, ToolContext], None] | None = None
     timeout_s: float = 30.0
     idempotent: bool = True
 
@@ -175,6 +177,7 @@ TOOL_GROUPS: tuple[dict, ...] = (
     {"id": "browser", "label": "브라우저", "description": "PC 브라우저 열기·읽기·클릭·로그인",
      "keywords": ("브라우저", "크롬", "엣지", r"\bchrome\b", r"\bedge\b", r"browser_[a-z_]+", r"웹\s*페이지",
                   "웹페이지", "웹사이트", "홈페이지", "사이트", "로그인", r"2단계\s*인증", "캡차", "captcha",
+                  "메일", "본인인증", "간편인증", "공동인증서", "정부24", "홈택스", "위택스", "네이버 로그인",
                   r"https?://", r"www\."),
      "prefixes": ("browser_",), "names": ()},
     {"id": "hwpx", "label": "한글문서", "description": "한글(.hwpx) 읽기·양식 채우기·생성·검수",
@@ -198,6 +201,9 @@ _GROUP_ALIASES = {
     "file": "fs", "files": "fs", "파일": "fs", "terminal": "shell", "터미널": "shell", "shell_exec": "shell",
     "웹": "web", "브라우저": "browser", "한글": "hwpx", "한글문서": "hwpx", "내자료": "kb",
     "대화기록": "sessions", "시스템": "system",
+    # v0.8.0: 메일·인증·정부 사이트 별칭은 tool_load 그룹 설명에서만 쓴다.
+    "메일": "browser", "본인인증": "browser", "간편인증": "browser", "공동인증서": "browser",
+    "정부24": "browser", "홈택스": "browser", "위택스": "browser", "네이버 로그인": "browser",
 }
 
 

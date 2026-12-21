@@ -55,9 +55,7 @@ def test_license_and_third_party_license_texts_complete_and_bundled():
         "licenses/fonts/OFL-NemoBandeut.txt",
         "licenses/fonts/OFL-Paperlogy.txt",
         "licenses/fonts/OFL-PixelKkwakchan13.txt",
-        "licenses/web/html2canvas-MIT.txt",
         "licenses/web/phosphor-LICENSE.txt",
-        "licenses/web/liquid-glass-LICENSE.txt",
         "licenses/skills-upstream/hermes-agent-LICENSE.txt",
         "licenses/skills-upstream/architecture-diagram-generator-LICENSE.txt",
         "licenses/skills-upstream/baoyu-skills-LICENSE.txt",
@@ -88,15 +86,19 @@ def test_license_and_third_party_license_texts_complete_and_bundled():
         ("licenses/skills-upstream/baoyu-skills-LICENSE.txt", "Jim Liu"),
         ("licenses/skills-upstream/humanizer-LICENSE.txt", "Siqi Chen"),
         ("licenses/skills-upstream/get-shit-done-LICENSE.txt", "Lex Christopherson"),
-        ("licenses/web/html2canvas-MIT.txt", "Niklas von Hertzen"),
+        ("licenses/web/phosphor-LICENSE.txt", "Phosphor Icons"),
     ]:
         assert needle in (ROOT / rel).read_text(encoding="utf-8"), rel
 
     notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     for needle in ["licenses/", "Copyright (c) 2025 Nous Research", "Cocoon AI", "baoyu-skills",
-                   "blader/humanizer", "get-shit-done", "Python Software Foundation", "html2canvas",
+                   "blader/humanizer", "get-shit-done", "Python Software Foundation",
                    "한글과컴퓨터", "PyInstaller"]:
         assert needle in notices, needle
+    # 화면 라이브러리에서 걷어낸 벤더 자산은 고지·라이선스에도 남기지 않는다
+    assert "html2canvas" not in notices and "liquid-glass" not in notices
+    assert not (ROOT / "licenses" / "web" / "html2canvas-MIT.txt").exists()
+    assert not (ROOT / "licenses" / "web" / "liquid-glass-LICENSE.txt").exists()
 
     spec = (ROOT / "packaging" / "broccoli.spec").read_text(encoding="utf-8")
     for needle in ['str(ROOT / "THIRD_PARTY_NOTICES.md")', 'str(ROOT / "LICENSE")',

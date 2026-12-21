@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parent.parent
 LANDING = ROOT / "docs" / "landing"
 
 STARTER_LABELS = [
+    "영수증으로 지출결의서 만들어 줘",
     "다운로드 폴더 정리해 줘",
-    "한글(.hwpx) 양식 채워 줘",
-    "브라우저로 최신 정보 찾아 줘",
-    "내 PC 사양 알려 줘",
+    "메일 초안 쓰고 보내 줘",
+    "브라우저로 로그인해서 처리해 줘",
 ]
 
 
@@ -25,11 +25,12 @@ def test_chat_empty_has_four_starter_cards_without_emoji(client):
     assert chat.count('class="starter-card"') == 4
     for label in STARTER_LABELS:
         assert f">{label}</button>" in chat, label
-    assert ">다운로드 폴더 정리해 줘. 먼저 어떤 파일이 있는지 알려 주고, 어떻게 정리할지 물어봐 줘.</button>" not in chat  # 라벨과 프롬프트 분리
-    assert 'data-prompt="다운로드 폴더 정리해 줘. 먼저 어떤 파일이 있는지 알려 주고, 어떻게 정리할지 물어봐 줘."' in chat
-    assert 'data-prompt="한글(.hwpx) 양식 채워 줘. 어떤 양식 파일을 채울지 먼저 물어봐 줘."' in chat
-    assert 'data-prompt="브라우저로 최신 정보 찾아 줘. 무엇을 찾을지 먼저 물어봐 줘."' in chat
-    assert 'data-prompt="내 PC 사양 알려 줘."' in chat
+    assert "물어봐 줘" not in chat  # v0.8.0: 시작 카드에서 '물어봐 줘' 제거
+    assert ">다운로드 폴더 정리해 줘.</button>" not in chat  # 라벨과 프롬프트 분리
+    assert 'data-prompt="영수증으로 지출결의서 만들어 줘."' in chat
+    assert 'data-prompt="다운로드 폴더 정리해 줘."' in chat
+    assert 'data-prompt="메일 초안 쓰고 보내 줘."' in chat
+    assert 'data-prompt="브라우저로 로그인해서 처리해 줘."' in chat
     # 클릭 → 입력창에 채우고 포커스(자동 전송 아님, 확정 D1)
     click_block = chat[chat.index('root.querySelectorAll("[data-prompt]")'):chat.index('resetRun();', chat.index('root.querySelectorAll("[data-prompt]")'))]
     assert 'input.value = card.getAttribute("data-prompt")' in click_block

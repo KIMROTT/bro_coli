@@ -24,7 +24,7 @@ READ_TOOLS = frozenset({"fs_list", "fs_read", "fs_search", "fs_disk_usage", "fs_
                         "hwpx_read", "hwpx_check",
                         "tool_load", "skill_search"})
 WRITE_TOOLS = frozenset({"fs_write", "fs_mkdir", "fs_move", "fs_batch_move",
-                         "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense"})
+                         "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch"})
 # v0.5.5: 스마트 모드에서도 '정리(이동)'만 허용 폴더 안에서 승인 없이 실행하고,
 # 새로 쓰기·폴더 만들기·한글 문서 쓰기는 먼저 확인한다(안내 문구와 실제 동작 일치).
 SMART_AUTO_WRITE_TOOLS = frozenset({"fs_move", "fs_batch_move"})
@@ -41,10 +41,10 @@ VAULT_READ_TOOLS = frozenset({"fs_read", "fs_search"})
 VAULT_BASENAME = "vault.dat"
 # 경로 보호(지침·설정 파일) 검사를 받는 파일 도구 (M5-1: mkdir·move·batch_move 포함 · M5-3: 한글 문서 쓰기 3종)
 PATH_WRITE_TOOLS = frozenset({"fs_write", "fs_delete", "fs_batch_delete", "fs_mkdir", "fs_move", "fs_batch_move",
-                              "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense"})
-# M5-3: 한글(.hwpx) 공문서·양식 도구 — 읽기 2종 자동 · 쓰기 3종은 항상 승인 카드 1장(세션·영구 허용 없음)
+                              "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch"})
+# M5-3: 한글(.hwpx) 공문서·양식 도구 — 읽기 2종 자동 · 쓰기 4종+묶음은 항상 승인 카드 1장(세션·영구 허용 없음)
 HWPX_READ_TOOLS = frozenset({"hwpx_read", "hwpx_check"})
-HWPX_WRITE_TOOLS = frozenset({"hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense"})
+HWPX_WRITE_TOOLS = frozenset({"hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch"})
 HWPX_ALL_TOOLS = HWPX_READ_TOOLS | HWPX_WRITE_TOOLS
 SHELL_TOOLS = frozenset({"shell_exec"})
 
@@ -219,6 +219,10 @@ def session_scope_label(scope_key: str) -> str:
         return "같은 사이트 요청"
     if key.startswith("browser:login:"):
         return "이 사이트 로그인(아이디·비밀번호·로그인 버튼)을 이 대화 동안 허용"
+    if key.startswith("browser:risky::"):
+        cat = key.split("::", 1)[1]
+        label = risk_category_label(cat)
+        return f"이 사이트에서 {label}는 이 대화 동안 다시 묻지 않기"
     if key.startswith("browser:site:") or key.startswith("browser:"):
         return "이 사이트에서 이번 대화 동안 조작 허용"
     return "이 대화에서 허용한 동작"
@@ -239,6 +243,38 @@ def login_scope(host: str) -> str | None:
         except ValueError:
             return None
     return f"browser:login:{key}" if key else None
+
+
+# ── v0.8.0: 위험 브라우저 조작 범주 ─────────────────────────────
+# 승인 카드의 문구·세션 기억을 사람이 이해하는 범주로 묶는다(예: 보내기/결제/삭제/제출).
+_RISK_CATEGORY_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("send", ("보내기", "전송", "발송", "send")),
+    ("pay", ("결제", "구매", "주문", "송금", "이체", "출금", "환불", "pay", "checkout", "purchase", "buy", "order", "transfer", "refund")),
+    ("delete", ("삭제", "탈퇴", "해지", "delete", "remove account", "unsubscribe")),
+    ("submit", ("제출", "신청", "확정", "예약완료", "예약 완료", "인증번호 발송", "submit", "confirm", "book now")),
+)
+_RISK_CATEGORY_LABELS = {"send": "보내기", "pay": "결제", "delete": "삭제", "submit": "제출", "other": "위험 작업"}
+
+
+def risk_category(text: str | None) -> str | None:
+    """브라우저 위험 조작 글자를 범주(send|pay|delete|submit)로 묶는다 — 모르면 None."""
+    s = " ".join(str(text or "").split()).casefold()
+    if not s:
+        return None
+    for cat, words in _RISK_CATEGORY_WORDS:
+        for word in words:
+            w = word.casefold()
+            if all(ord(ch) < 128 for ch in w):
+                if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", s):
+                    return cat
+            elif w in s:
+                return cat
+    return None
+
+
+def risk_category_label(category: str | None) -> str:
+    """위험 범주 → 승인 카드에 보여 줄 한국어 이름."""
+    return _RISK_CATEGORY_LABELS.get(str(category or "").strip().lower(), "위험 작업")
 
 
 def _args_site_host(args: dict | None) -> str:
@@ -265,6 +301,10 @@ def session_scope_broad(tool: str, args: dict | None, *, allowed_folders=None,
     """
     args = args or {}
     if tool in BROWSER_TOOLS:
+        # v0.8.0: 위험 클릭·입력은 사이트 전체가 아니라 위험 범주별 세션 키로만 기억한다.
+        cat = risk_category(str(args.get("text") or args.get("target") or ""))
+        if cat:
+            return f"browser:risky::{cat}"
         host = str(browser_host or "").strip().lower()
         return f"browser:site:{host}" if host else None
     if tool in SECRET_FILL_TOOLS:
@@ -622,6 +662,9 @@ def _write_paths(tool: str, args: dict | None) -> list[str]:
         return out
     if tool == "fs_move":
         return [str(args.get(k) or "").strip() for k in ("from", "to") if str(args.get(k) or "").strip()]
+    if tool == "hwpx_expense_batch":
+        return [str(doc.get("output") or "").strip() for doc in (args.get("docs") if isinstance(args.get("docs"), list) else [])
+                if isinstance(doc, dict) and str(doc.get("output") or "").strip()]
     if tool in ("hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense"):
         raw = str(args.get("output") or "").strip()
         return [raw] if raw else []
@@ -784,13 +827,45 @@ def smart_judge_eligible(tool: str, args: dict | None, verdict: str | None = Non
         return False
     if tool in PATH_WRITE_TOOLS and any(is_protected(p, protected) for p in protected_candidate_paths(tool, args)):
         return False
-    if tool in PATH_WRITE_TOOLS and tool not in ("fs_write", "fs_mkdir", "fs_move", "fs_batch_move", "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense"):
+    if tool in PATH_WRITE_TOOLS and tool not in ("fs_write", "fs_mkdir", "fs_move", "fs_batch_move", "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch"):
         return False
     if tool in WRITE_TOOLS:
         return False  # v0.5.5: 새로 쓰기·이동·한글 문서 쓰기는 보조 판정 없이 사람이 먼저 확인한다
     if tool in SHELL_TOOLS and shell_human_only(str((args or {}).get("command") or "")):
         return False
     return True
+
+
+def _hwpx_new_output_ok(tool: str, args: dict | None, allowed_folders) -> bool:
+    """v0.8.0: 스마트 모드에서 허용 폴더 안 '아직 없는 새 파일'을 만드는 한글 문서인지.
+
+    기존 파일 덮어쓰기·원본 수정·허용 폴더 밖은 False(승인 유지). 원본 경로(path/template)는 건드리지 않는다.
+    """
+    args = args or {}
+    raw = str(args.get("output") or "").strip()
+    if not raw or any(tok in raw for tok in ("..", "~", "$", "%")):
+        return False
+    if tool == "hwpx_expense":
+        fmt = str(args.get("format") or "").strip().lower()
+        if fmt not in ("hwpx", "xlsx"):
+            fmt = "xlsx" if raw.lower().endswith(".xlsx") else "hwpx"
+        want = ".hwpx" if fmt == "hwpx" else ".xlsx"
+        try:
+            if Path(raw).suffix.lower() != want:
+                raw = str(Path(raw).with_suffix(want))
+        except (OSError, ValueError):
+            return False
+    roots = _shell_roots(allowed_folders)
+    try:
+        path = Path(raw).expanduser()
+        if not path.is_absolute():
+            path = roots[0] / path
+        path = path.resolve()
+    except (OSError, ValueError):
+        return False
+    if not any(path == root or root in path.parents for root in roots):
+        return False
+    return not path.exists()
 
 
 def _check_base(tool: str, args: dict | None, *, mode: str = "approve",
@@ -847,6 +922,8 @@ def _check_base(tool: str, args: dict | None, *, mode: str = "approve",
         if mode == "smart":
             if tool in SMART_AUTO_WRITE_TOOLS and write_in_allowed_folders(tool, args, allowed_folders):
                 return VERDICT_ALLOW, "허용 폴더 안 정리(이동)는 승인 없이 실행해요"
+            if tool in ("hwpx_create", "hwpx_expense") and _hwpx_new_output_ok(tool, args, allowed_folders):
+                return VERDICT_ALLOW, "허용 폴더 안에 새 한글 문서를 만드는 것은 승인 없이 실행해요"
             if tool in HWPX_WRITE_TOOLS:
                 return VERDICT_APPROVAL, "한글 문서를 새로 만들거나 저장하려면 승인이 필요해요."
             if tool in SMART_AUTO_WRITE_TOOLS:
@@ -1007,6 +1084,14 @@ def protected_candidate_paths(tool: str, args: dict | None) -> list[str]:
         return out
     if tool == "fs_move":
         return [str(args.get(k) or "") for k in ("from", "to") if str(args.get(k) or "").strip()]
+    if tool == "hwpx_expense_batch":
+        out: list[str] = []
+        for doc in args.get("docs") if isinstance(args.get("docs"), list) else []:
+            if isinstance(doc, dict):
+                raw = str(doc.get("output") or "").strip()
+                if raw:
+                    out.append(raw)
+        return out
     if tool in ("hwpx_fill", "hwpx_create", "hwpx_expense"):
         raw = str(args.get("output") or "").strip()  # 쓰는 대상은 출력 경로 하나뿐(원본은 건드리지 않는다)
         return [raw] if raw else []
@@ -1122,7 +1207,9 @@ def _check_browser(tool: str, args: dict | None, *, mode: str,
     args = args or {}
     info = info or {}
     risky = bool(info.get("risky"))
-    if tool == "browser_type" and bool(args.get("submit")):
+    # v0.8.0: submit=true 는 대상·페이지가 위험 범주일 때만(dangerous submit_risky) 위험으로 본다.
+    # 받는사람·참조·검색 입력칸의 Enter 는 제출이 아니라 값 확정이라 비위험.
+    if tool == "browser_type" and bool(args.get("submit")) and bool(info.get("submit_risky", True)):
         risky = True
     if tool == "browser_type" and bool(info.get("sensitive")):
         return (VERDICT_DENY,
@@ -1132,6 +1219,10 @@ def _check_browser(tool: str, args: dict | None, *, mode: str,
         return VERDICT_DENY, "읽기 전용 모드에서는 브라우저 조작(클릭·입력)을 할 수 없어요."
     host = str(info.get("host") or "").strip().lower()
     scope = f"browser:{host}" if host else None
+    # v0.8.0: 승인된 위험 범주는 같은 범주에 한해 이 대화 동안 다시 묻지 않는다(다른 범주는 계속 승인).
+    cat = risk_category(str(args.get("text") or info.get("target") or "")) or info.get("risk_category")
+    if risky and cat and session_allow and f"browser:risky::{cat}" in session_allow:
+        return VERDICT_ALLOW, f"이 대화에서 허용한 같은 위험 작업({risk_category_label(cat)})이에요"
     if risky:
         return VERDICT_APPROVAL, "되돌리기 어려운 브라우저 조작(결제·제출·삭제 등)일 수 있어 매번 승인이 필요해요."
     if mode in ("autonomy", "yolo"):
@@ -1201,7 +1292,7 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
     if tool in PATH_WRITE_TOOLS and any(is_protected(p, protected) for p in protected_candidate_paths(tool, args)):
         # 지침·설정 파일과 그 상위 폴더는 어떤 모드에서도 파일 도구로 바꾸지 못한다(전용 UI/API 로만 수정).
         return VERDICT_DENY, "지침·설정 파일(또는 그 상위 폴더)은 보호되어 있어 파일 도구로는 바꿀 수 없어요."
-    if verdict == VERDICT_APPROVAL and mode == "ask":
+    if verdict == VERDICT_APPROVAL and mode in ("ask", "smart"):
         scope = session_scope(tool, args)
         if scope and session_allow and scope in session_allow:
             return VERDICT_ALLOW, "이번 대화 동안 허용한 동작"
@@ -1237,6 +1328,7 @@ __all__ = [
     "shell_command_prefix", "persistent_prefix_scope", "VERDICT_ALLOW", "VERDICT_APPROVAL", "VERDICT_DENY", "check",
     "SESSION_SCOPE_TOOLS", "WRITE_HTTP_METHODS", "PERSISTENT_SCOPE_TOOLS", "DEFAULT_DENY",
     "session_scope", "session_scope_broad", "session_scope_label", "login_scope", "remember_session_allow", "session_allow_for", "forget_login_scopes_except", "clear_session_allow",
+    "risk_category", "risk_category_label",
     "deny_match", "persistent_scope", "protected_spec", "is_protected",
     "HARD_DENY_PATTERNS", "hard_deny_reason", "shell_human_only", "smart_judge_eligible",
     "normalize_mode", "DEFAULT_APPROVAL_MODE", "write_in_allowed_folders", "SMART_AUTO_WRITE_TOOLS",

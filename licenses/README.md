@@ -7,7 +7,7 @@
 |---|---|
 | `Apache-2.0.txt` | Apache License 2.0 표준 전문 (python-hwpx-automation·python-hwpx·python-multipart·tzdata·opentelemetry-api 등) |
 | `fonts/` | OFL 1.1 전문 3종 — NemoBandeut(제목)·Paperlogy(본문)·PixelKkwakchan13(상태 표시) |
-| `web/` | html2canvas(MIT), Phosphor Icons(MIT), liquid-glass-js(MIT) |
+| `web/` | Phosphor Icons(MIT) |
 | `skills-upstream/` | 기본 스킬의 원저작물 MIT 라이선스 — Hermes Agent, architecture-diagram-generator, baoyu-skills, humanizer, get-shit-done |
 | `hangeul-gosu/` | hangeul-gosu (https://github.com/yoorrard/hangeul-gosu) — MIT License, Copyright (c) 2026 유영재 (yoorrard) |
 | `python/<패키지>/` | 런타임에 포함되는 Python 패키지별 라이선스 파일 원문 (배포 패키지의 METADATA 기준으로 그대로 복사) |

@@ -179,14 +179,14 @@ window.BroccoliViews = window.BroccoliViews || {};
       '<div class="chat">',
       '  <div class="chat-empty" id="chat-empty">',
       '    <h2 class="chat-title">오늘은 뭘 해볼까요?</h2>',
-      '    <p class="chat-sub">콜리에게 물어보세요. 파일 찾기·정리, 한글 양식, 브라우저, PC 사양 확인까지 대신해요. 읽기·정리는 바로 하고, 새로 쓰거나 삭제·외부 전송은 먼저 확인해요.</p>',
+      '    <p class="chat-sub">영수증 정리·한글 문서, 메일, 파일 정리, 브라우저 일까지 대신해요. 읽기·정리는 바로 하고, 삭제·발송은 한 번만 확인받아요.</p>',
       '    <div class="starter-cards" role="group" aria-label="바로 시켜보기">',
       '      <p class="starter-head">바로 시켜보기</p>',
       '      <div class="starter-grid">',
-      '        <button type="button" class="starter-card" data-prompt="다운로드 폴더 정리해 줘. 먼저 어떤 파일이 있는지 알려 주고, 어떻게 정리할지 물어봐 줘.">다운로드 폴더 정리해 줘</button>',
-      '        <button type="button" class="starter-card" data-prompt="한글(.hwpx) 양식 채워 줘. 어떤 양식 파일을 채울지 먼저 물어봐 줘.">한글(.hwpx) 양식 채워 줘</button>',
-      '        <button type="button" class="starter-card" data-prompt="브라우저로 최신 정보 찾아 줘. 무엇을 찾을지 먼저 물어봐 줘.">브라우저로 최신 정보 찾아 줘</button>',
-      '        <button type="button" class="starter-card" data-prompt="내 PC 사양 알려 줘.">내 PC 사양 알려 줘</button>',
+      '        <button type="button" class="starter-card" data-prompt="영수증으로 지출결의서 만들어 줘.">영수증으로 지출결의서 만들어 줘</button>',
+      '        <button type="button" class="starter-card" data-prompt="다운로드 폴더 정리해 줘.">다운로드 폴더 정리해 줘</button>',
+      '        <button type="button" class="starter-card" data-prompt="메일 초안 쓰고 보내 줘.">메일 초안 쓰고 보내 줘</button>',
+      '        <button type="button" class="starter-card" data-prompt="브라우저로 로그인해서 처리해 줘.">브라우저로 로그인해서 처리해 줘</button>',
       '      </div>',
       '    </div>',
       '    <p class="stage-note" id="chat-setup-note" hidden></p>',
@@ -1271,11 +1271,11 @@ window.BroccoliViews = window.BroccoliViews || {};
       desktopToastOnce("approval:" + String(data.approval_id || ""), "approval", approvalToastDetail(data),
         { view: "chat", session_id: currentSessionId, run_id: runId, approval_id: data.approval_id, kind: "approval" });
     } else if (type === "approval_auto") {
-      /* v0.6.2(B9): 스마트 모드 보조 판정으로 자동 승인된 도구를 칩으로 알린다. */
+      /* 스마트 모드에서 안전한 동작을 바로 실행한 것을 칩으로 알린다. */
       var autoTool = data && data.tool ? toolLabel(data.tool) : "도구";
-      addChip("보조 판정으로 자동 승인 · " + autoTool, "ok", "check",
+      addChip("안전해서 바로 실행했어요 · " + autoTool, "ok", "check",
         { runId: runId, evKey: runId + ":approval-auto:" + String((data && data.step_no != null) ? data.step_no : eventId || "") + ":" + String(data && data.summary || "").slice(0, 80),
-          title: data && data.reason ? "보조 판정으로 자동 승인했어요: " + data.reason : "보조 판정으로 자동 승인했어요" });
+          title: data && data.reason ? "안전해서 바로 실행했어요: " + data.reason : "안전해서 바로 실행했어요" });
     } else if (type === "allow_folder") {
       if (isReplayedInputCard(eventId)) return;
       hideTyping();
@@ -1332,7 +1332,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       appendNote(noticeText, "ok");
       if (runId && /^승인됐어요/.test(noticeText)) {
         /* v0.6.3: 직접 조작 카드가 떠 있으면 이 승인 완료 안내를 잠시 숨겨 두었다가
-           [조작 완료 · 계속 진행]을 눌렀을 때 보여 준다(카드 위에 먼저 뜨는 혼동 방지). */
+           [다 했어요 · 계속하기]를 눌렀을 때 보여 준다(카드 위에 먼저 뜨는 혼동 방지). */
         var noteBox = messagesBox();
         var lastNote = noteBox && noteBox.lastElementChild;
         if (lastNote && lastNote.classList && lastNote.classList.contains("note")) {
@@ -1818,7 +1818,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     }).catch(function () { /* 결과 파일 정보 실패는 대화 표시에 영향 없음 */ });
   }
 
-  /* ── v0.4.0: 허용 폴더 밖 접근 → [이 폴더 허용하고 계속] 카드 ── */
+  /* ── v0.4.0: 맡긴 폴더 밖 접근 → [이 폴더 맡기고 계속] 카드 ── */
   function showAllowFolderCard(data, runId) {
     var box = messagesBox();
     if (!box) return;
@@ -1828,16 +1828,16 @@ window.BroccoliViews = window.BroccoliViews || {};
     var card = document.createElement("div");
     card.className = "card allow-folder-card";
     card.setAttribute("role", "alertdialog");
-    card.setAttribute("aria-label", "폴더 접근 허용");
+    card.setAttribute("aria-label", "폴더 맡기기");
     card.setAttribute("data-allow-folder-run", runId);
     card.innerHTML =
-      '<div class="card-head">' + H().ph("folder") + '이 폴더를 허용할까요?</div>' +
-      '<div class="card-summary">작업에 필요한 폴더가 아직 허용 목록에 없어요. 한 번 허용하면 바로 이어서 진행해요.</div>' +
+      '<div class="card-head">' + H().ph("folder") + '이 폴더도 맡겨 주실래요?</div>' +
+      '<div class="card-summary">작업에 필요한 폴더가 아직 맡긴 폴더에 없어요. 한 번 맡기면 바로 이어서 진행해요.</div>' +
       '<div class="allow-folder-path"><code></code></div>' +
       '<div class="card-meta"></div>' +
       '<div class="card-actions">' +
       '<button class="btn ghost" type="button" data-act="allow-cancel">취소</button>' +
-      '<button class="btn primary" type="button" data-act="allow-ok">이 폴더 허용하고 계속</button>' +
+      '<button class="btn primary" type="button" data-act="allow-ok">이 폴더 맡기고 계속</button>' +
       '</div>';
     card.querySelector(".allow-folder-path code").textContent = data.path || "";
     card.querySelector(".card-meta").textContent = data.summary ? ("요청: " + data.summary) : "";
@@ -1849,8 +1849,8 @@ window.BroccoliViews = window.BroccoliViews || {};
       H().api("/api/runs/" + encodeURIComponent(runId) + "/allow-folder", { method: "POST", body: { path: data.path } })
         .then(function () {
           card.remove();
-          appendBubble("user", "이 폴더를 허용했어요: " + (data.path || ""));
-          addChip("폴더를 허용했어요", "ok", "check");
+          appendBubble("user", "이 폴더를 맡겼어요: " + (data.path || ""));
+          addChip("폴더를 맡겼어요", "ok", "check");
           setBusy(true);
           attachRun(runId, run.lastId);
           if (typeof H().loadSettings === "function") H().loadSettings();
@@ -1877,7 +1877,7 @@ window.BroccoliViews = window.BroccoliViews || {};
 
   /* ── v0.5.5 (4위): 승인 카드 일반인 눈높이 ──────────────────
      "실행할까요?" 대신 자연어 질문 + 짧은 파일명/경로. 원시 JSON·요청 해시·도구명은
-     '고급 승인 옵션' 안으로 숨기고, 고급 옵션이 비어 있으면 details 자체를 렌더하지 않는다. */
+     '다음에도 묻지 않기(고급)' 안으로 숨기고, 고급 옵션이 비어 있으면 details 자체를 렌더하지 않는다. */
   function _approvalFileName(path) {
     var s = String(path || "").replace(/[\\/]+$/, "");
     var parts = s.split(/[\\/]/);
@@ -1945,7 +1945,21 @@ window.BroccoliViews = window.BroccoliViews || {};
     var copy = _approvalCopy(data);
     var hasFile = !!copy.file;
     var hasAdvanced = !!(data.allow_for_always || data.allow_for_prefix);
-    var meta = "도구: " + (data.tool || "") + " · 요청 해시 " + String(data.args_hash || "").slice(0, 12) + "…";
+    /* v0.8.0: 도구·요청 해시 같은 개발자용 메타 줄은 개발자 모드에서만 계산·표시한다. */
+    var isDevMode = !!(H().uiMode && H().uiMode() === "developer");
+    var meta = isDevMode
+      ? ("도구: " + (data.tool || "") + " · 요청 해시 " + String(data.args_hash || "").slice(0, 12) + "…")
+      : "";
+    /* v0.8.0: 같은 대화 동안 다시 묻지 않기 버튼은 적용 범위에 맞는 말로 보여 준다. */
+    var scopeText = String(data.session_scope_label || "");
+    var isSiteScope = data.tool === "http_request" || data.tool === "browser_click" || data.tool === "browser_type"
+      || data.tool === "browser_fill_secret" || /사이트|요청/.test(scopeText);
+    var sessionAllowLabel = isSiteScope ? "이 사이트는 이 대화 동안 다시 묻지 않기" : "이 폴더는 이 대화 동안 다시 묻지 않기";
+    /* v0.8.0: 위험 클릭(보내기·결제·삭제 등)은 사이트 전체가 아니라 그 범주만 이 대화 동안 다시 묻지 않는다. */
+    var riskSession = !!(data.allow_for_risk_session && data.risk_session_label);
+    if (riskSession) sessionAllowLabel = String(data.risk_session_label);
+    var canSession = !!(data.allow_for_session || riskSession);
+    var scopeNote = riskSession ? String(data.risk_session_label) : (scopeText || "이 대화에서 허용한 동작");
     card.innerHTML =
       '<div class="card-head">' + H().ph(copy.icon || "shield-check") + '<span class="card-question"></span></div>' +
       (hasFile
@@ -1956,28 +1970,29 @@ window.BroccoliViews = window.BroccoliViews || {};
       '<div class="card-actions card-actions-approval">' +
       '<button class="btn ghost" type="button" data-act="reject">취소</button>' +
       '<button class="btn primary" type="button" data-act="approve"></button>' +
-      (data.allow_for_session
-        ? '<button class="btn session-allow-btn" type="button" data-act="approve-session">이 대화에서 자동 허용</button>'
+      (canSession
+        ? '<button class="btn session-allow-btn" type="button" data-act="approve-session">' + H().esc(sessionAllowLabel) + '</button>'
         : '') +
       '</div>' +
-      (data.allow_for_session
-        ? '<div class="card-scope-label">적용 범위: ' + H().esc(data.session_scope_label || "이 대화에서 허용한 동작") + '</div>'
+      (canSession
+        ? '<div class="card-scope-label">적용 범위: ' + H().esc(scopeNote) + '</div>'
         : '') +
       '<div class="card-meta"><span class="card-timer" role="status"></span>' +
-      '<span class="card-once-hint">한 번만 허용 · 다음에 또 물어봐요</span></div>' +
+      '<span class="card-once-hint">이번 한 번만 실행해요</span></div>' +
       (hasAdvanced
-        ? '<details class="card-advanced"><summary>고급 승인 옵션</summary>' +
+        ? '<details class="card-advanced"><summary>다음에도 묻지 않기(고급)</summary>' +
           (data.allow_for_always
-            ? '<label class="card-check"><input type="checkbox" data-act="always-allow" /> 앞으로 항상 허용 (설정에서 지울 수 있어요)</label>'
+            ? '<label class="card-check"><input type="checkbox" data-act="always-allow" /> 다음에도 묻지 않기 (설정에서 지울 수 있어요)</label>'
             : '') +
           (data.allow_for_prefix
-            ? '<label class="card-check"><input type="checkbox" data-act="prefix-allow" /> "' + H().esc(data.prefix_token || "") + '" 로 시작하는 읽기 명령도 앞으로 항상 허용</label>'
+            ? '<label class="card-check"><input type="checkbox" data-act="prefix-allow" /> "' + H().esc(data.prefix_token || "") + '" 로 시작하는 읽기 명령도 다음에도 묻지 않기</label>'
             : '') +
-          '<div class="card-advanced-meta"><span class="card-tool-meta"></span>' +
+          '<div class="card-advanced-meta"' + (isDevMode ? '' : ' hidden') + '><span class="card-tool-meta"></span>' +
           '<pre class="card-args"></pre></div></details>'
         : '');
     card.querySelector(".card-question").textContent = copy.question;
-    card.querySelector('[data-act="approve"]').textContent = copy.action;
+    card.querySelector('[data-act="approve"]').textContent = (riskSession && data.risk_category_label)
+      ? String(data.risk_category_label) + " 승인" : copy.action;
     if (hasFile) {
       card.querySelector(".card-file").textContent = copy.file;
       card.querySelector(".card-dir").textContent = copy.dir;
@@ -2010,15 +2025,13 @@ window.BroccoliViews = window.BroccoliViews || {};
       if (!isFinite(expires)) { timerEl.textContent = ""; return; }
       var left = Math.round((expires - Date.now()) / 1000);
       if (left <= 0) {
-        timerEl.textContent = "승인 시간이 지났어요. 이 실행은 곧 취소돼요.";
+        timerEl.textContent = "시간이 지나서 이 작업은 취소돼요.";
         approveBtn.disabled = true; rejectBtn.disabled = true;
         clearInterval(timer);
         return;
       }
-      /* 5분 미응답 자동 취소 안내도 문장으로 — 60초 미만일 때만 초 단위 숫자 */
-      timerEl.textContent = left < 60
-        ? left + "초 안에 답하지 않으면 안전하게 취소돼요"
-        : Math.ceil(left / 60) + "분 안에 답하지 않으면 안전하게 취소돼요";
+      /* 확인을 기다리는 시간 안내 — 몇 분 남았는지 문장으로 알려 준다 */
+      timerEl.textContent = Math.max(1, Math.ceil(left / 60)) + "분 안에 누르지 않으면 이 작업은 취소돼요";
     }
     tick();
     timer = setInterval(tick, 1000);
@@ -2086,8 +2099,11 @@ window.BroccoliViews = window.BroccoliViews || {};
         card.remove();  /* v0.5.6: 성공 응답 즉시 카드 제거 */
         if (decision === "approved") {
           mergeApprovalBadge(runId, data.tool_call_id, "승인됐어요",
-            "승인됐어요" + (autoSession ? " · 이 대화 자동 허용" : " · 이번만") +
-            (autoSession && data.session_scope_label ? " · 범위: " + data.session_scope_label : ""),
+            autoSession
+              ? (riskSession
+                ? ("승인됐어요 · " + String(data.risk_session_label || ""))
+                : ("승인됐어요 · " + (isSiteScope ? "이 사이트는" : "이 폴더는") + " 이 대화 동안 다시 묻지 않기"))
+              : ("승인됐어요 · " + (riskSession ? String(data.risk_category_label || copy.action) : copy.action) + " 1회 승인"),
             data.approval_id);
           if (autoSession) updateSessionAllowChip();
         }
@@ -2178,18 +2194,18 @@ window.BroccoliViews = window.BroccoliViews || {};
     var card = document.createElement("div");
     card.className = "card takeover-card" + (twoFa ? " takeover-2fa" : "");
     card.setAttribute("role", "alertdialog");
-    card.setAttribute("aria-label", twoFa ? "휴대폰 2단계 인증 승인 대기" : "브라우저에서 직접 해 주세요");
+    card.setAttribute("aria-label", twoFa ? "휴대폰 2단계 인증 승인 대기" : "브라우저에서 직접 마무리해 주세요");
     card.setAttribute("data-takeover-run", runId);
     if (eventId) card.setAttribute("data-takeover-event", String(eventId));
     card.innerHTML =
-      '<div class="card-head">' + H().ph("chat-teardrop-text") + (twoFa ? '휴대폰에서 2단계 인증을 승인해 주세요' : '브라우저에서 직접 해 주세요') + '</div>' +
+      '<div class="card-head">' + H().ph("chat-teardrop-text") + (twoFa ? '휴대폰에서 2단계 인증을 승인해 주세요' : '브라우저에서 직접 마무리해 주세요') + '</div>' +
       '<div class="card-summary"></div>' +
       '<div class="card-meta takeover-expect"></div>' +
       '<picture class="takeover-shot" hidden><img alt="브라우저 화면" /></picture>' +
       '<div class="card-meta takeover-site"></div>' +
       '<div class="card-actions">' +
       '<button class="btn ghost" type="button" data-act="takeover-cancel">취소</button>' +
-      '<button class="btn primary" type="button" data-act="takeover-done">' + (twoFa ? '인증 완료 · 계속 진행' : '조작 완료 · 계속 진행') + '</button>' +
+      '<button class="btn primary" type="button" data-act="takeover-done">' + (twoFa ? '인증 완료 · 계속 진행' : '다 했어요 · 계속하기') + '</button>' +
       '</div>';
     card.querySelector(".card-summary").textContent = twoFa ? TAKEOVER_2FA_TEXT : (data.reason || "브라우저에서 직접 확인해 주세요.");
     var expectEl = card.querySelector(".takeover-expect");
@@ -2222,7 +2238,7 @@ window.BroccoliViews = window.BroccoliViews || {};
         .then(function () {
           markInputCardHandled(eventId);
           card.remove();
-          appendBubble("user", twoFa ? "인증 완료 · 계속 진행" : "조작 완료 · 계속 진행");
+          appendBubble("user", twoFa ? "인증 완료 · 계속 진행" : "다 했어요 · 계속하기");
           addChip(twoFa ? "2단계 인증 승인 확인" : "브라우저 조작을 마쳤어요", "ok", "check");
           releaseApprovalNotices(runId);
           setBusy(true);
@@ -2665,7 +2681,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     if (goalBtn) {
       goalBtn.classList.toggle("active", !!composer.goalOn);
       goalBtn.setAttribute("aria-pressed", composer.goalOn ? "true" : "false");
-      goalBtn.title = composer.goalOn ? "자율 목표 모드 켜짐: 눌러서 끄기" : "자율 목표 모드: 승인 없이 여러 번 이어서 실행해요 (요금 주의)";
+      goalBtn.title = composer.goalOn ? "알아서 끝까지 모드 켜짐: 눌러서 끄기" : "알아서 끝까지 모드: 확인 없이 여러 번 이어서 실행해요 (요금 주의)";
     }
   }
 

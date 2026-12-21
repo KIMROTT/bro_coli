@@ -90,6 +90,9 @@ def test_v070_tool_groups_hints_and_static_prefix_independent_of_goal_and_loaded
     assert infer_tool_groups(GREETING) == []
     assert infer_tool_groups("파일 목록 보여줘") == ["fs"]
     assert "browser" in infer_tool_groups("브라우저로 네이버 로그인해줘")
+    for hint in ("메일 확인해줘", "본인인증 하자", "간편인증으로 로그인", "공동인증서로 로그인",
+                 "정부24 신청", "홈택스 들어가서 확인", "위택스 접속", "네이버 로그인 해줘"):
+        assert "browser" in infer_tool_groups(hint), hint
     assert "hwpx" in infer_tool_groups("이 hwpx 양식 좀 채워줘")
     assert tool_group_of("fs_list") == "fs" and tool_group_of("browser_open") == "browser"
     assert tool_group_of("tool_load") is None and tool_group_of("skill_search") is None

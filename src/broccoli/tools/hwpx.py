@@ -21,14 +21,15 @@ from ..db import repo
 from . import fs
 from .base import ToolContext, ToolError, ToolSpec, register
 
-TOOL_NAMES = ("hwpx_read", "hwpx_check", "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense")
+TOOL_NAMES = ("hwpx_read", "hwpx_check", "hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch")
 READ_TOOL_NAMES = ("hwpx_read", "hwpx_check")
-WRITE_TOOL_NAMES = ("hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense")
+WRITE_TOOL_NAMES = ("hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch")
 TEMPLATE_NAMES = ("gongmun", "report", "plan", "minutes")
 TEMPLATE_LABELS = {"gongmun": "공문서(기안·시행문)", "report": "보고서", "plan": "계획서", "minutes": "회의록"}
 CHECK_NAMES = ("structure", "official", "hierarchy", "weekday", "amount", "residue", "pii", "blank")
 MAX_ISSUES = 100
 MAX_OUTPUT_NAME = 120
+MAX_EXPENSE_BATCH = 20
 
 
 # ── 도우미 ──────────────────────────────────────────────────
@@ -170,6 +171,174 @@ def _parse_plan(raw) -> dict:
         if isinstance(data, dict):
             return data
     raise ToolError("plan 은 hwpx.document_plan.v1 JSON 객체여야 해요.")
+
+
+def _expense_items(data: dict) -> list[dict]:
+    items = data.get("items") or data.get("항목") or data.get("품목") or []
+    if isinstance(items, dict):
+        items = [items]
+    return [it for it in items if isinstance(it, dict)] if isinstance(items, list) else []
+
+
+def _item_amount(it: dict) -> int | None:
+    amt = it.get("amount") or it.get("금액")
+    if amt in (None, ""):
+        try:
+            amt = int(float(str(it.get("qty") or it.get("수량") or 1))) * int(
+                float(str(it.get("unit_price") or it.get("단가") or 0).replace(",", "")))
+        except (TypeError, ValueError):
+            return None
+    try:
+        return int(float(str(amt).replace(",", "").replace("원", "").strip()))
+    except (TypeError, ValueError):
+        return None
+
+
+def _expense_problems(data: dict) -> list[str]:
+    """v0.8.0: 승인 카드 전에 확인할 지출 내역 문제 — 품목 이름·거래처·합계==항목합."""
+    problems: list[str] = []
+    vendor = str(data.get("vendor") or data.get("거래처") or data.get("상호") or "").strip()
+    if not vendor:
+        problems.append("거래처(vendor)가 비어 있어요.")
+    items = _expense_items(data)
+    if not items:
+        problems.append("품목(items)이 비어 있어요.")
+    item_total = 0
+    any_amount = False
+    for idx, it in enumerate(items, 1):
+        name = str(it.get("name") or it.get("품목") or it.get("품목명") or "").strip()
+        if not name:
+            problems.append(f"{idx}번째 품목 이름(name)이 비어 있어요.")
+        amt = _item_amount(it)
+        if amt is None:
+            problems.append(f"품목 '{name or idx}'의 금액을 계산할 수 없어요.")
+        else:
+            item_total += amt
+            any_amount = True
+    raw_total = data.get("amount")
+    if raw_total in (None, ""):
+        raw_total = data.get("합계")
+    if raw_total in (None, ""):
+        raw_total = data.get("금액")
+    if raw_total not in (None, ""):
+        try:
+            declared = int(float(str(raw_total).replace(",", "").replace("원", "").strip()))
+        except (TypeError, ValueError):
+            problems.append("합계 금액을 숫자로 읽을 수 없어요.")
+        else:
+            if any_amount and declared != item_total:
+                problems.append(f"합계 금액이 항목 합계와 달라요(합계 {declared:,}원 ≠ 항목 합 {item_total:,}원).")
+    return problems
+
+
+def _validate_expense_docs(args: dict) -> list[dict]:
+    """hwpx_expense_batch 의 docs=[{output, format, data}] 검증 — 최대 20건."""
+    docs = (args or {}).get("docs")
+    if not isinstance(docs, list) or not docs:
+        raise ToolError("docs 는 [{output, format, data}] 배열(1~20건)이어야 해요.")
+    if len(docs) > MAX_EXPENSE_BATCH:
+        raise ToolError(f"한 번에 만들 수 있는 지출 문서는 최대 {MAX_EXPENSE_BATCH}건이에요.")
+    out: list[dict] = []
+    for idx, doc in enumerate(docs, 1):
+        if not isinstance(doc, dict):
+            raise ToolError(f"{idx}번째 항목은 {{output, format, data}} 객체여야 해요.")
+        output = str(doc.get("output") or "").strip()
+        if not output:
+            raise ToolError(f"{idx}번째 문서의 저장할 파일 경로(output)가 비어 있어요.")
+        fmt = str(doc.get("format") or "").strip().lower()
+        if not fmt:
+            fmt = "xlsx" if output.lower().endswith(".xlsx") else "hwpx"
+        if fmt not in hwpx_engine.EXPENSE_FORMATS:
+            raise ToolError(f"{idx}번째 문서의 format 은 'hwpx' 또는 'xlsx' 중 하나여야 해요.")
+        data = _parse_expense_data(doc)
+        out.append({"output": output, "format": fmt, "data": data})
+    return out
+
+
+# ── 승인 전 사전 검증(v0.8.0) ────────────────────────────────
+def _precheck_fill(args: dict, ctx: ToolContext) -> None:
+    source = fs.resolve_path(ctx, str(args.get("path") or ""), must_exist=True)
+    if source.is_dir():
+        raise ToolError("폴더가 아니라 한글 문서(.hwpx) 양식 파일 경로를 주세요.")
+    _validate_values(args.get("values"))
+    _validate_cells(args.get("cells"))
+    target = fs.resolve_path(ctx, str(args.get("output") or ""), write=True)
+    if target.exists() and target.is_dir():
+        raise ToolError(f"폴더에는 저장할 수 없어요 — 파일 이름을 붙여 주세요: {target.name}", "permanent")
+    if target == source and not _created_by_this_run(ctx, source):
+        raise ToolError("원본 파일에 덮어쓸 수 없어요 — 다른 이름(output)으로 저장해 주세요.", "policy")
+
+
+def _precheck_create(args: dict, ctx: ToolContext) -> None:
+    mode_keys = [k for k in ("template", "markdown", "plan") if args.get(k) not in (None, "")]
+    if len(mode_keys) != 1:
+        raise ToolError("template(표준 템플릿)·markdown(Markdown 원고)·plan(document_plan) 중 "
+                        "정확히 하나만 지정해 주세요.")
+    mode = mode_keys[0]
+    if mode == "template":
+        _resolve_template(ctx, args.get("template"))
+        _validate_values(args.get("values"))
+    elif mode == "markdown":
+        if not str(args.get("markdown") or "").strip():
+            raise ToolError("markdown 원고가 비어 있어요.")
+    else:
+        _parse_plan(args.get("plan"))
+    target = fs.resolve_path(ctx, str(args.get("output") or ""), write=True)
+    if target.exists() and target.is_dir():
+        raise ToolError(f"폴더에는 저장할 수 없어요 — 파일 이름을 붙여 주세요: {target.name}", "permanent")
+
+
+def _precheck_expense(args: dict, ctx: ToolContext) -> None:
+    out = str(args.get("output") or "").strip()
+    if not out:
+        raise ToolError("저장할 파일 경로(output)를 적어 주세요.")
+    fmt = str(args.get("format") or "").strip().lower()
+    if not fmt:
+        fmt = "xlsx" if out.lower().endswith(".xlsx") else "hwpx"
+    if fmt not in hwpx_engine.EXPENSE_FORMATS:
+        raise ToolError("format 은 'hwpx' 또는 'xlsx' 중 하나여야 해요.")
+    fs.resolve_path(ctx, out, write=True)
+    data = _parse_expense_data(args)
+    problems = _expense_problems(data)
+    if problems:
+        raise ToolError("지출 문서를 만들기 전에 확인이 필요해요: " + " ".join(problems))
+    warnings = _expense_ocr_warnings(data, ctx)
+    if warnings:
+        raise ToolError(" ".join(warnings))
+
+
+def _precheck_expense_batch(args: dict, ctx: ToolContext) -> None:
+    docs = _validate_expense_docs(args)
+    for idx, doc in enumerate(docs, 1):
+        try:
+            _precheck_expense(doc, ctx)
+        except ToolError as exc:
+            raise ToolError(f"{idx}번째 문서: {exc.message}", exc.error_class) from None
+
+
+def _precheck_dispatch(args: dict, ctx: ToolContext) -> None:
+    """docs 가 있으면 묶음, 아니면 단건 지출 문서로 검사(공용 핸들러)."""
+    if isinstance((args or {}).get("docs"), list):
+        _precheck_expense_batch(args, ctx)
+    else:
+        _precheck_expense(args, ctx)
+
+
+def _hwpx_expense_batch(args: dict, ctx: ToolContext) -> dict:
+    """여러 장의 영수증 지출 문서를 한 번의 승인 카드(1장)로 만든다 — 최대 20건."""
+    docs = _validate_expense_docs(args)
+    results: list[dict] = []
+    for doc in docs:
+        res = _hwpx_expense({"output": doc["output"], "format": doc["format"], "data": doc["data"]}, ctx)
+        results.append({
+            "output": res.get("output"), "requested_output": res.get("requested_output"),
+            "format": res.get("format"), "vendor": res.get("vendor"), "total": res.get("total"),
+            "items": res.get("items"), "ok": res.get("ok"), "check": res.get("check"),
+            **({"ocr_warnings": res.get("ocr_warnings")} if res.get("ocr_warnings") else {}),
+        })
+    return {"ok": True, "count": len(results), "docs": results,
+            "outputs": [r["output"] for r in results if r.get("output")],
+            "total": sum(int(r.get("total") or 0) for r in results)}
 
 
 # ── 도구 핸들러 ─────────────────────────────────────────────
@@ -673,6 +842,28 @@ def _preview_expense(args: dict, ctx: ToolContext) -> str:
     return "\n".join(lines)[:2000]
 
 
+def _preview_expense_batch(args: dict, ctx: ToolContext) -> str:
+    """v0.8.0: 지출 문서 묶음 승인 카드 미리보기 — 표 1장(파일명·거래처·금액·합계·총 N건)."""
+    try:
+        docs = _validate_expense_docs(args)
+    except ToolError as exc:
+        return f"지출 문서 묶음 만들기\n- {exc.message}"[:2000]
+    lines = [f"지출 문서 {len(docs)}건 만들기 (승인 카드 1장)",
+             "| # | 파일명 | 거래처 | 금액 | 합계 |",
+             "|---|---|---|---|---|"]
+    grand = 0
+    for idx, doc in enumerate(docs, 1):
+        data = doc["data"]
+        vendor = str(data.get("vendor") or data.get("거래처") or data.get("상호") or "").strip()
+        total = int(_expense_total_amount(data) or 0)
+        grand += total
+        lines.append(f"| {idx} | {Path(doc['output']).name[:40]} | {vendor[:30] or '-'} | {total:,}원 | {grand:,}원 |")
+    lines.append(f"- 총 {len(docs)}건 · 전체 합계 {grand:,}원")
+    lines.append("- 영수증 여러 장은 이 카드 한 장으로 한 번에 확인받아요.")
+    lines.append("- 브로콜리 안에서 바로 만들어요(파이썬 설치·pip 불필요). 원본은 그대로 둬요.")
+    return "\n".join(lines)[:2000]
+
+
 # ── 등록 ────────────────────────────────────────────────────
 def _register() -> None:
     register(ToolSpec(
@@ -719,6 +910,7 @@ def _register() -> None:
             "allow_fuzzy": {"type": "boolean"},
         }, "required": ["path", "output"]},
         side_effect="write", handler=_hwpx_fill, idempotent=False, preview=_preview_fill,
+        precheck=_precheck_fill,
         summarize=lambda a: (f"한글 양식 채우기: {str(a.get('path') or '')[-40:]} → "
                              f"{str(a.get('output') or '')[-40:]}"),
     ))
@@ -743,6 +935,7 @@ def _register() -> None:
             "allow_fuzzy": {"type": "boolean"},
         }, "required": ["output"]},
         side_effect="write", handler=_hwpx_create, idempotent=False, preview=_preview_create,
+        precheck=_precheck_create,
         summarize=lambda a: (f"한글 문서 만들기({next((k for k in ('template', 'markdown', 'plan') if a.get(k) not in (None, '')), '?')}): "
                              f"{str(a.get('output') or '')[-50:]}"),
     ))
@@ -771,8 +964,21 @@ def _register() -> None:
             "data": {"type": "object"},
         }, "required": ["output", "data"]},
         side_effect="write", handler=_hwpx_expense, idempotent=False, preview=_preview_expense,
+        precheck=_precheck_expense,
         summarize=lambda a: (f"지출 문서 만들기({'xlsx' if str(a.get('format') or '').lower() == 'xlsx' else 'hwpx'}): "
                              f"{str(a.get('output') or '')[-50:]}"),
+    ))
+    register(ToolSpec(
+        name="hwpx_expense_batch",
+        description="영수증·거래 내역 여러 건으로 지출결의서(.hwpx)·엑셀 품의서(.xlsx)를 한 번에 만든다 — "
+                    "docs=[{output, format, data}, ...] 최대 20건, 승인 카드 1장. 각 doc의 data 형식은 hwpx_expense와 같다. "
+                    "품목 이름·거래처·합계(항목 합)가 맞지 않거나 OCR 원문과 다른 값이면 만들지 않는다.",
+        input_schema={"type": "object", "properties": {
+            "docs": {"type": "array"},
+        }, "required": ["docs"]},
+        side_effect="write", handler=_hwpx_expense_batch, idempotent=False, preview=_preview_expense_batch,
+        precheck=_precheck_expense_batch,
+        summarize=lambda a: f"지출 문서 묶음 만들기: {len(a.get('docs') or []) if isinstance(a.get('docs'), list) else 0}건",
     ))
 
 
@@ -780,4 +986,5 @@ _register()
 
 __all__ = [
     "TOOL_NAMES", "READ_TOOL_NAMES", "WRITE_TOOL_NAMES", "TEMPLATE_NAMES", "TEMPLATE_LABELS", "CHECK_NAMES",
+    "MAX_EXPENSE_BATCH",
 ]

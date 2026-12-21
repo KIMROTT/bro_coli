@@ -24,8 +24,10 @@ def _css() -> str:
 def test_index_loads_vault_ux_before_screen_scripts(client):
     index = client.get("/").text
     assert '<script src="/vault_ux.js' in index
+    # v0.8.0: settings.js 는 첫 화면에서 빼고 설정에 들어갈 때 지연 로드한다.
+    assert 'src="/settings.js' not in index
     vault_at = index.index('src="/vault_ux.js')
-    for later in ("/chat.js", "/settings.js", "/onboarding.js", "/gemini_wizard.js", "/app.js"):
+    for later in ("/chat.js", "/onboarding.js", "/gemini_wizard.js", "/app.js"):
         assert vault_at < index.index(f'src="{later}'), later
     assert client.get("/vault_ux.js").status_code == 200
 

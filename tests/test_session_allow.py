@@ -126,6 +126,46 @@ def test_check_with_session_allow_and_store(tmp_path):
         policy.clear_session_allow()
 
 
+# ── v0.8.0 회귀: smart 모드도 세션·영구 허용을 적용한다 ──────────────
+def test_smart_mode_honors_session_and_persistent_allow_but_not_protected_or_outside(tmp_path):
+    from broccoli.config import Settings
+    from broccoli.db.migrate import init_db
+
+    work, other, outside = tmp_path / "work", tmp_path / "other", tmp_path / "outside"
+    for folder in (work, other, outside):
+        folder.mkdir()
+    policy.clear_session_allow()
+    try:
+        target = work / "sub" / "a.txt"
+        key = policy.session_scope("fs_write", {"path": str(target)})
+        assert key
+        policy.remember_session_allow("s-smart", key)
+        allow = policy.session_allow_for("s-smart")
+        # 같은 부모 폴더(session_scope)는 smart 에서도 통과
+        assert policy.check("fs_write", {"path": str(work / "sub" / "b.txt")}, mode="smart",
+                            session_allow=allow)[0] == policy.VERDICT_ALLOW
+        # 허용 폴더 전체 범위(fs_edit:allowed_roots)도 통과
+        policy.remember_session_allow("s-smart", "fs_edit:allowed_roots")
+        allow = policy.session_allow_for("s-smart")
+        assert policy.check("fs_write", {"path": str(other / "c.txt")}, mode="smart",
+                            allowed_folders=[str(work), str(other)], session_allow=allow)[0] == policy.VERDICT_ALLOW
+        # 허용 폴더 밖·보호 파일은 여전히 승인
+        assert policy.check("fs_write", {"path": str(outside / "d.txt")}, mode="smart",
+                            allowed_folders=[str(work), str(other)], session_allow=allow)[0] == policy.VERDICT_APPROVAL
+        s = Settings(data_dir=tmp_path / "data", token="t")
+        init_db(s.db_path)
+        prot = policy.protected_spec(s)
+        assert policy.check("fs_write", {"path": str(s.data_dir / "SOUL.md")}, mode="smart",
+                            allowed_folders=[str(s.data_dir)], session_allow=allow, protected=prot)[0] == policy.VERDICT_DENY
+        # persistent_allow 도 smart 에서 통과
+        pkey = policy.persistent_scope("fs_write", {"path": str(outside / "p.txt")})
+        assert pkey
+        assert policy.check("fs_write", {"path": str(outside / "q.txt")}, mode="smart",
+                            persistent_allow=[pkey])[0] == policy.VERDICT_ALLOW
+    finally:
+        policy.clear_session_allow()
+
+
 # ── 실행기 통합 ──────────────────────────────────────────────
 def test_allow_for_session_skips_cards_across_allowed_folders(client, auth, fake_llm, tmp_path, settings):
     """D3: [이 대화에서 자동 허용]은 허용 폴더 안 파일 수정 전체(fs_write·fs_mkdir 등)를 기억한다."""

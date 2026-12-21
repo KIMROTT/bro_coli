@@ -198,7 +198,7 @@ def test_ui_v0_4_static_guards(client):
     for needle in ["result-files", "파일 열기", "폴더 열기", "/api/system/open",
                    "auto-save-line", "noteAutoSave", "자동 저장",
                    "addPathRefs", "broccoliOnNativeDrop", "첨부한 로컬 경로",
-                   "showAllowFolderCard", "allow_folder", "이 폴더 허용하고 계속", "/allow-folder",
+                   "showAllowFolderCard", "allow_folder", "이 폴더 맡기고 계속", "/allow-folder",
                    "showContinueNote", "이어서 계속 진행", "/continue", "continue-card",
                    "session_id", "approval_id"]:
         assert needle in chat, needle
@@ -207,7 +207,7 @@ def test_ui_v0_4_static_guards(client):
     for needle in ["applyPendingNav", "handlePendingNav", "/api/system/pending-nav", "__broccoliFocusJob"]:
         assert needle in app, needle
     settings_js = client.get("/settings.js").text
-    for needle in ["스마트(기본)", "agent.max_steps", "턴당 최대 단계 수", "auxiliary.approval_judge"]:
+    for needle in ["알아서 하되 되돌리기 어려운 것만 확인(추천)", "agent.max_steps", "턴당 최대 단계 수", "auxiliary.approval_judge"]:
         assert needle in settings_js, needle
     style = client.get("/style.css").text
     for sel in [".result-files", ".auto-save-line", ".allow-folder-card", ".continue-card", ".bc-modal-overlay", ".attach-chip.path"]:

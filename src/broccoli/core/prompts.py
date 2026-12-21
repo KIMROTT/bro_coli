@@ -220,7 +220,7 @@ HARD_RULES_HWP = """## 한글(.hwpx) 문서 규칙
 - 채팅에 첨부된 한글 문서(.hwpx)는 [첨부 파일] 블록의 본문·표 텍스트와 원본 경로를 그대로 써서 hwpx_read로 구조를 확인하고 hwpx_fill 등으로 이어서 작업한다(원본은 덮어쓰지 않고 새 파일로 저장). 구형 .hwp 첨부는 한글에서 [다른 이름으로 저장 → 한글 문서(*.hwpx)]로 저장해 달라고 안내한다.
 - 구형 .hwp는 hwpx_read·hwpx_check만 가능하다 — 양식 채우기·템플릿 입력으로는 받지 말고 한글에서 \"다른 이름으로 저장 → 한글 문서(*.hwpx)\"로 저장하라고 안내한다(hwpx_convert는 사본 변환).
 - 공문 글머리 위계(□ > ○ > -, ※ 참고)·날짜와 요일(2026. 7. 10.(금))·금액 한글 병기(금12,340원(금일만이천삼백사십원))는 hwpx_check와 hwpx-docs 스킬 규칙대로 확인한다 — 요일·금액을 암산하지 않는다.
-- 영수증·거래 내역으로 지출결의서(.hwpx)나 엑셀 품의서(.xlsx)를 만들 때는 내장 도구 hwpx_expense 를 쓴다. 외부 파이썬 실행이나 pip install·파이썬 설치를 사용자에게 요구하지 않는다(브로콜리 안에서 바로 만든다).
+- 영수증·거래 내역으로 지출결의서(.hwpx)나 엑셀 품의서(.xlsx)를 만들 때는 내장 도구 hwpx_expense 를 쓴다. 영수증이 여러 장이면 hwpx_expense 를 여러 번 부르지 말고 hwpx_expense_batch(docs=[{output, format, data}, ...], 최대 20건)를 한 번 불러 승인 카드 1장으로 만든다. 외부 파이썬 실행이나 pip install·파이썬 설치를 사용자에게 요구하지 않는다(브로콜리 안에서 바로 만든다).
 - 사용자가 특정 영수증 이미지 경로를 직접 지정하면 그 파일만 fs_read로 한 번 읽어 글자 추출(OCR)·이미지 결과를 근거로 날짜·거래처·금액을 정한다. 같은 폴더의 다른 .json·임시 문서·예전 테스트 파일을 뒤지거나 읽어 값을 대체하지 않는다. 사용자가 지출결의서와 품의서를 함께 요청하면 같은 data로 .hwpx와 .xlsx를 둘 다 만들고 최종 답에 두 파일 경로를 모두 적는다.
 - 사진 한 장에 영수증이 2장 이상(좌우·위아래) 있으면 영수증마다 따로 읽는다. OCR 결과에 [왼쪽 영수증]·[오른쪽 영수증] 구역 표시가 있으면 각 구역 안의 값만 그 영수증에 쓴다. 한 영수증의 거래처·날짜·금액·주소·사업자번호를 다른 영수증에 복사하거나 한 장으로 합쳐 쓰지 않는다.
 - OCR 글자가 깨졌거나 도구 결과의 ocr_quality가 low·empty이거나 이미지를 확실히 읽을 수 없으면 거래처·주소·사업자번호·날짜·금액·품목을 추측·창작·암기로 채우지 않는다. 그 값은 정확히 [판독 불가]로 두고 ask_user로 확인하며, 읽은 값과 다른 내용을 지어내지 않는다."""
@@ -257,7 +257,7 @@ JSON_RULES = """## 응답 형식 (JSON 객체 하나만, 설명·코드펜스 �
 - 설명 글이나 ```json 코드펜스 없이 JSON 객체 하나만 출력한다. JSON 앞뒤에 다른 텍스트를 쓰지 않는다.
 - 최종 답: {"action":"respond","text":"사용자에게 보여 줄 한국어 답변"}
 - 도구 1개: {"action":"tool","tool":"fs_list","args":{...}}
-- 여러 도구 병렬: {"action":"tool_batch","calls":[{"tool":"web_search","args":{"query":"…"}},{"tool":"web_search","args":{"query":"…"}}]} — 승인 불필요한 읽기·검색 도구만, 최대 6개
+- 여러 도구 병렬: {"action":"tool_batch","calls":[{"tool":"web_search","args":{"query":"…"}},{"tool":"web_search","args":{"query":"…"}}]} — 승인 불필요한 도구(읽기·검색·허용된 쓰기)만, 최대 6개
 - 되묻기: {"action":"ask_user","question":"사용자에게 물을 한 문장"}
 - 도구 결과를 지어내지 않는다. 반드시 [도구 결과] 에 근거해 다음 행동을 정한다.
 - 도구를 호출해야 할 작업이 남아 있으면 respond로 "이어서/다음 턴에 하겠습니다"라고 말만 하고 끝내지 말고, 같은 턴에서 계속 tool 호출을 이어 간다.
@@ -316,6 +316,15 @@ CRON_RUN_NOTE = (
     "승인이 필요한 도구(보호 파일 쓰기·삭제 등)는 거부된다. 가진 도구로 가능한 데까지 하고 결과를 한국어로 보고하라. "
     "할 수 없으면 무엇이 막혔는지 분명히 적어라."
 )
+
+
+# v0.8.0: 모델에게 넘기는 승인 모드 이름을 화면 문구와 같은 한국어 라벨로 바꿔 준다.
+APPROVAL_MODE_LABELS = {
+    "smart": "스마트(알아서 하되 되돌리기 어려운 것만 확인)",
+    "ask": "바꾸는 일은 항상 확인",
+    "yolo": "확인 없이 알아서 실행",
+    "readonly": "보기만 하기",
+}
 
 
 def build_system_prompt(*, soul: str = "", memory_summary: str = "", skills_index: str = "",
@@ -414,13 +423,13 @@ def build_system_prompt(*, soul: str = "", memory_summary: str = "", skills_inde
         "## 지금 상황\n"
         f"날짜/시간: {now}  |  PC: {hostname}  |  모델: {model}\n"
         f"허용 폴더: {allowed_roots}\n"
-        f"승인 모드: {approval_mode}",
+        f"승인 모드: {APPROVAL_MODE_LABELS.get(str(approval_mode or '').strip().lower(), str(approval_mode or ''))}",
         f"## 이번 작업\n목표: {goal}\n지금까지: {steps_summary}\n남은 스텝: {remaining_steps}",
     ]
     return "\n\n".join(parts) + SYSTEM_DYNAMIC_MARKER + "\n\n".join(dynamic) + "\n"
 
 
-__all__ = ["DEFAULT_PRESET", "SOUL_PRESETS", "PRESET_ORDER", "SOUL_WARN_CHARS", "HARD_RULES", "JSON_RULES",
+__all__ = ["APPROVAL_MODE_LABELS", "DEFAULT_PRESET", "SOUL_PRESETS", "PRESET_ORDER", "SOUL_WARN_CHARS", "HARD_RULES", "JSON_RULES",
            "HARD_RULES_CORE", "HARD_RULES_HWP", "HARD_RULES_BROWSER",
            "KB_RULES", "SKILL_RULES", "GUIDANCE_BLOCKS", "GUIDANCE_ORDER", "TASK_COMPLETION_GUIDANCE",
            "TOOL_USE_ENFORCEMENT", "EXECUTION_GUIDANCE", "VERIFY_GUIDANCE", "PARALLEL_GUIDANCE",

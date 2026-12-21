@@ -435,14 +435,16 @@ window.BroccoliViews = window.BroccoliViews || {};
 
     var html = [];
     html.push('<div class="panel">');
-    html.push('<div class="field"><span class="field-label">승인 모드</span>' +
-      seg("approval_mode", [{ value: "smart", label: "스마트(기본)" }, { value: "ask", label: "항상 묻기" }, { value: "yolo", label: "자율 실행" }, { value: "readonly", label: "읽기 전용" }], (mode === "approve" ? "ask" : mode === "autonomy" ? "yolo" : mode)) +
-      '<p class="field-hint">스마트(기본): 읽기·정리(허용 폴더 안 이동)는 바로, 새로 쓰거나 삭제·외부 전송은 먼저 확인해요. 허용된 읽기 명령은 바로 실행하고 나머지 터미널 명령만 보조 판정/승인을 거쳐요(삭제·외부 전송·보호 파일은 항상 사람 승인). 항상 묻기: 쓰기·터미널마다 승인 카드. 자율 실행: 허용 범위를 묻지 않고 실행해요(삭제·절대 차단은 유지). 읽기 전용: 쓰기·삭제·터미널을 막아요.</p></div>');
+    html.push('<div class="field"><span class="field-label">언제 물어볼까요?</span>' +
+      seg("approval_mode", [{ value: "smart", label: "알아서 하되 되돌리기 어려운 것만 확인(추천)" }, { value: "ask", label: "바꾸는 일은 항상 확인" }, { value: "yolo", label: "확인 없이 알아서 실행" }, { value: "readonly", label: "보기만 하기" }], (mode === "approve" ? "ask" : mode === "autonomy" ? "yolo" : mode)) +
+      '<p class="field-hint">추천: 읽기·정리는 바로 하고, 새로 쓰거나 삭제·외부 전송처럼 되돌리기 어려운 일만 먼저 확인해요.<br>' +
+      '바꾸는 일은 항상 확인: 파일을 쓰거나 명령을 돌릴 때마다 먼저 여쭤봐요.<br>' +
+      '확인 없이 알아서 실행: 묻지 않고 실행해요. 삭제·외부 전송·보호한 파일은 그대로 막혀요. 보기만 하기: 파일을 바꾸거나 명령을 돌리지 않아요.</p></div>');
 
-    html.push('<div class="field"><label for="set-ttl">승인 카드 만료 시간</label><div class="field-row">' +
+    html.push('<div class="field"><label for="set-ttl">확인을 기다리는 시간</label><div class="field-row">' +
       '<select class="input" id="set-ttl" style="max-width:200px">' + ttlOptions.map(function (sec) {
         return '<option value="' + sec + '"' + (sec === ttl ? " selected" : "") + '>' + (sec >= 60 ? (sec / 60) + "분" : sec + "초") + ' (' + sec + '초)</option>';
-      }).join("") + '</select><span class="field-hint">시간이 지나면 승인 카드가 취소돼요.</span></div></div>');
+      }).join("") + '</select><span class="field-hint">시간이 지나면 기다리던 확인을 접고 작업을 취소해요.</span></div></div>');
 
     html.push('<div class="field"><span class="field-label">스킬 저장 방식</span>' +
       seg("skill_save_mode", [{ value: "auto", label: "자동" }, { value: "ask", label: "물어보고 저장" }], saveMode) +
@@ -530,7 +532,7 @@ window.BroccoliViews = window.BroccoliViews || {};
         var body = {};
         body[name] = value;
         var toastMsg = name === "skill_save_mode" ? "스킬 저장 방식을 바꿨어요"
-          : (name === "memory_save_mode" ? "기억 저장 방식을 바꿨어요" : "승인 모드를 바꿨어요");
+          : (name === "memory_save_mode" ? "기억 저장 방식을 바꿨어요" : "물어보는 방식을 바꿨어요");
         put(body, toastMsg);
       });
     });
@@ -1009,9 +1011,9 @@ window.BroccoliViews = window.BroccoliViews || {};
       '파이프(|)로 이은 읽기 전용 명령(예: Get-ChildItem … | Sort-Object … | Format-Table …)과 cmd /c dir · cmd /c ipconfig 같은 Windows 기본 조회 명령은 자율 모드에서 접두어와 상관없이 허용되고, ' +
       '; · && · &gt; 리다이렉트나 Remove-Item·Out-File 같은 쓰기 명령이 섞이면 계속 승인을 물어요.</p></div>' +
 
-      '<div class="field"><span class="field-label">영구 허용 목록</span><div id="set-allow-list"></div>' +
-      '<p class="field-hint">승인 카드에서 [앞으로 항상 허용]을 고른 동작이 여기 쌓여요. [삭제]하면 같은 동작을 다시 물어봐요. ' +
-      '"접두어 · gci" 처럼 표시된 항목은 그 단어로 시작하는 읽기 전용 명령을 기억한 것이에요.</p></div>' +
+      '<div class="field"><span class="field-label">다시 묻지 않기로 기억한 동작</span><div id="set-allow-list"></div>' +
+      '<p class="field-hint">확인 카드에서 [다음에도 묻지 않기]를 고른 동작이 여기 쌓여요. [삭제]하면 같은 동작을 다시 물어봐요. ' +
+      '"접두어 · gci" 처럼 표시된 항목은 그 단어로 시작하는 읽기 명령을 기억한 것이에요.</p></div>' +
 
       '<div class="field-row" data-mode="dev" style="flex-wrap:wrap">' +
       '<div class="field" style="flex:1 1 150px"><label for="set-mem-limit">기억 상한(글자)</label>' +
@@ -1081,7 +1083,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     });
   }
 
-  /* ── M5-2: 브라우저(PC 브라우저 도우미) ───────────────── */
+  /* ── M5-2: 브라우저(브라우저로 일하게 하기) ───────────────── */
   var browserStatusCache = null;
 
   function loadBrowserStatus(root) {
@@ -1127,8 +1129,8 @@ window.BroccoliViews = window.BroccoliViews || {};
       (installedBrowser ? '      <span class="meta-line">설치 발견: ' + H.esc(installedBrowser) + '</span>' : '') +
       '    </div>' +
       '    <p class="field-hint">채팅에서 브라우저를 따로 말하지 않으면 이 브라우저로 열어요(“브라우저로 열어줘”). 고른 브라우저가 설치돼 있지 않거나 복구할 수 없이 실패할 때만 나머지 브라우저로 자동으로 넘어가요.</p></div>' +
-      '  <div class="field"><label class="card-check"><input type="checkbox" id="set-browser-enabled"' + (enabled ? " checked" : "") + ' /> PC 브라우저 도우미 사용</label>' +
-      '  <p class="field-hint">PC에 설치된 Microsoft Edge 또는 Chrome을 브로콜리 전용 프로필로 창 없이 띄워 페이지를 읽고 조작해요. 로그인·인증이 필요하면 직접 조작할 수 있게 창을 띄워요. 끄면 브라우저 도구를 쓰지 않아요.</p></div>' +
+      '  <div class="field"><label class="card-check"><input type="checkbox" id="set-browser-enabled"' + (enabled ? " checked" : "") + ' /> 브라우저로 일하게 하기</label>' +
+      '  <p class="field-hint">브로콜리가 이 PC의 Edge나 Chrome을 따로 열어서 페이지를 읽고 버튼을 눌러요. 로그인처럼 직접 해야 할 때만 창을 보여 줘요. 끄면 브라우저로 하는 일을 하지 않아요.</p></div>' +
       '  <div class="field"><span class="field-label">브라우저 상태</span><span class="meta-line" id="set-browser-status">확인 중…</span></div>' +
       '  <div class="field"><button class="btn small" type="button" id="btn-browser-reset">브라우저 세션 초기화</button>' +
       '  <p class="field-hint">브로콜리 전용 프로필의 쿠키·로그인 세션·캐시와, 보안 로그인 카드로 저장한 사이트 로그인 정보·기억 설정을 한 번에 지워요. 평소 쓰는 개인 브라우저와는 따로예요.</p></div>' +
@@ -1150,7 +1152,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       H.api("/api/settings", { method: "PUT", body: { "browser.enabled": chk.checked } }).then(function (s) {
         cache.snapshot = s;
         if (window.Broccoli && window.Broccoli.state) window.Broccoli.state.settings = s;
-        H.toast(chk.checked ? "PC 브라우저 도우미를 켰어요" : "PC 브라우저 도우미를 껐어요");
+        H.toast(chk.checked ? "브라우저로 일하기를 켰어요" : "브라우저로 일하기를 껐어요");
         loadBrowserStatus(root);
       }).catch(function (err) { H.toast(errText(err, "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.")); chk.checked = !chk.checked; });
     });
@@ -1207,7 +1209,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     var listEl = box.querySelector("#set-allow-list");
     if (!listEl) return;
     if (!always.length) {
-      listEl.innerHTML = '<p class="field-hint">아직 영구 허용한 동작이 없어요.</p>';
+      listEl.innerHTML = '<p class="field-hint">아직 다시 묻지 않기로 기억한 동작이 없어요.</p>';
       return;
     }
     function allowLabel(item) {
@@ -1216,7 +1218,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     }
     listEl.innerHTML = '<div class="list-inline">' + always.map(function (item) {
       return '<div class="folder-item"><span title="' + H.esc(item) + '">' + H.esc(allowLabel(item)) + '</span>' +
-        '<button class="icon-btn" type="button" data-allow-del="' + H.esc(item) + '" aria-label="영구 허용 삭제" title="삭제">' +
+        '<button class="icon-btn" type="button" data-allow-del="' + H.esc(item) + '" aria-label="기억한 동작 삭제" title="삭제">' +
         H.ph("x") + '</button></div>';
     }).join("") + '</div>';
     listEl.querySelectorAll("[data-allow-del]").forEach(function (btn) {
@@ -1229,7 +1231,7 @@ window.BroccoliViews = window.BroccoliViews || {};
         }).then(function (s) {
           cache.snapshot = s;
           paintSafety(root, s);
-          H.toast("영구 허용에서 지웠어요 — 이제 같은 동작은 다시 물어봐요");
+          H.toast("기억한 동작에서 지웠어요. 이제 같은 동작은 다시 물어봐요");
         }).catch(function (err) { H.toast(errText(err, "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.")); });
       });
     });
@@ -1950,7 +1952,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       { key: "auxiliary.compression", label: "압축 보조 모델", type: "json", def: null, hint: 'null 또는 {"provider":"공급자ID","model":"모델ID"} — 비우면 기본 보조 모델 사용' },
       { key: "auxiliary.reflection", label: "성찰 보조 모델", type: "json", def: null, hint: 'null 또는 {"provider":"공급자ID","model":"모델ID"}' },
       { key: "auxiliary.title", label: "제목 보조 모델", type: "json", def: null, hint: 'null 또는 {"provider":"공급자ID","model":"모델ID"}' },
-      { key: "auxiliary.approval_judge", label: "승인 판정 보조 모델(스마트)", type: "json", def: null, hint: 'null 또는 {"provider":"공급자ID","model":"모델ID"} — 비우면 기본 보조 모델' }
+      { key: "auxiliary.approval_judge", label: "승인 판정 보조 모델(스마트, 개발자 전용)", type: "json", def: null, hint: 'null 또는 {"provider":"공급자ID","model":"모델ID"} — 비우면 기본 보조 모델' }
     ]},
     { group: "대화 압축 · 스트리밍", items: [
       { key: "compression.protect_first_n", label: "압축 시 보호할 첫 메시지 수", type: "number", min: 0, max: 100, step: 1, def: 2 },
@@ -2212,11 +2214,12 @@ window.BroccoliViews = window.BroccoliViews || {};
     { id: "usage", mode: "simple", title: "사용량", desc: "오늘·이번 달 사용량과 월 한도", nodes: ["#usage-detail", "#usage-foot"] },
     { id: "ai", mode: "simple", title: "AI 연결", desc: "AI 서비스·AI 열쇠·모델 선택", nodes: ["#ai-section"] },
     { id: "soul", mode: "simple", title: "말투·성격", desc: "콜리의 성격 프리셋 고르기", nodes: ["#simple-soul-section"] },
-    { id: "behavior", mode: "simple", title: "동작", desc: "승인 모드·화면 테마·알림음·허용 폴더", nodes: ["#behavior-section"] },
-    { id: "browser", mode: "simple", title: "브라우저", desc: "PC 브라우저 도우미 켜기·끄기, 브라우저 데이터 지우기", nodes: ["#browser-section"] },
+    { id: "behavior", mode: "simple", title: "동작", desc: "언제 물어볼지·화면 테마·알림음·허용 폴더", nodes: ["#behavior-section"] },
+    { id: "browser", mode: "simple", title: "브라우저", desc: "브라우저로 일하게 하기, 브라우저 데이터 지우기", nodes: ["#browser-section"] },
     { id: "quick", mode: "simple", title: "자주 쓰는 프롬프트", desc: "/단축어로 불러올 문장 관리", nodes: ["#quick-commands-section"] },
-    { id: "safety", mode: "simple", title: "안전·정리", desc: "영구 허용 목록·전화번호 가리기", nodes: ["#safety-section"] },
+    { id: "safety", mode: "simple", title: "안전·정리", desc: "다시 묻지 않기로 기억한 동작·전화번호 가리기", nodes: ["#safety-section"] },
     { id: "backup", mode: "simple", title: "백업·복원", desc: "전체 백업 저장과 복원", nodes: ["#backup-section"] },
+    { id: "advanced", mode: "simple", title: "고급", desc: "내 자료·스킬·기억·예약, 모델·생각 깊이·사용량·알아서 끝까지 모드", nodes: ["#advanced-section"] },
     { id: "keys", mode: "dev", title: "외부 AI 열쇠", desc: "스킬이 쓰는 이름 있는 AI 열쇠 금고", nodes: ["#keys-section"] },
     { id: "mcp", mode: "dev", title: "MCP 서버", desc: "외부 도구 서버 등록과 도구 권한", nodes: ["#mcp-section"] },
     { id: "m34", mode: "dev", title: "모델·도구", desc: "보조 모델·폴백·폴더 지침·외부 스킬·상태 진단", nodes: ["#m34-section"] },
@@ -2235,6 +2238,11 @@ window.BroccoliViews = window.BroccoliViews || {};
     var modal = root && root.querySelector("#settings-modal-root");
     if (!modal) return;
     if (settingsModalState.cat) {
+      if (settingsModalState.cat.id === "advanced") {
+        /* v0.8.0: 설정 > 고급 팝업을 닫으면 옮겨 둔 도구 DOM 을 body 의 숨김 자리로 돌려놓는다. */
+        var advDock = document.getElementById("advanced-dock");
+        if (advDock) { advDock.hidden = true; document.body.appendChild(advDock); }
+      }
       var store = root.querySelector("#settings-sections-store");
       settingsModalState.cat.nodes.forEach(function (sel) {
         var el = root.querySelector(sel);
@@ -2274,6 +2282,12 @@ window.BroccoliViews = window.BroccoliViews || {};
       var el = root.querySelector(sel);
       if (el) body.appendChild(el);
     });
+    if (cat.id === "advanced") {
+      /* v0.8.0: 설정 > 고급 카테고리로 옮긴 화면 메뉴·모델 선택·생각 깊이·사용량·알아서 끝까지 모드 도구를 보여 준다. */
+      var dock = document.getElementById("advanced-dock");
+      var advSection = body.querySelector("#advanced-section");
+      if (dock && advSection) { dock.hidden = false; advSection.appendChild(dock); }
+    }
     var titleEl = modal.querySelector("#settings-modal-title");
     var descEl = modal.querySelector("#settings-modal-desc");
     if (titleEl) titleEl.textContent = cat.title;
@@ -2384,6 +2398,9 @@ window.BroccoliViews = window.BroccoliViews || {};
 
       '    <div class="group-label">안전·정리</div>',
       '    <div id="safety-section"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',
+
+      '    <div class="group-label">고급</div>',
+      '    <div id="advanced-section"><p class="field-hint">내 자료·스킬·기억·예약 화면과 모델 선택, 생각 깊이, 사용량, 알아서 끝까지 모드를 여기서 열 수 있어요.</p></div>',
 
       '    <div class="group-label" data-mode="dev">모델·도구</div>',
       '    <div id="m34-section" data-mode="dev"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',

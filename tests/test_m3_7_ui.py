@@ -9,20 +9,21 @@ def test_composer_tools_and_attach_ui_present(client):
                    'id="goal-enable"', 'id="goal-cancel"', 'id="goal-modal-turns"', 'id="goal-modal-minutes"',
                    'id="goal-modal-budget"', 'id="nav-update-dot"', 'ph-plus', 'ph-target', 'ph-gauge']:
         assert needle in index, needle
-    # v0.6.3: 자율 목표·대화 내보내기는 툴바 '더보기(…)' 메뉴 안에, 생각 깊이 조절은 입력창의 모델 선택 바로 왼쪽에
+    # v0.8.0: 모델 선택·생각 깊이·알아서 끝까지 모드는 입력창에서 설정 > 고급으로 옮겼다(id 는 유지).
     form = index[index.index('id="composer"'):index.index("</form>")]
     topbar = index[index.index('class="topbar"'):index.index("</header>")]
     menu = topbar[topbar.index('id="chat-more-menu"'):]
+    dock = index[index.index('id="advanced-dock"'):]
     assert 'id="file-input"' in form and 'id="attach-chips"' in form
-    assert 'id="model-picker"' in form and 'id="model-menu"' in form
-    assert 'id="btn-goal"' in menu and 'id="btn-export-session"' in menu
-    assert 'id="btn-reasoning"' not in menu and 'id="reasoning-pop"' not in menu
-    assert 'id="btn-goal"' not in form
-    assert 'id="composer-reasoning"' in form and 'id="btn-reasoning"' in form
-    assert 'id="reasoning-pop"' in form and 'id="reasoning-range"' in form and 'id="reasoning-note"' in form
-    # v0.6.4: 모델 드롭다운이 왼쪽, 생각 깊이가 오른쪽
-    assert form.index('id="composer-model"') < form.index('id="composer-reasoning"')
-    assert form.index('id="model-picker"') < form.index('id="btn-reasoning"')
+    assert 'id="model-picker"' not in form and 'id="model-menu"' not in form
+    assert 'id="composer-reasoning"' not in form and 'id="btn-reasoning"' not in form
+    assert 'id="composer-model"' in dock and 'id="model-picker"' in dock and 'id="model-menu"' in dock
+    assert 'id="composer-reasoning"' in dock and 'id="btn-reasoning"' in dock
+    assert 'id="reasoning-pop"' in dock and 'id="reasoning-range"' in dock and 'id="reasoning-note"' in dock
+    assert dock.index('id="composer-model"') < dock.index('id="composer-reasoning"')
+    assert dock.index('id="model-picker"') < dock.index('id="btn-reasoning"')
+    assert 'id="btn-goal"' in dock and 'id="btn-goal"' not in menu
+    assert 'id="btn-export-session"' in menu
     assert 'id="btn-chat-more"' in topbar
     assert "추론: 자동" not in index and "생각 깊이" in index
     # 첨부 버튼은 클립이 아니라 + 모양

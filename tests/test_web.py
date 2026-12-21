@@ -45,10 +45,6 @@ def test_web_ui_has_no_server_secret(client):
 
 
 VENDOR_FILES = [
-    "/vendor/html2canvas.min.js",
-    "/vendor/liquid-glass/container.js",
-    "/vendor/liquid-glass/button.js",
-    "/vendor/liquid-glass/glass.css",
     "/vendor/phosphor/phosphor-sprite.svg",
 ]
 
@@ -114,21 +110,21 @@ def test_icons_are_phosphor_svg_use(client):
 
 
 def test_sidebar_usage_widget_and_detail(client):
-    # 사이드바 하단(설정 버튼 위)에 사용량 미니 위젯이 있어야 한다.
+    # v0.8.0: 사용량 위젯·모델 선택은 설정 > 고급으로 옮기고 DOM id 는 그대로 유지한다.
     index = client.get("/").text
-    widget_at = index.index('id="usage-widget"')
-    nav_at = index.index('class="side-nav"')
-    assert widget_at < nav_at
-    for needle in ['id="usage-cost"', 'id="usage-fill"', "usage-bar"]:
-        assert needle in index, needle
-    # 모델 이름은 사이드바가 아니라 채팅 툴바의 모델 선택기로 옮겼다. 브랜드 아래 상태줄도 없다.
+    dock = index[index.index('id="advanced-dock"'):]
+    for needle in ['id="usage-widget"', 'id="usage-cost"', 'id="usage-fill"', "usage-bar",
+                   'id="model-picker"', 'id="model-menu"']:
+        assert needle in dock, needle
+    sidebar = index[index.index('class="sidebar"'):index.index("</aside>")]
+    assert 'id="usage-widget"' not in sidebar and 'id="model-picker"' not in sidebar
     assert 'id="usage-model"' not in index
     assert 'id="server-status"' not in index and "로컬 서버 정상" not in index
-    assert 'id="model-picker"' in index and 'id="model-menu"' in index
 
     settings_js = client.get("/settings.js").text
     for needle in ["사용량 상세", "usage-detail", "usage-table", "by_model", "/api/usage"]:
         assert needle in settings_js, needle
+    assert 'id: "advanced"' in settings_js and 'title: "고급"' in settings_js
     app_js = client.get("/app.js").text
     assert "/api/usage?range=" in app_js
     assert "openUsageDetail" in app_js
@@ -157,7 +153,7 @@ def test_character_images_removed_and_text_only(client):
 
     chat = client.get("/chat.js").text
     assert "/assets/coli.png" not in chat and 'class="msg-avatar"' not in chat and "chat-mark" not in chat
-    assert "콜리에게 물어보세요" in chat  # 텍스트 안내는 유지
+    assert "영수증 정리·한글 문서" in chat  # 텍스트 안내는 유지
 
     onb = client.get("/onboarding.js").text
     assert "/assets/coli.png" not in onb
@@ -182,7 +178,7 @@ def test_character_images_removed_and_text_only(client):
 def test_new_ui_screens_wired(client):
     # 온보딩 4단계·승인 카드·질문 카드·스킬/기억/설정 화면이 실제 API 와 연결돼 있다.
     onboarding = client.get("/onboarding.js").text
-    for needle in ["BroccoliOnboarding", "Google 계정으로 무료 시작", "이미 다른 AI 키가 있어요", "나중에 할게요",
+    for needle in ["BroccoliOnboarding", "Google 계정으로 무료 시작", "이미 다른 AI 열쇠가 있어요", "나중에 할게요",
                    "/api/providers/", "/api/soul/preset", "onboarding_done", "skill_save_mode", "memory_save_mode",
                    '"ui.mode": "simple"', "읽기·정리는 바로", "새로 쓰거나 삭제·외부 전송은 먼저 확인해요",
                    'id="onb-next"', "modal-foot", "시작하기", "다음"]:
@@ -268,13 +264,18 @@ def test_no_personal_folder_paths_or_old_brand_in_shipped_text(client):
 
 
 def test_model_picker_lives_in_composer(client):
+    # v0.8.0: 모델 선택기는 입력창이 아니라 설정 > 고급의 도구 자리로 옮겼다(DOM id 는 유지).
     index = client.get("/").text
     form = index[index.index('id="composer"') : index.index("</form>")]
-    assert 'id="model-picker"' in form and 'id="model-menu"' in form
+    dock = index[index.index('id="advanced-dock"') :]
+    assert 'id="model-picker"' not in form and 'id="model-menu"' not in form
+    assert 'id="model-picker"' in dock and 'id="model-menu"' in dock
     topbar = index[index.index('class="topbar"') : index.index("</header>")]
     assert "model-picker" not in topbar
     sidebar = index[index.index('class="sidebar"') : index.index("</aside>")]
     assert "model-picker" not in sidebar and "usage-model" not in sidebar
+    settings_js = client.get("/settings.js").text
+    assert 'title: "고급"' in settings_js and 'id="advanced-section"' in settings_js
 
 
 def test_m25_search_rename_export_backup_wired(client):
@@ -397,7 +398,7 @@ def test_m32_safety_settings_section_and_always_allow_ui(client):
     # M3-2: 설정 '안전·정리' 섹션 + 승인 카드의 [앞으로 항상 허용] 체크박스가 화면에 연결돼 있다.
     settings_js = client.get("/settings.js").text
     for needle in ["#safety-section", "renderSafety(root)", "paintSafety(root, snap)", "안전 설정 저장",
-                   "사이트 차단 목록", "명령 금지 규칙", "영구 허용 목록", "기억 상한(글자)", "기억 넛지 간격",
+                   "사이트 차단 목록", "명령 금지 규칙", "다시 묻지 않기로 기억한 동작", "기억 상한(글자)", "기억 넛지 간격",
                    "오래된 대화 자동 정리", "보관 일수", "전화번호도 가리기", "웹 검색 캐시",
                    "security.website_blocklist", "approvals.deny", "command_allowlist",
                    "memory.memory_char_limit", "memory.nudge_interval", "sessions.auto_prune",
@@ -411,7 +412,7 @@ def test_m32_safety_settings_section_and_always_allow_ui(client):
     assert "window.Broccoli" in safety_block and "data-allow-del" in safety_block
 
     chat_js = client.get("/chat.js").text
-    assert 'data-act="always-allow"' in chat_js and "앞으로 항상 허용" in chat_js
+    assert 'data-act="always-allow"' in chat_js and "다음에도 묻지 않기" in chat_js
     assert "body.always_allow = true" in chat_js
 
 
@@ -453,3 +454,60 @@ def test_top_band_is_seamless_across_sidebar_and_toolbar(client):
     assert "background: transparent;" in topbar and "border-bottom" not in topbar
     # 블러 미지원·투명도 줄이기 폴백에서도 상단 띠가 이어진다(둘 다 --bg-cell 띠)
     assert style.count("linear-gradient(to bottom, var(--bg-cell) 0, var(--bg-cell) var(--topbar-h), var(--bg-grouped) var(--topbar-h), var(--bg-grouped) 100%)") == 2
+
+
+def test_v080_settings_lazy_and_advanced_dock(client):
+    """v0.8.0: 설정 > 고급으로 옮긴 메뉴·도구는 id 를 유지하고, settings.js 는 설정에 들어갈 때 지연 로드한다."""
+    index = client.get("/").text
+    assert 'src="/settings.js' not in index
+    assert 'id="advanced-dock"' in index
+    sidebar = index[index.index('class="sidebar"'):index.index("</aside>")]
+    for view in ("kb", "skills", "memory", "cron"):
+        assert f'data-view="{view}"' not in sidebar, view
+    assert 'data-view="settings"' in sidebar
+    dock = index[index.index('id="advanced-dock"'):]
+    for view in ("kb", "skills", "memory", "cron"):
+        assert f'data-view="{view}"' in dock, view
+    app = client.get("/app.js").text
+    assert "function loadSettingsScript()" in app and "settingsScriptPromise" in app
+    assert "function restoreAdvancedDock()" in app
+    show = app[app.index("function showView("):]
+    assert "loadSettingsScript().then" in show
+    usage = app[app.index("function openUsageDetail()"):app.index("/* pywebview")]
+    assert "loadSettingsScript().then" in usage
+    settings_js = client.get("/settings.js").text
+    assert 'id: "advanced"' in settings_js and 'title: "고급"' in settings_js
+    assert "advanced-dock" in settings_js
+    assert "dock.hidden = false" in settings_js and "advDock.hidden = true" in settings_js
+
+
+def test_v080_friendly_copy(client):
+    """v0.8.0: 시작 카드·승인 카드·설정·온보딩 문구를 쉬운 말로 바꾸고 개발자 용어를 걷어낸다."""
+    chat = client.get("/chat.js").text
+    settings_js = client.get("/settings.js").text
+    onb = client.get("/onboarding.js").text
+    index = client.get("/").text
+    for label in ("영수증으로 지출결의서 만들어 줘", "다운로드 폴더 정리해 줘",
+                  "메일 초안 쓰고 보내 줘", "브라우저로 로그인해서 처리해 줘"):
+        assert f'>{label}</button>' in chat, label
+    assert "물어봐 줘" not in chat
+    for gone in ("보조 판정으로 자동 승인", "고급 승인 옵션", "이 대화에서 자동 허용", "앞으로 항상 허용"):
+        assert gone not in chat, gone
+    assert "안전해서 바로 실행했어요" in chat
+    assert "이번 한 번만 실행해요" in chat
+    assert "다음에도 묻지 않기(고급)" in chat
+    assert "분 안에 누르지 않으면 이 작업은 취소돼요" in chat
+    assert "이 사이트는 이 대화 동안 다시 묻지 않기" in chat
+    assert "이 폴더는 이 대화 동안 다시 묻지 않기" in chat
+    assert "이 폴더도 맡겨 주실래요?" in chat and "이 폴더 맡기고 계속" in chat
+    assert " 1회 승인" in chat and "uiMode" in chat
+    assert "브라우저에서 직접 마무리해 주세요" in chat and "다 했어요 · 계속하기" in chat
+    for gone in ("보조 판정", "승인 카드 만료 시간", "영구 허용 목록", "PC 브라우저 도우미"):
+        assert gone not in settings_js, gone
+    assert "언제 물어볼까요?" in settings_js and "확인을 기다리는 시간" in settings_js
+    assert "다시 묻지 않기로 기억한 동작" in settings_js and "브라우저로 일하게 하기" in settings_js
+    assert "알아서 하되 되돌리기 어려운 것만 확인(추천)" in settings_js
+    assert "친근한 비서형(해요체)" in onb and "이미 다른 AI 열쇠가 있어요" in onb
+    for gone in ("API가 뭔가요", "기본 비서체"):
+        assert gone not in onb, gone
+    assert "알아서 끝까지 모드" in index and "자율 목표 모드로" not in index
