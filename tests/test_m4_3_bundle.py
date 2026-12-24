@@ -267,13 +267,14 @@ def test_m43_docs_progress_top_summary_and_numbers_updated():
     head = "\n".join(text.splitlines()[:110])
     assert "v1.7" in head and "docs/00-master-spec-v1.7.md" in head
     assert "M4-3" in head and "M4-2" in head and "M4-1" in head
-    assert "스키마 v11" in head or "**v11**" in head or "v11" in head
-    assert "118" in head
+    assert "v13" in head
+    assert "138" in head
     assert "187 passed" not in head
     assert "M4-3 완료" in text
-    assert "590" in head  # 최신 테스트 수 (업데이트 기본 저장소·랜딩 다운로드 가드 2개 추가)
-    assert "M5-1" in head and "M5-2" in head and "M5-3" in head and "40개" in head and "29종" in head and "120개" in head
-    assert "M4-5" in head and "M4-6" in head and "M4-7" in head and "M4-9" in head and "M4-10" in head and "M4-11" in head and "M4-12" in head and "M4-13" in head and "M4-14" in head and "M4-15" in head and "119" in head
+    assert "1313" in head  # 최신 테스트 수
+    assert "M5-1" in head and "M5-2" in head and "M5-3" in head and "43종" in head and "42종" in head
+    assert "v0.8.1" in head
+    assert "M4-5" in head and "M4-6" in head and "M4-7" in head and "M4-9" in head and "M4-10" in head and "M4-11" in head and "M4-12" in head and "M4-13" in head and "M4-14" in head and "M4-15" in head
 
 def test_m43_bundled_support_file_readable_via_skills_path(tmp_path, fake_llm):
     """시드된 동봉 파일을 에이전트가 fs_read("skills/github/templates/bug-report.md")로 읽을 수 있다."""

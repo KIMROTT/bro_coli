@@ -83,9 +83,16 @@ USER_SETTING_KEYS = frozenset({
     "display.bell_on_complete", "display.bell_volume",
     # M4-5 일반 사용자 모드 / 개발자 모드 — 118개 세부 설정과 별개인 모드 스위치(총 119키)
     "ui.mode",
+    # v0.8.1: 사이드바 바로가기 · PTT 음성 제어 · Drive 화면 조작
+    "ui.sidebar_shortcuts",
+    "voice.ptt_enabled", "voice.mode", "voice.hotkey", "voice.stt_backend",
+    "voice.live_preview", "voice.confirm_danger", "voice.overlay_enabled",
+    "voice.ai_fallback", "voice.close_to_tray", "drive.enabled",
 })
 # M3-2 목록 설정 — 문자열 목록(공백 정리, 빈 항목 제거)
-LIST_SETTING_KEYS = frozenset({"approvals.deny", "command_allowlist", "skills.external_dirs", "shell_autonomy_prefixes"})
+LIST_SETTING_KEYS = frozenset({"approvals.deny", "command_allowlist", "skills.external_dirs", "shell_autonomy_prefixes",
+                               "ui.sidebar_shortcuts"})  # v0.8.1: 사이드바 바로가기(최대 4개)
+SIDEBAR_SHORTCUT_IDS = ("usage", "soul", "kb", "skills", "cron")
 LOG_LEVELS = ("debug", "info", "warning", "error")
 AUX_SETTING_KEYS = frozenset(f"auxiliary.{slot}" for slot in registry.AUX_SLOTS)
 # M3-1 숫자 설정(음수 불가) — run_budget_seconds·budget_warning_ratio 는 소수 허용
@@ -136,6 +143,9 @@ BOOL_SETTING_KEYS = frozenset({
     "human_delay.enabled", "display.timestamps", "display.friendly_tool_labels", "display.show_cost",
     "display.paste_collapse", "display.tool_progress_grouping", "display.turn_summary",
     "display.bell_on_complete",
+    # v0.8.1
+    "voice.ptt_enabled", "voice.live_preview", "voice.confirm_danger", "voice.overlay_enabled",
+    "voice.ai_fallback", "voice.close_to_tray", "drive.enabled",
 })
 APPROVAL_MODES = ("smart", "ask", "yolo", "readonly", "approve", "autonomy")  # approve/autonomy=옛 별칭
 UI_MODES = ("simple", "developer")
@@ -188,6 +198,17 @@ def register(app: FastAPI, settings: Settings) -> None:
         values = repo.all_settings(conn)
         user = {k: v for k, v in values.items() if _allowed_key(k)}
         user.setdefault("ui.mode", "simple")  # M4-5: 기본값은 일반 사용자 모드
+        user.setdefault("ui.sidebar_shortcuts", ["usage", "soul"])  # v0.8.1: 사이드바 기본 바로가기 2개
+        user.setdefault("voice.ptt_enabled", False)
+        user.setdefault("voice.mode", "ptt")
+        user.setdefault("voice.hotkey", "")
+        user.setdefault("voice.stt_backend", "openai")
+        user.setdefault("voice.live_preview", True)
+        user.setdefault("voice.confirm_danger", True)
+        user.setdefault("voice.overlay_enabled", True)
+        user.setdefault("voice.ai_fallback", True)
+        user.setdefault("voice.close_to_tray", True)
+        user.setdefault("drive.enabled", True)
         user.setdefault("browser.default_browser", "edge")  # v0.5.4: 기본 브라우저(Edge 1순위)
         if not str(user.get("updates.repo") or "").strip():
             user["updates.repo"] = updates.DEFAULT_REPO  # 빈 값 저장분도 기본 배포 저장소로 해석
@@ -314,6 +335,16 @@ def register(app: FastAPI, settings: Settings) -> None:
                     if not isinstance(value, list):
                         raise HTTPException(422, f"{key} 는 목록이어야 합니다.")
                     value = [" ".join(str(v).split()) for v in value if str(v).strip()]
+                    if key == "ui.sidebar_shortcuts":
+                        cleaned_shortcuts: list[str] = []
+                        for item in value:
+                            if item not in SIDEBAR_SHORTCUT_IDS:
+                                raise HTTPException(422, "사이드바에는 사용량·말투·성격·내 자료·스킬·예약만 넣을 수 있어요.")
+                            if item not in cleaned_shortcuts:
+                                cleaned_shortcuts.append(item)
+                        if len(cleaned_shortcuts) > 4:
+                            raise HTTPException(422, "사이드바 바로가기는 최대 4개까지 넣을 수 있어요.")
+                        value = cleaned_shortcuts
                     if key == "skills.external_dirs":
                         deduped: list[str] = []
                         for item in value:
@@ -358,6 +389,25 @@ def register(app: FastAPI, settings: Settings) -> None:
                     if not isinstance(value, str) or len(value) > 8:
                         raise HTTPException(422, "스트리밍 커서는 8글자 이하 문자열이어야 합니다.")
                     value = value or "▉"
+                if key == "voice.mode" and value not in ("ptt", "always"):
+                    raise HTTPException(422, "음성 모드는 ptt(누르고 말하기) 또는 always(상시 듣기) 중 하나여야 합니다.")
+                if key == "voice.stt_backend" and value not in ("openai", "local"):
+                    raise HTTPException(422, "음성 인식 방식은 openai 또는 local 중 하나여야 합니다.")
+                if key == "voice.hotkey":
+                    raw_hotkey = str(value or "").strip().lower()
+                    if raw_hotkey:
+                        from ..core import win_hooks as _win_hooks
+                        check = _win_hooks.validate_hotkey(raw_hotkey)
+                        if not check.get("ok"):
+                            raise HTTPException(422, str(check.get("message") or "쓸 수 없는 단축키예요."))
+                        raw_hotkey = str(check.get("hotkey") or raw_hotkey)
+                    value = raw_hotkey
+                if key == "voice.ptt_enabled" and value is True:
+                    from ..core import win_hooks as _win_hooks
+                    hk = payload.get("voice.hotkey") if "voice.hotkey" in payload else pending_updates.get(
+                        "voice.hotkey", repo.get_setting(conn, "voice.hotkey", ""))
+                    if not hk or not _win_hooks.validate_hotkey(str(hk)).get("ok"):
+                        raise HTTPException(422, "전역 단축키를 먼저 정해 주세요.")
                 if key in BOOL_SETTING_KEYS and not isinstance(value, bool):
                     raise HTTPException(422, f"{key} 는 true/false 여야 합니다.")
                 if key in NUMBER_SETTING_KEYS:

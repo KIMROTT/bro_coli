@@ -167,6 +167,8 @@ class Settings:
     seed_builtin_skills: bool = True
     # v0.5.4: 앱 시작 직후 백그라운드로 7일 지난 임시 파일·오래된 로그를 정리할지(테스트 기본은 꺼 둔다).
     background_cleanup_enabled: bool = False
+    # v0.8.1: 전역 단축키 훅·마이크·말풍선 오버레이를 실제로 띄울지(테스트 기본은 꺼 둔다).
+    voice_enabled: bool = False
 
     @property
     def db_path(self) -> Path:

@@ -24,7 +24,7 @@ from ..db.connection import connect
 from ..db.migrate import migrate_legacy_db
 from ..usage import usage_summary
 from . import (routes_attachments, routes_backup, routes_browser, routes_chat, routes_cron, routes_kb, routes_local, routes_mcp,
-               routes_memory, routes_quick, routes_settings, routes_system, routes_updates)
+               routes_memory, routes_quick, routes_settings, routes_system, routes_updates, routes_voice)
 from ..core import browser as browser_core, cron, local_runtime, maintenance, mcp, memory, skills, soul
 from .deps import extract_token, token_matches
 
@@ -62,10 +62,24 @@ def create_app(settings: Settings) -> FastAPI:
     async def lifespan(_app: FastAPI):
         # M3-5: 예약 스케줄러 데몬 스레드 — Settings.scheduler_enabled 가 꺼져 있으면(테스트 기본) 시작하지 않는다
         cron.start_scheduler(settings)
+        if settings.voice_enabled:
+            try:
+                from ..core import overlay as _overlay, voice as _voice
+                _overlay.ensure_native()
+                _voice.runtime_for(settings).reload()
+            except Exception:  # noqa: BLE001 — 음성 장치·훅이 없어도 앱은 뜬다
+                pass
         try:
             yield
         finally:
             cron.stop_scheduler(settings)
+            try:
+                from ..core import overlay as _overlay, stt as _stt, voice as _voice
+                _voice.reset_runtimes()
+                _stt.stop_local_servers()
+                _overlay.shutdown_native()
+            except Exception:  # noqa: BLE001
+                pass
             # 앱/서버 종료 시 브로콜리 전용 프로필 브라우저 프로세스 트리까지 확실히 정리한다
             browser_core.shutdown_all()
 
@@ -181,6 +195,7 @@ def create_app(settings: Settings) -> FastAPI:
     routes_quick.register(app, settings)        # M4-2: 자주 쓰는 프롬프트 단축어
     routes_browser.register(app, settings)      # M5-2: PC 브라우저 상태·데이터 지우기
     routes_system.register(app, settings)       # v0.4.0: 결과 파일 열기·알림 이동
+    routes_voice.register(app, settings)        # v0.8.1: PTT 음성 제어·STT·즉시 명령
 
     # 시작 준비: SOUL.md·MEMORY.md 기본 파일, skills/ 폴더 스캔(DB 목록 동기화), 켜진 MCP 도구 등록
     soul.ensure_soul(settings)

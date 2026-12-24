@@ -27,17 +27,18 @@
 - **한국형 PII 가림** — 외부 AI로 보내기 전에 주민등록번호·전화번호·카드번호·계좌번호를 `[PII_종류_N]` 토큰으로 가리고, 응답은 로컬 메모리 매핑으로 복원합니다(DB·로그·파일에 저장하지 않습니다).
 - **Google Gemini 무료 키로 1분 시작** — 온보딩·설정 › AI 연결 맨 위의 Google Gemini(카드 없이 무료 · 1분 완료)를 고르면 3단계 마법사가 안내합니다. Google AI Studio 열기와 단계별 이미지 가이드, 마법사가 열려 있는 동안 클립보드에서 `AIza…`/`AQ.…` 키 감지, 연결 확인 후 기본 모델(메인 Gemini Flash · 보조 Flash-Lite) 자동 설정까지 마치며, 키는 내 PC의 DPAPI 금고에만 암호화해 저장합니다.
 
-## 지금 상태 (v0.8.0)
+## 지금 상태 (v0.8.1)
 
-- **① 승인 카드 축소와 오류 수정** — 스마트 모드에서도 세션·영구 허용이 적용되고, 위험 클릭은 범주 단위로 기억하며, 승인 카드 전에 브라우저 대상·지출 값·OCR 원문을 먼저 검증합니다. 영수증 여러 장은 `hwpx_expense_batch` 승인 카드 1장(최대 20건)으로 만들고, 허용 폴더 안의 새 한글 문서는 승인 카드 0장으로 자동 생성합니다.
-- **② 첫 화면 JS 855 KB → 439 KB(−49%)** — 쓰지 않게 된 벤더 스크립트를 걷어 내고 `settings.js`를 설정에 들어갈 때만 불러와, 첫 화면 스크립트를 15개 605 KB에서 14개 439 KB로 줄였습니다.
-- **③ 한국어 문구 정리** — 시작 카드 4개와 설정 문구를 쉬운 말로 다듬고(예: AI 열쇠, 알아서 끝까지 모드), 사이드바·입력창의 고급 메뉴를 설정 › 고급 한곳으로 모았습니다.
-- **규모** — 내장 도구 **37개**(`hwpx_expense_batch` 포함) · 기본 스킬 **43종** · 세부 설정 **127개** · 테스트 **1091 passed · 1 skipped** (2026-12-21, 네트워크 없이)
-- 릴리스 노트: [`docs/RELEASE-0.8.0.md`](docs/RELEASE-0.8.0.md)
+- **PTT 음성 제어** — 설정 › 음성 · PTT에서 켤 때마다 모드 선택 모달이 뜹니다(① 누르고 말할 때만 작동하는 PTT, ② 실시간 상시 작동 · API 요금 경고). 전역 단축키는 마우스 측면·가운데 버튼 또는 Ctrl+키 / Shift+키 각각 단독으로 정할 수 있고, Windows 기본 단축키와 알파벳 단독은 막습니다. 음성 인식은 금고의 OpenAI API 키(자동 감지) 또는 로컬 whisper.cpp(127.0.0.1 전용 · 약 466MB 모델 별도 다운로드 · SHA256 확인) 중 고르며, 테스트 버튼이 지금 쓸 수 있는 방법을 강조합니다. 창을 닫으면 트레이에 남아 전역 단축키가 계속 동작합니다.
+- **한국어 무료 즉시 명령 80종 이상** — "아래로 내려", "다시", "다음 탭", "복사해", "화면 캡처", "창 닫아", "볼륨 올려", "탐색기 열어" 같은 명령을 AI 요금 없이 즉시 실행합니다(문구 약 118개). 브라우저·탐색기 전용 명령은 앞 창을 확인하고, 복합 문장·목록에 없는 말은 AI에게 넘깁니다. 창 닫기·화면 잠금 같은 위험 명령은 1초 확인 뒤 실행하며 Esc 두 번으로 취소합니다.
+- **AI 화면 조작(Drive)** — 목록에 없는 명령은 AI가 화면을 보며 실제 마우스·키보드로 조작합니다(도구 5종). 클릭·입력은 **가장 최근 스크린샷 직후 한 번만** 허용하고(20초 만료 · 화면 변화 감지), 사용자가 마우스·키보드를 건드리면 즉시 멈추고, Esc 두 번으로 긴급 정지하며, 화면이 AI에게 전송될 때 말풍선에 배지가 뜹니다.
+- **말풍선 · 사이드바 · 문구** — 우측 상단 말풍선에 듣는 글자와 실행 결과를 표시합니다. 사이드바 하단에 테마 전환(설정 위)과 설정을 고정하고, 그 위에 바로가기를 최대 4개까지 둘 수 있습니다(기본 사용량·말투·성격). 설정·온보딩의 키 관련 문구 41곳을 "API 키"로 통일하고 설정 › 고급 경고 모달이 뒤에 가리던 z-index 문제를 고쳤습니다.
+- **규모** — 내장 도구 **42개**(Drive 5종 포함) · 기본 스킬 **43종** · 세부 설정 **138개** · 테스트 **1313 passed · 1 skipped** (2026-12-24, 네트워크 없이)
+- 릴리스 노트: [`docs/RELEASE-0.8.1.md`](docs/RELEASE-0.8.1.md)
 
 ## 실행 (개발) & 다운로드
 
-**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.8.0.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.8.0.exe)를 내려받아 실행합니다. Release [v0.8.0](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.8.0.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
+**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.8.1.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.8.1.exe)를 내려받아 실행합니다. Release [v0.8.1](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.8.1.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
 
 **소스에서 실행**
 
@@ -49,9 +50,9 @@ uv run python -m broccoli --no-browser
 # → 콘솔에 나오는 "화면 주소(토큰 포함)"를 브라우저에 붙여넣습니다
 ```
 
-- 테스트: `uv run pytest -p no:warnings` → **1091 passed · 1 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
+- 테스트: `uv run pytest -p no:warnings` → **1313 passed · 1 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
 - 데이터 폴더(개발): `BROCCOLI_DATA_DIR=.\data` (`scripts/dev.ps1`이 설정해 줍니다)
-- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.8.0.zip` · (`-Installer`) `dist\Broccoli-Setup-0.8.0.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
+- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.8.1.zip` · (`-Installer`) `dist\Broccoli-Setup-0.8.1.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
 - 공개 배포: 소개 페이지 **https://kimrott.github.io/bro_coli/** (저장소 `KIMROTT/bro_coli`의 루트 `index.html`·`assets/`가 소개 페이지이고, 앱 소스·테스트·문서도 MIT로 함께 공개합니다) · 앱 업데이트 확인 기본 저장소(`updates.repo`)도 `KIMROTT/bro_coli`입니다.
 
 ## 기여하기
@@ -92,7 +93,7 @@ dist/                 빌드 산출물 (git 제외, scripts/build.ps1 로 재생
 | `style.css` | 레이아웃·컴포넌트 (`var(--…)` 만 사용). 유리 효과는 사이드바·툴바·입력 도크에만 씁니다 |
 | `icons.js` | Phosphor Icons(MIT) 스프라이트 헬퍼 `phIcon("이름")` |
 | `app.js` | 해시 라우터·실행 토큰·`/api/usage` 위젯·`settings.js` 지연 로드 |
-| `chat.js` / `skills.js` / `memory.js` / `settings.js` / `onboarding.js` | 화면별 렌더 (대화·승인/질문 카드 · 스킬 편집기 · 기억/성격 탭 · 설정 + '사용량 상세' · 온보딩 4단계) |
+| `chat.js` / `skills.js` / `memory.js` / `settings.js` / `onboarding.js` / `voice.js` | 화면별 렌더 (대화·승인/질문 카드 · 스킬 편집기 · 기억/성격 탭 · 설정 + '사용량 상세' · 온보딩 4단계 · 음성·PTT 설정과 모드/단축키 모달) |
 | `kb.js` / `cron.js` / `gemini_wizard.js` / `api_help.js` / `bell.js` / `vault_ux.js` / `modal.js` / `motion.js` | 내 자료 · 예약 · Google Gemini 키 마법사 · API 키 도움말 · 완료 알림음 · 키 금고 UX · 모달 · 모션 |
 | `assets/api-guide/` | Google Gemini 무료 키 발급 단계별 안내 이미지 6장 (`gemini-step1~6.webp`) |
 | `fonts/` | Paperlogy · NemoBandeut · PixelKkwakchan13 글꼴 (OFL 1.1) — `fonts/README.md` |
@@ -102,9 +103,10 @@ dist/                 빌드 산출물 (git 제외, scripts/build.ps1 로 재생
 - **Windows 데스크톱 전용** — 모바일/좁은 화면 레이아웃은 두지 않습니다.
 
 <details>
-<summary>이전 버전 및 마일스톤 기록 보기 (v0.5.0 ~ v0.7.5 · M1~M5)</summary>
+<summary>이전 버전 및 마일스톤 기록 보기 (v0.5.0 ~ v0.8.0 · M1~M5)</summary>
 
 ### 이전 릴리스 노트 (v0.7.5 ~ v0.5.1)
+- **v0.8.0 — 승인 카드 축소 · 첫 화면 지연 로드 · 쉬운 문구**: ① 스마트 모드 세션·영구 허용, 위험 클릭 범주 기억, 승인 전 대상·지출 값·OCR 원문 검증, `hwpx_expense_batch` 승인 카드 1장(최대 20건), 허용 폴더 안 새 한글 문서 자동 생성. ② 첫 화면 JS 855 KB → 439 KB(−49%). ③ 시작 카드·설정 문구를 쉬운 말로 다듬고 옛 키 관련 표현을 정리했습니다. 릴리스 노트: [`docs/RELEASE-0.8.0.md`](docs/RELEASE-0.8.0.md)
 
 - **v0.7.5 — 핫픽스: 업데이트 버전 표시 · 영수증 OCR·환각 방지 · Gmail 첫 클릭 · 클릭 안전장치**: ① 설정 › 앱 정보의 업데이트 안내가 이전 버전을 캐시해 보여 주던 문제를 고쳐, 버전을 `__init__.py` 한 곳에서만 읽고 앱 버전이 바뀌면 캐시된 업데이트 상태를 다시 계산합니다. ② 한 사진에 좌우로 나란히 놓인 영수증 2장을 세로 여백으로 나눠 각각 OCR하고, 깨진 OCR·저해상도 이미지는 안내와 `[판독 불가]` 가드레일로 추측·복붙을 막습니다. `hwpx_expense`는 넘긴 거래처·날짜·금액·주소가 OCR 원문에 없으면 승인 카드와 결과에 경고를 띄웁니다. ③ Gmail 보내기 첫 클릭은 이름이 정확히 같은 요소를 우선 선택해 `보내기 옵션 더보기`와의 혼동을 없앴습니다. ④ 브라우저 클릭은 비활성·가려진 요소를 먼저 제외하고, 화면 변화가 없던 같은 요소를 반복 클릭하지 않고 다른 후보를 안내합니다. 릴리스 노트: [`docs/RELEASE-0.7.5.md`](docs/RELEASE-0.7.5.md)
 - **v0.7.4 — 핫픽스: 영수증 한글 OCR · Gmail 보내기 첫 클릭**: ① 휴대폰으로 찍은 세로 영수증 사진은 EXIF 회전 정보를 픽셀에 반영해 OCR 전에 바로 세우고, 투명 배경은 흰색으로 깔고, 작은 영수증은 확대·회색·대비 보정합니다. OCR은 한글 인식기(`ko`)가 있을 때만 돌고, PowerShell 출력이 CP949여도 한글이 깨지지 않게 읽습니다. ② Gmail 보내기 버튼처럼 `aria-label`·`data-tooltip`·`innerText`에 양방향 제어 문자(`U+202A`~`U+202E`, `U+200E`, `U+200F`)가 섞여 있어도 제거한 뒤 부분 매칭해 첫 클릭에 바로 누릅니다. 릴리스 노트: [`docs/RELEASE-0.7.4.md`](docs/RELEASE-0.7.4.md)

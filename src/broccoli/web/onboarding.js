@@ -225,10 +225,10 @@
   /* 1단계(기본): 좌(Google 무료 시작) · 우(BYOK 업체 선택) 2열 카드
      v0.6.0: 우측 '이미 다른 AI 키가 있어요' 목록에도 Google Gemini 경로를 분리해 명시한다(키 입력 → 고성능 메인). */
   var BYOK_OPTIONS = [
-    { id: "gemini", label: "Google Gemini", hint: "이미 발급받은 AI 열쇠로 고성능 모델" },
+    { id: "gemini", label: "Google Gemini", hint: "이미 발급받은 API 키로 고성능 모델" },
     { id: "openai", label: "OpenAI", hint: "GPT 모델" },
     { id: "anthropic", label: "Anthropic", hint: "Claude 모델" },
-    { id: "opengateway", label: "OpenGateway", hint: "여러 모델을 AI 열쇠 하나로" },
+    { id: "opengateway", label: "OpenGateway", hint: "여러 모델을 API 키 하나로" },
     { id: "custom", label: "직접 입력(OpenAI 호환)", hint: "사내 서버·호환 서버" },
     { id: "local", label: "내 PC(Ollama·LM Studio)", hint: "내 PC에서 무료로" }
   ];
@@ -239,14 +239,14 @@
     }).join("");
     var def = currentProvider();
     var apiGuide = '<div class="onb-api-guide-box" id="onb-api-guide-box">' +
-      '<div class="onb-api-guide-text"><strong>AI 열쇠 발급, 어렵지 않아요</strong>' +
-      '<p>고른 업체의 AI 열쇠 발급 방법을 그림과 함께 차근차근 알려 드려요.</p></div>' +
-      '<button class="btn small primary" type="button" id="onb-api-guide-open">AI 열쇠 발급 가이드</button></div>';
+      '<div class="onb-api-guide-text"><strong>API 키 발급, 어렵지 않아요</strong>' +
+      '<p>고른 업체의 API 키 발급 방법을 그림과 함께 차근차근 알려 드려요.</p></div>' +
+      '<button class="btn small primary" type="button" id="onb-api-guide-open">API 키 발급 가이드</button></div>';
     var keyArea = def.needs_key
-      ? '<div class="field"><label for="onb-key">' + H().esc(def.name) + ' AI 열쇠</label>' +
-        '<input class="input" id="onb-key" type="password" autocomplete="off" spellcheck="false" placeholder="AI 열쇠를 붙여넣으세요" />' +
+      ? '<div class="field"><label for="onb-key">' + H().esc(def.name) + ' API 키</label>' +
+        '<input class="input" id="onb-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 키를 붙여넣으세요" />' +
         '<p class="field-hint" id="onb-key-status" role="status" aria-live="polite"></p>' +
-        (def.has_key ? '<p class="field-hint ok-text">AI 열쇠가 저장돼 있어요 (••••' + H().esc(def.last4 || "") + ')</p>' : '') + '</div>'
+        (def.has_key ? '<p class="field-hint ok-text">API 키가 저장돼 있어요 (••••' + H().esc(def.last4 || "") + ')</p>' : '') + '</div>'
       : '';
     var baseArea = (def.needs_base_url || def.id === "custom" || def.id === "local")
       ? '<div class="field"><label for="onb-base">서버 주소</label><input class="input mono" id="onb-base" type="text" spellcheck="false" value="' +
@@ -257,14 +257,14 @@
     if (ob.manual) {
       title("AI 서비스 연결");
       document.getElementById("onb-body").innerHTML =
-        '<p class="modal-sub">' + H().esc(def.name) + ' 연결에 필요한 정보를 입력해 주세요. AI 열쇠는 이 PC에만 안전하게 저장돼요.</p>' +
+        '<p class="modal-sub">' + H().esc(def.name) + ' 연결에 필요한 정보를 입력해 주세요. API 키는 이 PC에만 안전하게 저장돼요.</p>' +
         '<div id="onb-manual-panel" class="onb-manual-panel"><div class="panel">' +
         apiGuide +
         '<div class="field"><label for="onb-provider">AI 서비스</label><select class="input" id="onb-provider">' + opts + '</select></div>' +
         keyArea + baseArea +
         '<p class="meta-line ' + (ob.test && !ob.test.ok ? "err-text" : "") + '" id="onb-test-msg" role="status">' +
         (ob.error ? H().esc(ob.error) : "") + '</p>' +
-        '<p class="field-hint">AI 열쇠는 이 PC에만 암호화 저장되고, 화면에 다시 표시되지 않아요.</p>' +
+        '<p class="field-hint">API 키는 이 PC에만 암호화 저장되고, 화면에 다시 표시되지 않아요.</p>' +
         '</div></div>' + smartNote;
     } else {
       title("브로콜리 시작하기");
@@ -275,18 +275,18 @@
           '<span class="onb-byok-arrow" aria-hidden="true">→</span></button>';
       }).join("");
       document.getElementById("onb-body").innerHTML =
-        '<p class="modal-sub">AI 열쇠 하나만 연결하면 바로 시작할 수 있어요. 나머지 설정은 알맞게 맞춰 두니 나중에 설정에서 언제든 바꿔도 돼요.</p>' +
+        '<p class="modal-sub">API 키 하나만 연결하면 바로 시작할 수 있어요. 나머지 설정은 알맞게 맞춰 두니 나중에 설정에서 언제든 바꿔도 돼요.</p>' +
         '<div class="onb-grid">' +
         '  <section class="panel onb-card onb-hero onb-card-google" aria-label="Google 계정으로 무료 시작">' +
         '    <span class="provider-badges"><span class="provider-badge recommended">처음이면 이걸 추천해요</span><span class="provider-badge free">카드 없이 무료 · 1분 완료</span></span>' +
         '    <strong class="onb-hero-title">Google 계정으로 무료 시작</strong>' +
-        '    <p class="onb-hero-desc">구글 계정만 있으면 카드 등록 없이 무료로 쓸 수 있어요. 버튼을 누르면 AI 열쇠 만들기부터 연결·기본 모델 설정까지 차근차근 안내해 드려요.</p>' +
+        '    <p class="onb-hero-desc">구글 계정만 있으면 카드 등록 없이 무료로 쓸 수 있어요. 버튼을 누르면 API 키 만들기부터 연결·기본 모델 설정까지 차근차근 안내해 드려요.</p>' +
         '    <button class="btn primary onb-card-btn" type="button" id="onb-google-start">Google 계정으로 무료 시작</button>' +
         '  </section>' +
-        '  <section class="panel onb-card onb-card-byok" aria-label="이미 다른 AI 열쇠가 있어요">' +
+        '  <section class="panel onb-card onb-card-byok" aria-label="이미 다른 API 키가 있어요">' +
         '    <span class="provider-badges"><span class="provider-badge free">내가 쓰는 AI 연결</span></span>' +
-        '    <strong class="onb-hero-title">이미 다른 AI 열쇠가 있어요</strong>' +
-        '    <p class="onb-hero-desc">쓰고 있는 AI 서비스를 고르면 AI 열쇠 입력 화면으로 바로 넘어가요.</p>' +
+        '    <strong class="onb-hero-title">이미 다른 API 키가 있어요</strong>' +
+        '    <p class="onb-hero-desc">쓰고 있는 AI 서비스를 고르면 API 키 입력 화면으로 바로 넘어가요.</p>' +
         '    <div class="onb-byok-list" role="group" aria-label="지원하는 AI 서비스">' + byokHtml + '</div>' +
         '  </section>' +
         '</div>' + smartNote;
@@ -337,7 +337,7 @@
     var keyInput = document.getElementById("onb-key");
     var key = keyInput ? (keyInput.value || "").trim() : "";
     if (def.needs_key && !def.has_key && key.length < 8) {
-      H().toast("AI 열쇠를 먼저 입력해 주세요.");
+      H().toast("API 키를 먼저 입력해 주세요.");
       shakeKeyInput();
       return;
     }
@@ -373,7 +373,7 @@
     }).then(function (res) {
       if (!res || !res.ok) {
         ob.busy = false;
-        ob.error = (res && res.message) || "연결하지 못했어요. AI 열쇠와 서버 주소를 확인해 주세요.";
+        ob.error = (res && res.message) || "연결하지 못했어요. API 키와 서버 주소를 확인해 주세요.";
         paint();
         shakeKeyInput();
         return null;

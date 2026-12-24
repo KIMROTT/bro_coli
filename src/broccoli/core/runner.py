@@ -156,11 +156,22 @@ def available_tools(cfg: dict | None = None) -> list:
         tools = [t for t in tools if t.name not in policy.BROWSER_ALL_TOOLS]
     if cfg is not None and cfg.get("kb_enabled") is False:
         tools = [t for t in tools if t.name != "kb_search"]
+    # v0.8.1: 화면 조작 도구는 음성 명령 Drive 실행에서만 카탈로그에 넣는다
+    if cfg is not None and not cfg.get("drive_mode"):
+        tools = [t for t in tools if not t.name.startswith("drive_")]
     return tools
 
 
 # ── v0.7.0 A1: 도구 그룹 지연 로딩 ──────────────────────────────────────────
 META_TOOL_NAMES = ("tool_load", "skill_search")
+DRIVE_MODE_NOTE = (
+    "지금은 음성 명령으로 시작한 화면 조작(Drive) 모드입니다. "
+    "먼저 drive_screenshot 으로 지금 화면을 본 뒤, 한 번에 한 동작씩(캡처 → 클릭/입력 → 다시 캡처) 조작하세요. "
+    "가장 최근 스크린샷 직후에만 클릭·입력이 되고, 화면이 바뀌었으면 다시 캡처해야 합니다. "
+    "사용자가 마우스·키보드를 건드리면 멈추고, Esc 두 번으로 즉시 정지합니다. "
+    "비밀번호 입력, 결제·송금·삭제 같은 되돌리기 어려운 동작은 하지 말고 사용자에게 물어보세요. "
+    "짧게 끝내고 마지막에는 '실행했습니다' 처럼 한 줄로 알려 주세요."
+)
 
 # ── v0.7.1: 단순 텍스트 요청 가드 · 내부 도구 이름 순화 ─────────────────────────
 # 파일 경로·저장·첨부가 없는 "텍스트만 정리/요약" 요청에서는 파일·스킬 탐색을 건너뛰고 바로 답하게 한다.
@@ -327,6 +338,8 @@ _TOOL_WORDING = {
     "browser_type": "입력하기", "browser_takeover": "직접 조작 요청", "browser_screenshot": "화면 캡처",
     "browser_close": "브라우저 닫기", "browser_login_request": "로그인 요청",
     "browser_fill_secret": "저장된 로그인 입력", "web_search": "웹 검색", "fetch_url": "페이지 가져오기",
+    "drive_screenshot": "화면 캡처", "drive_mouse": "화면 마우스 조작", "drive_keys": "화면 키 입력",
+    "drive_type": "화면 입력", "drive_wait": "화면 대기",
     "http_request": "HTTP 요청", "ask_user": "되묻기", "system_info": "PC 정보 확인",
     "kb_search": "내 자료 검색", "session_search": "대화 기록 검색", "tool_batch": "도구 묶음 실행",
     # v0.7.2: 내부 스킬 영문 슬러그도 사용자 답에는 쉬운 한국어 이름으로 적는다.
@@ -490,6 +503,19 @@ def _session_cache_observation(conn, session_id: str, run_id: str, tool: str, ar
     return None
 
 
+def _run_has_drive_mode(conn, run_id: str) -> bool:
+    """v0.8.1: 이 실행이 음성 명령 Drive 실행인지 run_events 로 판단한다(스키마 변경 없음)."""
+    if not run_id:
+        return False
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM run_events WHERE run_id = ? AND type = 'drive_mode' LIMIT 1", (str(run_id),)
+        ).fetchone()
+        return row is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _config(conn, settings=None) -> dict:
     verify_on_stop = _bool_setting(conn, "agent.verify_on_stop", True)
     guidance = {
@@ -519,6 +545,8 @@ def _config(conn, settings=None) -> dict:
         "shell_prefixes": repo.get_setting(conn, "shell_autonomy_prefixes", None),
         "allow_local_fetch": bool(repo.get_setting(conn, "web_fetch_allow_local", False)),
         "browser_enabled": bool(repo.get_setting(conn, "browser.enabled", True)),  # M5-2: PC 브라우저 도우미
+        "drive_enabled": bool(repo.get_setting(conn, "drive.enabled", True)),  # v0.8.1: 화면 조작 도구
+        "drive_mode": False,  # v0.8.1: execute_run 이 run_events 로 판단해 채운다
         "kb_enabled": kb.has_sources(conn),  # v0.6.0: 내 자료 0건이면 kb_search 를 프롬프트 도구 목록에서 숨긴다
         # 반복 호출 가드(tool_loop_guardrails.*)
         "guard": guardrails.load_config(lambda key, default: repo.get_setting(conn, key, default)),
@@ -1412,6 +1440,7 @@ def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int,
             session_allow=policy.session_allow_for(run["session_id"]),
             deny=cfg["deny"], persistent_allow=cfg["persistent_allow"], protected=cfg["protected"],
             browser_enabled=cfg.get("browser_enabled", True),
+            drive=bool(cfg.get("drive_mode")), drive_enabled=cfg.get("drive_enabled", True),
             tainted=_run_external_taint(conn, run["id"]))
         if verdict != policy.VERDICT_ALLOW:
             refusal = policy.security_refusal(reason)
@@ -2029,6 +2058,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                     error="AI 모델이 아직 정해지지 않았어요. 설정에서 AI 연결을 먼저 해 주세요.")
             return
         cfg = _config(conn, settings)
+        cfg["drive_mode"] = _run_has_drive_mode(conn, run_id)  # v0.8.1: 음성 명령 Drive 실행
         cron_info = cron.for_run(conn, run_id)  # M3-5: 예약 실행이면 job 의 실행 모드·시간 예산 주입
         if cron_info:
             cfg["mode"] = policy.normalize_mode(cron_info["mode"] if cron_info["mode"] in cron.MODES else "readonly")
@@ -2317,12 +2347,16 @@ def execute_run(settings: Settings, run_id: str) -> None:
         history_count = len(history_msgs)
         known_path_text = "\n".join("- " + p for p in _collect_known_paths(conn, run_id, history))
         extra_notes = prompts.CRON_RUN_NOTE if cfg.get("cron") else ""
+        if cfg.get("drive_mode"):
+            extra_notes = ((extra_notes + "\n\n") if extra_notes else "") + DRIVE_MODE_NOTE
         if not extra_notes and step == 0 and run.get("resume_kind") is None:
             extra_notes = _prior_canceled_browser_note(conn, run)
         goal_text = str(run["goal"] or "")
         related_skills = skills.related_skills(conn, settings, goal=goal_text, limit=4)
         # v0.7.0 A1/A2: 정적 프롬프트에는 메타 도구 + 고정 그룹 목록만. 스킬 카탈로그는 넣지 않는다.
         load_groups = loaded_tool_groups(conn, run_id, goal_text)
+        if cfg.get("drive_mode") and "drive" not in load_groups:
+            load_groups = list(load_groups) + ["drive"]
         # v0.7.1: 같은 대화에서 앞선 턴에 불러온 도구 그룹도 그대로 노출하고, 확인한 스킬·도구 그룹을 캐시로 알려 준다.
         session_caches = carryover.session_caches(conn, run["session_id"], exclude_run_id=run_id)
         if session_caches["groups"]:
@@ -2882,6 +2916,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 session_allow=policy.session_allow_for(run["session_id"]),
                 deny=cfg["deny"], persistent_allow=cfg["persistent_allow"], protected=cfg["protected"],
                 browser=browser_info, browser_enabled=cfg.get("browser_enabled", True),
+                drive=bool(cfg.get("drive_mode")), drive_enabled=cfg.get("drive_enabled", True),
                 tainted=_run_external_taint(conn, run["id"]))
             if (verdict == policy.VERDICT_APPROVAL and cfg["mode"] == "smart"
                     and policy.smart_judge_eligible(spec.name, plan.args, verdict, reason,
@@ -3191,7 +3226,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
             repo.upsert_run_step(conn, run_id, step, plan_json, _obs_text(observation, cfg))
             step += 1
             repo.update_run(conn, run_id, step_no=step)
-            obs_images = _observation_images(observation) if spec.name == "fs_read" else []
+            obs_images = _observation_images(observation) if spec.name in ("fs_read", "drive_screenshot") else []
             _append_step(messages, plan_json, observation, cfg, images=obs_images or None)
 
         if cfg.get("goal_mode"):

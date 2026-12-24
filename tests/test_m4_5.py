@@ -75,9 +75,13 @@ def test_m45_setting_key_partition_is_121(client, auth):
     v050_keys = {"llm.auto_fallback", "llm.auto_fallback_order", "ocr.enabled", "ocr.max_pages"}
     # v0.5.4 신규 키(기본 브라우저 선택 — 일반 화면)도 121키 표와 별도로 센다
     v054_keys = {"browser.default_browser"}
-    assert v050_keys <= full and v054_keys <= full
-    assert len(full) == 127 and len(full - v050_keys - v054_keys) == 122
-    allk = full - v050_keys - v054_keys
+    # v0.8.1 신규 키(사이드바 바로가기·PTT 음성 제어·Drive)도 M4-5 표와 별도로 센다
+    v081_keys = {"ui.sidebar_shortcuts", "voice.ptt_enabled", "voice.mode", "voice.hotkey", "voice.stt_backend",
+                 "voice.live_preview", "voice.confirm_danger", "voice.overlay_enabled", "voice.ai_fallback",
+                 "voice.close_to_tray", "drive.enabled"}
+    assert v050_keys <= full and v054_keys <= full and v081_keys <= full
+    assert len(full) == 138 and len(full - v050_keys - v054_keys - v081_keys) == 122
+    allk = full - v050_keys - v054_keys - v081_keys
     assert len(allk) == 122 and "ui.mode" in allk
     detail = allk - {"ui.mode"}
     assert len(detail) == 121
@@ -119,7 +123,7 @@ def test_m45_settings_js_mode_wiring_and_all_dev_extra_keys(client):
         'function setUiMode', 'function currentUiMode', 'body: { "ui.mode": mode }',
         'data-mode="dev"', 'function renderDevExtra', 'id="dev-extra-section"',
         'function renderSimpleSoul', 'id="simple-soul-section"', 'data-simple-soul',
-        'id="ai-help-btn"', 'H.openApiHelp(def.id)', '? AI 열쇠 도움말',
+        'id="ai-help-btn"', 'H.openApiHelp(def.id)', '? API 키 도움말',
     ]:
         assert needle in js, needle
     # 42개 기본 UI 없던 키 + 내부 상태를 개발자 고급 값 폼이 모두 다룬다
@@ -182,7 +186,7 @@ def test_m45_api_help_covers_all_providers_with_official_links_and_cautions():
             assert "https://" in block and "links:" in block, pid
     assert "var TAB_ORDER = [\"gemini\", \"openai\", \"anthropic\", \"opengateway\", \"custom\", \"local\"]" in text
     for needle in [
-        "AI 열쇠가 뭔가요?", "브로콜리는 무료 앱이에요", "쓴 만큼", "이 PC에만 암호화 저장", "API 키는 나만의 개인 열쇠",
+        "API 키가 뭔가요?", "브로콜리는 무료 앱이에요", "쓴 만큼", "이 PC에만 암호화 저장", "API 키는 나만의 개인 열쇠",
         "로컬 모델은 키도 요금도 없어요", "키 발급·연결 방법", "공식 주소", "충전·한도 주의사항",
         "role=\"tablist\"", "aria-modal=\"true\"", "rel=\"noopener noreferrer\"", "data-help-copy",
         "window.Broccoli.openApiHelp = open", "window.BroccoliApiHelp",

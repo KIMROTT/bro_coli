@@ -977,7 +977,7 @@ def test_m52_static_ui_and_prompt_guards():
                    "settings-browser-status", "id: \"browser\""):
         assert needle in settings_js, needle
     index = (web / "index.html").read_text(encoding="utf-8")
-    assert 'id="app-version"' in index and "chat.js?v=20261221-v080" in index
+    assert 'id="app-version"' in index and "chat.js?v=20261224-v081" in index
     style = (web / "style.css").read_text(encoding="utf-8")
     assert ".takeover-card" in style and ".shot-thumb" in style
     assert "browser_takeover로 브라우저 창을 띄워" in prompts.HARD_RULES

@@ -190,6 +190,9 @@ TOOL_GROUPS: tuple[dict, ...] = (
     {"id": "sessions", "label": "대화기록", "description": "다른 대화방 기록 검색",
      "keywords": (r"지난\s*대화", r"이전\s*대화", r"대화\s*기록", r"다른\s*대화", "세션", "예전에", "저번에"),
      "prefixes": (), "names": ("session_search",)},
+    {"id": "drive", "label": "화면조작", "description": "마우스·키보드로 실제 화면 조작(Drive)",
+     "keywords": (r"화면\s*조작", "마우스", "드래그", "타이핑", r"drive_[a-z_]+", r"컴퓨터\s*조작", r"\bcomputer\b"),
+     "prefixes": ("drive_",), "names": ()},
     {"id": "system", "label": "시스템", "description": "PC 사양(OS·CPU·RAM·GPU·디스크)",
      "keywords": ("사양", "스펙", r"시스템\s*정보", r"내\s*pc", r"컴퓨터\s*(?:사양|정보)", r"\bcpu\b",
                   r"\bram\b", r"\bgpu\b", "운영체제"),
@@ -200,7 +203,7 @@ TOOL_GROUPS_BY_ID: dict[str, dict] = {str(g["id"]): g for g in TOOL_GROUPS}
 _GROUP_ALIASES = {
     "file": "fs", "files": "fs", "파일": "fs", "terminal": "shell", "터미널": "shell", "shell_exec": "shell",
     "웹": "web", "브라우저": "browser", "한글": "hwpx", "한글문서": "hwpx", "내자료": "kb",
-    "대화기록": "sessions", "시스템": "system",
+    "대화기록": "sessions", "시스템": "system", "화면조작": "drive", "화면": "drive", "컴퓨터": "drive",
     # v0.8.0: 메일·인증·정부 사이트 별칭은 tool_load 그룹 설명에서만 쓴다.
     "메일": "browser", "본인인증": "browser", "간편인증": "browser", "공동인증서": "browser",
     "정부24": "browser", "홈택스": "browser", "위택스": "browser", "네이버 로그인": "browser",

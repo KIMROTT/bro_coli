@@ -1,0 +1,554 @@
+/* v0.8.1 PTT 음성 제어 · 음성 인식(STT) 설정 화면
+ * - 켤 때마다 모드 선택 모달(PTT 기본 / 실시간 상시 작동 + 요금 경고)
+ * - 최초 1회 전역 단축키 지정(키 캡처 + 마우스 측면 버튼, 서버 검증)
+ * - 금고 OpenAI 키 자동 스캔 · 로컬 whisper.cpp 설치 · 테스트 버튼 강조
+ */
+(function () {
+  "use strict";
+
+  var S = {
+    root: null, H: null, status: null, poll: null,
+    captureHandler: null, captureMouseHandler: null,
+    hotkeyCandidate: "", hotkeyForEnable: false, pendingMode: "",
+    testHighlight: "", installTimer: null
+  };
+
+  function H() { return S.H || window.Broccoli || {}; }
+  function byId(id) { return document.getElementById(id); }
+  function esc(s) { return (H().esc ? H().esc(s) : String(s == null ? "" : s)); }
+  function toast(msg) { if (H().toast) H().toast(msg); }
+
+  var TOGGLE_FIELDS = [
+    ["live_preview", "voice-opt-live", "말하는 동안 실시간으로 글자 보여 주기"],
+    ["confirm_danger", "voice-opt-confirm", "위험한 명령(창 닫기·화면 잠금 등)은 1초 확인 뒤 실행"],
+    ["overlay_enabled", "voice-opt-overlay", "우측 상단 말풍선 오버레이 보여 주기"],
+    ["ai_fallback", "voice-opt-ai", "목록에 없는 말은 AI가 화면을 보며 조작(Drive)"],
+    ["drive_enabled", "voice-opt-drive", "AI 화면 조작 도구 사용"],
+    ["close_to_tray", "voice-opt-tray", "PTT가 켜져 있을 때 창을 닫으면 트레이에 남기기"]
+  ];
+
+  function sectionHtml() {
+    var toggles = TOGGLE_FIELDS.map(function (item) {
+      return '<label class="card-check voice-opt-row"><input type="checkbox" id="' + item[1] + '" data-voice-field="' + item[0] + '" /> ' + esc(item[2]) + '</label>';
+    }).join("");
+    return [
+      '<div class="voice-panel">',
+      '  <div class="panel voice-master">',
+      '    <div class="voice-master-text"><strong>음성 제어 (PTT)</strong>',
+      '      <p class="field-hint" id="voice-master-hint">켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 80종 이상은 요금 없이 바로 실행돼요.</p></div>',
+      '    <label class="dev-switch"><input type="checkbox" id="voice-ptt-toggle" role="switch" aria-checked="false" />',
+      '      <span class="dev-switch-track" aria-hidden="true"></span><span class="dev-switch-label">켜기</span></label>',
+      '  </div>',
+      '  <p class="field-hint voice-status-line" id="voice-status-line">상태를 확인하는 중…</p>',
+      '  <div class="voice-block">',
+      '    <h3 class="voice-h">전역 단축키</h3>',
+      '    <div class="field-row voice-hotkey-row"><span class="voice-hotkey-pill" id="voice-hotkey-display">아직 없음</span>',
+      '      <button class="btn small" type="button" id="voice-hotkey-change">단축키 정하기</button></div>',
+      '    <p class="field-hint">허용: 마우스 측면·가운데 버튼 또는 Ctrl/Shift + 키 하나. Windows 기본 단축키(Ctrl+C 등)와 알파벳 단독은 쓸 수 없어요. 관리자 권한으로 연 앱 위에서는 Windows 정책상 단축키가 전달되지 않아요.</p>',
+      '  </div>',
+      '  <div class="voice-block">',
+      '    <h3 class="voice-h">음성 인식 (STT)</h3>',
+      '    <div class="voice-stt-grid">',
+      '      <div class="voice-stt-box" id="voice-box-openai">',
+      '        <div class="voice-stt-head"><strong>OpenAI 음성 인식</strong><span class="badge" id="voice-openai-badge">확인 중</span></div>',
+      '        <p class="field-hint" id="voice-openai-desc"></p>',
+      '        <label class="card-check"><input type="radio" name="voice-stt" id="voice-stt-openai" value="openai" /> <span id="voice-stt-openai-label">OpenAI 사용</span></label>',
+      '        <div class="voice-key-row" id="voice-openai-key-row" hidden>',
+      '          <input class="input" id="voice-openai-key" type="password" autocomplete="off" spellcheck="false" placeholder="OpenAI API 키를 붙여넣으세요" aria-label="OpenAI API 키" />',
+      '          <button class="btn small primary" type="button" id="voice-openai-save">키 저장</button>',
+      '        </div>',
+      '        <button class="btn small" type="button" id="voice-openai-link">AI 연결 설정 열기</button>',
+      '      </div>',
+      '      <div class="voice-stt-box" id="voice-box-local">',
+      '        <div class="voice-stt-head"><strong>로컬 whisper.cpp</strong><span class="badge" id="voice-local-badge">확인 중</span></div>',
+      '        <p class="field-hint" id="voice-local-desc"></p>',
+      '        <label class="card-check"><input type="radio" name="voice-stt" id="voice-stt-local" value="local" /> 로컬 whisper.cpp 사용</label>',
+      '        <button class="btn small" type="button" id="voice-local-install">로컬 whisper.cpp 설치</button>',
+      '        <div class="voice-progress" id="voice-install-progress" hidden><span class="voice-progress-fill" id="voice-install-fill"></span></div>',
+      '        <p class="field-hint" id="voice-install-msg"></p>',
+      '      </div>',
+      '    </div>',
+      '    <div class="field-row voice-test-row"><button class="btn small primary" type="button" id="voice-stt-test">테스트</button>',
+      '      <span class="field-hint" id="voice-test-msg">누르면 지금 쓸 수 있는 음성 인식을 찾아서 알려 줘요.</span></div>',
+      '  </div>',
+      '  <div class="voice-block">',
+      '    <h3 class="voice-h">동작 세부 설정</h3>',
+      '    <div class="voice-opts">' + toggles + '</div>',
+      '  </div>',
+      '  <p class="field-hint">OpenAI 음성 인식은 말한 내용이 OpenAI로 전송돼요. 요금이 걱정되면 로컬 whisper.cpp 를 고르세요.</p>',
+      '</div>'
+    ].join("\n");
+  }
+
+  function render(root, Hobj) {
+    S.root = root;
+    S.H = Hobj || window.Broccoli;
+    var box = byId("voice-section");
+    if (!box) return;
+    box.innerHTML = sectionHtml();
+    bindEvents();
+    loadStatus(true);
+    if (S.poll) clearInterval(S.poll);
+    S.poll = setInterval(function () {
+      if (!byId("voice-section")) { clearInterval(S.poll); S.poll = null; return; }
+      var sec = byId("voice-section");
+      if (sec && sec.offsetParent === null) return;  // 설정 팝업이 닫혀 있으면 쉰다
+      loadStatus(false);
+    }, 1500);
+  }
+
+  function bindEvents() {
+    var toggle = byId("voice-ptt-toggle");
+    if (toggle) toggle.addEventListener("change", onToggleChange);
+    var hkBtn = byId("voice-hotkey-change");
+    if (hkBtn) hkBtn.addEventListener("click", function () { openHotkeyModal(false, ""); });
+    ["voice-stt-openai", "voice-stt-local"].forEach(function (id) {
+      var r = byId(id);
+      if (r) r.addEventListener("change", onSttRadioChange);
+    });
+    var oaSave = byId("voice-openai-save");
+    if (oaSave) oaSave.addEventListener("click", onOpenAiKeySave);
+    var openaiLink = byId("voice-openai-link");
+    if (openaiLink) openaiLink.addEventListener("click", function () {
+      if (window.BroccoliSettings && window.BroccoliSettings.openCategory) window.BroccoliSettings.openCategory("ai");
+    });
+    var installBtn = byId("voice-local-install");
+    if (installBtn) installBtn.addEventListener("click", onInstallClick);
+    var testBtn = byId("voice-stt-test");
+    if (testBtn) testBtn.addEventListener("click", onTestClick);
+    document.querySelectorAll("[data-voice-field]").forEach(function (chk) {
+      chk.addEventListener("change", function () {
+        var field = chk.getAttribute("data-voice-field");
+        var body = {};
+        body[field] = !!chk.checked;
+        saveConfig(body);
+      });
+    });
+  }
+
+  function loadStatus(first) {
+    return H().api("/api/voice/status").then(function (st) {
+      S.status = st;
+      paint(first);
+      return st;
+    }).catch(function () {
+      var line = byId("voice-status-line");
+      if (line) line.textContent = "음성 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+    });
+  }
+
+  function paint(first) {
+    var st = S.status;
+    if (!st) return;
+    var toggle = byId("voice-ptt-toggle");
+    if (toggle) {
+      toggle.checked = !!st.enabled;
+      toggle.setAttribute("aria-checked", st.enabled ? "true" : "false");
+      var sw = toggle.closest(".dev-switch");
+      if (sw) sw.classList.toggle("is-on", !!st.enabled);
+    }
+    var hint = byId("voice-master-hint");
+    if (hint) hint.textContent = st.enabled
+      ? (st.hook_running ? "음성 제어가 켜져 있어요. 단축키를 누르고 말해 보세요." : "켜짐 저장됨 · 지금 앱 창이 아닌 곳에서는 훅이 제한될 수 있어요.")
+      : "켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 80종 이상은 요금 없이 바로 실행돼요.";
+    var line = byId("voice-status-line");
+    if (line) {
+      var bits = [];
+      bits.push(st.enabled ? "음성 제어 켜짐" : "음성 제어 꺼짐");
+      bits.push(st.mode === "always" ? "실시간 상시 작동 (요금 주의)" : "PTT (누르고 말할 때만)");
+      if (st.enabled) bits.push(st.hook_running ? "전역 단축키 동작 중" : (st.hook_error ? ("단축키 오류: " + st.hook_error) : "단축키 대기"));
+      if (st.recording) bits.push("지금 듣는 중");
+      if (st.drive_running) bits.push("AI 화면 조작 중");
+      if (st.badge) bits.push("화면 전송 중");
+      bits.push(st.stt_backend === "local" ? "인식: 로컬 whisper.cpp" : "인식: OpenAI");
+      line.textContent = bits.join(" · ");
+    }
+    var hkPill = byId("voice-hotkey-display");
+    if (hkPill) hkPill.textContent = st.hotkey_valid ? (st.hotkey_display || st.hotkey) : "아직 없음";
+    var hkBtn = byId("voice-hotkey-change");
+    if (hkBtn) hkBtn.textContent = st.hotkey_valid ? "단축키 바꾸기" : "단축키 정하기";
+
+    // OpenAI 박스
+    var oaBadge = byId("voice-openai-badge");
+    if (oaBadge) {
+      oaBadge.textContent = st.openai_ready ? ("키 있음 ••••" + (st.openai_last4 || "")) : "키 없음";
+      oaBadge.className = "badge" + (st.openai_ready ? " on" : "");
+    }
+    var oaDesc = byId("voice-openai-desc");
+    if (oaDesc) oaDesc.textContent = st.openai_ready
+      ? "금고에 저장된 기존 OpenAI API 키를 그대로 써요."
+      : "OpenAI API 키가 없어요. 설정 › AI 연결에서 키를 먼저 저장해 주세요.";
+    var oaLabel = byId("voice-stt-openai-label");
+    if (oaLabel) oaLabel.textContent = st.openai_ready ? "기존 OpenAI 키 자동 사용" : "OpenAI 키 입력";
+    var rOa = byId("voice-stt-openai");
+    if (rOa) rOa.checked = st.stt_backend === "openai" && !!st.openai_ready;
+    var oaKeyRow = byId("voice-openai-key-row");
+    if (oaKeyRow) oaKeyRow.hidden = !!st.openai_ready;
+
+    // 로컬 박스
+    var locBadge = byId("voice-local-badge");
+    if (locBadge) {
+      locBadge.textContent = st.local_installed ? "설치됨" : "설치 안 됨";
+      locBadge.className = "badge" + (st.local_installed ? " on" : "");
+    }
+    var locDesc = byId("voice-local-desc");
+    if (locDesc) locDesc.textContent = st.local_installed
+      ? "이 PC 안에서만 음성을 글자로 바꿔요. 127.0.0.1 로만 연결하고 외부로 보내지 않아요."
+      : "한국어 품질을 위해 약 466MB 모델을 내려받아요. 앱 기본 용량에는 들어가지 않아요.";
+    var rLoc = byId("voice-stt-local");
+    if (rLoc) {
+      rLoc.checked = st.stt_backend === "local" && !!st.local_installed;
+      rLoc.disabled = !st.local_installed;
+    }
+    var installBtn = byId("voice-local-install");
+    if (installBtn) {
+      installBtn.hidden = !!st.local_installed;
+      installBtn.disabled = !!(st.install && st.install.status === "downloading");
+    }
+    paintInstall(st.install || {});
+
+    // 세부 토글
+    TOGGLE_FIELDS.forEach(function (item) {
+      var chk = byId(item[1]);
+      if (!chk) return;
+      if (item[0] === "drive_enabled") chk.checked = !!st.drive_enabled;
+      else chk.checked = !!st[item[0]];
+    });
+    // 테스트 강조 유지
+    applyHighlight(S.testHighlight);
+    if (first) loadInstallPolling();
+  }
+
+  function paintInstall(inst) {
+    var prog = byId("voice-install-progress");
+    var fill = byId("voice-install-fill");
+    var msg = byId("voice-install-msg");
+    var downloading = inst.status === "downloading";
+    if (prog) prog.hidden = !downloading;
+    if (fill) fill.style.width = Math.max(0, Math.min(100, Number(inst.progress) || 0)) + "%";
+    if (msg) {
+      if (inst.status === "downloading") msg.textContent = (inst.message || "내려받는 중…") + " (" + Math.round(Number(inst.progress) || 0) + "%)";
+      else if (inst.status === "error") msg.textContent = inst.message || "설치하지 못했어요.";
+      else if (inst.status === "done") msg.textContent = inst.message || "로컬 whisper.cpp 를 설치했어요.";
+      else msg.textContent = "";
+    }
+  }
+
+  function loadInstallPolling() {
+    if (S.installTimer) clearInterval(S.installTimer);
+    S.installTimer = setInterval(function () {
+      var sec = byId("voice-section");
+      if (!sec || sec.offsetParent === null) return;
+      var st = S.status;
+      if (!st || !st.install || st.install.status !== "downloading") return;
+      H().api("/api/voice/stt/install/status").then(function (res) {
+        if (S.status) S.status.install = res;
+        paintInstall(res);
+        if (res.status === "done" || res.status === "error") {
+          if (res.status === "done") toast("로컬 whisper.cpp 를 설치했어요.");
+          loadStatus(false);
+        }
+      }).catch(function () {});
+    }, 1000);
+  }
+
+  function saveConfig(body, opts) {
+    opts = opts || {};
+    return H().api("/api/voice/config", { method: "PUT", body: body }).then(function (res) {
+      if (res && res.status) {
+        S.status = res.status;
+        paint(false);
+      }
+      if (opts.toast && res && res.status && res.status.hotkey_display) toast(opts.toast);
+      return res;
+    }).catch(function (err) {
+      toast((err && err.message) || "음성 설정을 저장하지 못했어요.");
+      loadStatus(false);
+      return null;
+    });
+  }
+
+  function onToggleChange() {
+    var toggle = byId("voice-ptt-toggle");
+    if (!toggle) return;
+    var sw = toggle.closest(".dev-switch");
+    if (toggle.checked) {
+      if (sw) sw.classList.add("is-on");
+      openModeModal();
+    } else {
+      if (sw) sw.classList.remove("is-on");
+      saveConfig({ enabled: false });
+    }
+  }
+
+  // ── 모드 선택 모달 ──
+  function closeModeModal() {
+    var m = byId("voice-mode-modal");
+    if (m) m.remove();
+  }
+
+  function openModeModal() {
+    closeModeModal();
+    var wrap = document.createElement("div");
+    wrap.className = "voice-modal";
+    wrap.id = "voice-mode-modal";
+    wrap.innerHTML = [
+      '<div class="goal-box voice-mode-box" role="dialog" aria-modal="true" aria-labelledby="voice-mode-title">',
+      '  <div class="goal-head"><span id="voice-mode-title">어떻게 동작할까요?</span></div>',
+      '  <button class="voice-mode-opt" type="button" data-mode="ptt">',
+      '    <strong>① PTT (누르고 말할 때만 작동)</strong>',
+      '    <span>기본 추천 · 단축키를 누르는 동안만 듣고, 떼면 실행해요.</span>',
+      '  </button>',
+      '  <button class="voice-mode-opt is-warn" type="button" data-mode="always">',
+      '    <strong>② 실시간 상시 작동</strong>',
+      '    <span>마이크를 계속 들으며 말을 알아서 실행해요.</span>',
+      '    <em class="voice-cost-warn">주의: API 요금이 많이 나갈 수 있어요. 계속 켜 두면 말소리가 계속 전송됩니다.</em>',
+      '  </button>',
+      '  <div class="goal-actions"><button class="btn ghost" type="button" id="voice-mode-cancel">취소</button></div>',
+      '</div>'
+    ].join("\n");
+    document.body.appendChild(wrap);
+    wrap.querySelectorAll("[data-mode]").forEach(function (btn) {
+      btn.addEventListener("click", function () { chooseMode(btn.getAttribute("data-mode")); });
+    });
+    var cancel = wrap.querySelector("#voice-mode-cancel");
+    if (cancel) cancel.addEventListener("click", function () {
+      closeModeModal();
+      revertToggle();
+    });
+    wrap.addEventListener("mousedown", function (e) {
+      if (e.target === wrap) { closeModeModal(); revertToggle(); }
+    });
+  }
+
+  function revertToggle() {
+    if (S.status && S.status.enabled) return;
+    var toggle = byId("voice-ptt-toggle");
+    if (toggle) {
+      toggle.checked = false;
+      toggle.setAttribute("aria-checked", "false");
+      var sw = toggle.closest(".dev-switch");
+      if (sw) sw.classList.remove("is-on");
+    }
+  }
+
+  function chooseMode(mode) {
+    closeModeModal();
+    S.pendingMode = mode;
+    if (S.status && S.status.hotkey_valid) {
+      saveConfig({ enabled: true, mode: mode }).then(function (res) {
+        S.pendingMode = "";
+        if (res && mode === "always") toast("실시간 상시 작동으로 켰어요. 요금이 많이 나갈 수 있어요.");
+      });
+    } else {
+      openHotkeyModal(true, mode);
+    }
+  }
+
+  // ── 단축키 캡처 모달 ──
+  function closeHotkeyModal() {
+    var m = byId("voice-hotkey-modal");
+    if (m) m.remove();
+    if (S.captureHandler) window.removeEventListener("keydown", S.captureHandler, true);
+    if (S.captureMouseHandler) window.removeEventListener("mousedown", S.captureMouseHandler, true);
+    S.captureHandler = null;
+    S.captureMouseHandler = null;
+    S.hotkeyCandidate = "";
+  }
+
+  function comboFromEvent(e) {
+    var mods = [];
+    if (e.ctrlKey) mods.push("ctrl");
+    if (e.shiftKey) mods.push("shift");
+    if (e.altKey) mods.push("alt");
+    if (e.metaKey) mods.push("win");
+    var k = String(e.key || "");
+    if (["Control", "Shift", "Alt", "Meta"].indexOf(k) >= 0) return "";
+    if (k === "Escape") return "";
+    if (k === " ") k = "space";
+    else if (k.indexOf("Arrow") === 0) k = k.slice(5).toLowerCase();
+    else if (k === "Delete") k = "delete";
+    else if (k === "Backspace") k = "backspace";
+    else if (k === "Enter") k = "enter";
+    else if (k === "Tab") k = "tab";
+    else if (k.length === 1) k = k.toLowerCase();
+    else k = k.toLowerCase();
+    mods.push(k);
+    return mods.join("+");
+  }
+
+  function setHotkeyMessage(text, ok) {
+    var msg = byId("voice-hotkey-msg");
+    if (msg) {
+      msg.textContent = text || "";
+      msg.className = "voice-hotkey-msg" + (ok ? " ok" : (text ? " bad" : ""));
+    }
+  }
+
+  function validateCandidate(raw, onOk) {
+    if (!raw) return;
+    H().api("/api/voice/hotkey/validate", { method: "POST", body: { hotkey: raw } }).then(function (res) {
+      if (res && res.ok) {
+        S.hotkeyCandidate = res.hotkey;
+        var box = byId("voice-hotkey-capture");
+        if (box) box.textContent = res.display || res.hotkey;
+        setHotkeyMessage("쓸 수 있는 단축키예요: " + (res.display || res.hotkey), true);
+        var btn = byId("voice-hotkey-save");
+        if (btn) btn.disabled = false;
+      } else {
+        S.hotkeyCandidate = "";
+        setHotkeyMessage((res && res.message) || "쓸 수 없는 단축키예요.", false);
+        var btn2 = byId("voice-hotkey-save");
+        if (btn2) btn2.disabled = true;
+      }
+    }).catch(function () { setHotkeyMessage("단축키를 확인하지 못했어요.", false); });
+  }
+
+  function openHotkeyModal(forEnable, mode) {
+    closeHotkeyModal();
+    S.hotkeyForEnable = !!forEnable;
+    S.pendingMode = mode || S.pendingMode || "";
+    var wrap = document.createElement("div");
+    wrap.className = "voice-modal";
+    wrap.id = "voice-hotkey-modal";
+    wrap.innerHTML = [
+      '<div class="goal-box" role="dialog" aria-modal="true" aria-labelledby="voice-hotkey-title">',
+      '  <div class="goal-head"><span id="voice-hotkey-title">전역 단축키 지정 (최초 1회)</span></div>',
+      '  <p class="field-hint">Ctrl이나 Shift와 키 하나를 누르거나, 마우스 측면·가운데 버튼을 눌러 주세요.</p>',
+      '  <div class="voice-hotkey-capture" id="voice-hotkey-capture" tabindex="0">여기를 누르고 단축키를 눌러 주세요</div>',
+      '  <p class="voice-hotkey-msg" id="voice-hotkey-msg"></p>',
+      '  <div class="goal-actions"><button class="btn ghost" type="button" id="voice-hotkey-cancel">취소</button>',
+      '    <button class="btn primary" type="button" id="voice-hotkey-save" disabled>이 단축키로 저장</button></div>',
+      '</div>'
+    ].join("\n");
+    document.body.appendChild(wrap);
+    var capture = byId("voice-hotkey-capture");
+    if (capture) capture.focus();
+
+    S.captureHandler = function (e) {
+      if (e.key === "Escape") {
+        e.preventDefault(); e.stopPropagation();
+        var m = byId("voice-hotkey-modal");
+        if (m) closeHotkeyModal();
+        if (S.hotkeyForEnable) { S.pendingMode = ""; revertToggle(); }
+        return;
+      }
+      var raw = comboFromEvent(e);
+      if (!raw) return;  // 수식키만 누른 상태
+      e.preventDefault(); e.stopPropagation();
+      validateCandidate(raw);
+    };
+    S.captureMouseHandler = function (e) {
+      var target = e.target;
+      if (!target || !target.closest || !target.closest("#voice-hotkey-capture")) return;
+      e.preventDefault(); e.stopPropagation();
+      var name = e.button === 1 ? "mouse:middle" : (e.button === 3 ? "mouse:x1" : (e.button === 4 ? "mouse:x2" : (e.button === 0 ? "mouse:left" : "mouse:right")));
+      validateCandidate(name);
+    };
+    window.addEventListener("keydown", S.captureHandler, true);
+    window.addEventListener("mousedown", S.captureMouseHandler, true);
+    var cancel = byId("voice-hotkey-cancel");
+    if (cancel) cancel.addEventListener("click", function () {
+      closeHotkeyModal();
+      if (S.hotkeyForEnable) { S.pendingMode = ""; revertToggle(); }
+    });
+    var save = byId("voice-hotkey-save");
+    if (save) save.addEventListener("click", function () {
+      if (!S.hotkeyCandidate) return;
+      var body = { hotkey: S.hotkeyCandidate };
+      if (S.hotkeyForEnable) { body.enabled = true; body.mode = S.pendingMode || (S.status && S.status.mode) || "ptt"; }
+      saveConfig(body, { toast: "전역 단축키를 저장했어요." }).then(function (res) {
+        if (res) {
+          closeHotkeyModal();
+          S.pendingMode = "";
+        }
+      });
+    });
+  }
+
+  // ── STT ──
+  function onOpenAiKeySave() {
+    var input = byId("voice-openai-key");
+    var btn = byId("voice-openai-save");
+    var value = input ? String(input.value || "").trim() : "";
+    if (value.length < 8) { toast("API 키가 너무 짧아요. 다시 확인해 주세요."); if (input) input.focus(); return; }
+    if (btn) btn.disabled = true;
+    H().api("/api/providers/openai/key", { method: "POST", body: { api_key: value } }).then(function () {
+      if (input) input.value = "";
+      if (btn) btn.disabled = false;
+      toast("OpenAI API 키를 안전하게 저장했어요.");
+      loadStatus(false);
+    }).catch(function (err) {
+      if (input) input.value = "";
+      if (btn) btn.disabled = false;
+      toast((err && err.message) || "API 키를 저장하지 못했어요.");
+    });
+  }
+
+  function onSttRadioChange() {
+    var r = byId("voice-stt-local");
+    var choice = (r && r.checked) ? "local" : "openai";
+    if (choice === "openai") {
+      var st = S.status || {};
+      if (!st.openai_ready) {
+        toast("OpenAI API 키가 아직 없어요. AI 연결에서 키를 먼저 저장해 주세요.");
+        if (H().state) { /* noop */ }
+        var oa = byId("voice-box-openai");
+        if (oa) { oa.classList.add("is-highlight"); setTimeout(function () { oa.classList.remove("is-highlight"); }, 1800); }
+        loadStatus(false);
+        return;
+      }
+      saveConfig({ stt_backend: "openai" }, { toast: "OpenAI 음성 인식으로 정했어요." });
+      return;
+    }
+    var st2 = S.status || {};
+    if (!st2.local_installed) {
+      toast("로컬 whisper.cpp 를 먼저 설치해 주세요.");
+      loadStatus(false);
+      return;
+    }
+    saveConfig({ stt_backend: "local" }, { toast: "로컬 whisper.cpp 로 정했어요." });
+  }
+
+  function onInstallClick() {
+    var btn = byId("voice-local-install");
+    if (btn) btn.disabled = true;
+    H().api("/api/voice/stt/install", { method: "POST", body: {} }).then(function (res) {
+      if (S.status) S.status.install = res;
+      paintInstall(res);
+      loadInstallPolling();
+      if (res && res.status === "done") loadStatus(false);
+    }).catch(function (err) {
+      if (btn) btn.disabled = false;
+      toast((err && err.message) || "설치를 시작하지 못했어요.");
+    });
+  }
+
+  function applyHighlight(target) {
+    ["voice-box-openai", "voice-box-local"].forEach(function (id) {
+      var el = byId(id);
+      if (!el) return;
+      el.classList.remove("is-highlight");
+      if ((target === "openai" || target === "both") && id === "voice-box-openai") el.classList.add("is-highlight");
+      if ((target === "local" || target === "both") && id === "voice-box-local") el.classList.add("is-highlight");
+    });
+  }
+
+  function onTestClick() {
+    var msg = byId("voice-test-msg");
+    if (msg) msg.textContent = "확인하는 중…";
+    H().api("/api/voice/stt/test", { method: "POST", body: {} }).then(function (res) {
+      S.testHighlight = (res && res.highlight) || "";
+      applyHighlight(S.testHighlight);
+      if (msg) msg.textContent = (res && res.message) || "확인을 마쳤어요.";
+      if (S.testHighlight) {
+        toast(S.testHighlight === "both" ? "둘 다 쓸 수 있어요. 하나를 골라 주세요." : "강조된 방법을 바로 쓸 수 있어요.");
+      }
+      loadStatus(false);
+    }).catch(function (err) {
+      if (msg) msg.textContent = "확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    });
+  }
+
+  window.BroccoliVoice = { render: render, reload: function () { loadStatus(true); } };
+})();

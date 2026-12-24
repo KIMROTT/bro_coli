@@ -1184,11 +1184,13 @@ def _run_window(app, settings, url: str) -> int:
     window = webview.create_window(WINDOW_TITLE, url, width=1280, height=860, min_size=(980, 640),
                                    js_api=api, background_color=init_bg)
     api._window = window
+    win_state = {"force_exit": False, "hidden": False}
     try:
         # v0.5.3: 인앱 자동 업데이트 — 도우미가 EXE 를 바꿀 수 있게 앱이 스스로 창을 닫는다(정상 종료 경로)
         from .core import updates as _updates
 
         def _close_window_for_update() -> None:
+            win_state["force_exit"] = True  # v0.8.1: 트레이 숨김을 건너뛰고 바로 종료
             try:
                 window.destroy()
             except Exception:  # noqa: BLE001 — 창을 못 닫으면 즉시 종료(도우미가 곧 정리한다)
@@ -1197,6 +1199,97 @@ def _run_window(app, settings, url: str) -> int:
         _updates.set_exit_hook(_close_window_for_update)
     except Exception:  # noqa: BLE001
         pass
+
+    # v0.8.1: 트레이 아이콘 + PTT 켜짐 상태에서 창 닫으면 트레이로 숨김
+    tray = None
+    try:
+        from .core import tray as _tray, voice as _voice
+        from .db import repo as _repo
+        from .db.connection import connect as _connect
+
+        def _read_setting(key: str, default):
+            try:
+                c = _connect(settings.db_path)
+                try:
+                    return _repo.get_setting(c, key, default)
+                finally:
+                    c.close()
+            except Exception:  # noqa: BLE001
+                return default
+
+        def _set_setting(key: str, value) -> None:
+            try:
+                c = _connect(settings.db_path)
+                try:
+                    _repo.set_setting(c, key, value)
+                finally:
+                    c.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+        def _show_window() -> None:
+            try:
+                window.show()
+                try:
+                    window.restore()
+                except Exception:  # noqa: BLE001
+                    pass
+            except Exception:  # noqa: BLE001
+                pass
+            win_state["hidden"] = False
+
+        def _toggle_ptt(enable: bool) -> None:
+            if enable:
+                from .core import win_hooks as _win_hooks
+                hk = _read_setting("voice.hotkey", "")
+                if not hk or not _win_hooks.validate_hotkey(str(hk)).get("ok"):
+                    _show_window()  # 단축키가 없으면 설정 화면을 열어 준다
+                    return
+            _set_setting("voice.ptt_enabled", bool(enable))
+            if settings.voice_enabled:
+                try:
+                    _voice.runtime_for(settings).reload()
+                except Exception:  # noqa: BLE001
+                    pass
+
+        def _exit_app() -> None:
+            win_state["force_exit"] = True
+            try:
+                window.destroy()
+            except Exception:  # noqa: BLE001
+                os._exit(0)
+
+        tray = _tray.TrayIcon(icon_path=_app_icon_ico_path(), tooltip="브로콜리",
+                              on_open=_show_window, on_toggle_ptt=_toggle_ptt, on_exit=_exit_app)
+        tray.set_ptt_enabled(bool(_read_setting("voice.ptt_enabled", False)))
+        if tray.start():
+            _voice.add_state_listener(lambda on: tray and tray.set_ptt_enabled(bool(on)))
+
+        def _on_closing(*_args):
+            if win_state.get("force_exit"):
+                return True
+            action = _tray.close_action(
+                ptt_enabled=bool(_read_setting("voice.ptt_enabled", False)),
+                close_to_tray=bool(_read_setting("voice.close_to_tray", True)), force=False)
+            if action == "hide":
+                try:
+                    window.hide()
+                    win_state["hidden"] = True
+                    return False
+                except Exception:  # noqa: BLE001
+                    return True
+            return True
+
+        events = getattr(window, "events", None)
+        if events is not None:
+            closing_ev = getattr(events, "closing", None)
+            if closing_ev is not None:
+                try:
+                    closing_ev += _on_closing
+                except Exception:  # noqa: BLE001
+                    pass
+    except Exception:  # noqa: BLE001
+        tray = None
 
     def _apply_dwm_only(*_args) -> None:
         """DWM API 만 호출하는 안전 경로(타이머·이벤트 스레드 공용) — WinForms 속성 접근 없음."""
@@ -1236,6 +1329,11 @@ def _run_window(app, settings, url: str) -> int:
         webview.start()
     finally:
         server.should_exit = True
+        if tray is not None:
+            try:
+                tray.stop()
+            except Exception:  # noqa: BLE001
+                pass
         try:  # 창을 닫으면 브로콜리 전용 프로필 브라우저 프로세스 트리도 함께 정리한다
             from .core import browser as _browser
             _browser.shutdown_all()
@@ -1250,7 +1348,7 @@ def build_settings(port: int | None = None, host: str = "127.0.0.1") -> Settings
     # BROCCOLI_TOKEN 은 개발·검증용 고정 토큰(없으면 실행마다 새 토큰). 브라우저 탭이 재시작 뒤에도 유지된다.
     token = env_get("BROCCOLI_TOKEN").strip() or new_token()
     return Settings(data_dir=default_data_dir(), host=host, port=chosen, token=token,
-                    local_runtime_enabled=True, background_cleanup_enabled=True)
+                    local_runtime_enabled=True, background_cleanup_enabled=True, voice_enabled=True)
 
 
 def _run_restore(zip_path: str) -> int:

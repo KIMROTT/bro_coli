@@ -1,0 +1,171 @@
+"""v0.8.1 PTT 음성 제어 · STT · 즉시 명령 API.
+
+- 모두 실행 토큰 인증 뒤에 있다(기존 미들웨어).
+- API 키 원문은 응답·로그 어디에도 넣지 않는다(있음/마지막 4자리만).
+- 테스트에서 실제 키보드·마이크를 건드리지 않도록 dry_run 을 지원한다.
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, HTTPException
+
+from ..config import Settings
+from ..core import drive, freefall, stt, voice, win_hooks
+from ..db import repo
+from ..db.connection import connect
+
+_CONFIG_KEYS = {
+    "enabled": "voice.ptt_enabled",
+    "mode": "voice.mode",
+    "hotkey": "voice.hotkey",
+    "stt_backend": "voice.stt_backend",
+    "live_preview": "voice.live_preview",
+    "confirm_danger": "voice.confirm_danger",
+    "overlay_enabled": "voice.overlay_enabled",
+    "ai_fallback": "voice.ai_fallback",
+    "close_to_tray": "voice.close_to_tray",
+    "drive_enabled": "drive.enabled",
+}
+_BOOL_FIELDS = ("enabled", "live_preview", "confirm_danger", "overlay_enabled", "ai_fallback",
+                "close_to_tray", "drive_enabled")
+
+
+def register(app: FastAPI, settings: Settings) -> None:
+    def _read(conn, key: str, default):
+        return repo.get_setting(conn, key, default)
+
+    @app.get("/api/voice/status")
+    async def get_voice_status():
+        return voice.voice_status(settings)
+
+    @app.put("/api/voice/config")
+    async def put_voice_config(payload: dict):
+        if not isinstance(payload, dict):
+            raise HTTPException(422, "설정 형식이 올바르지 않습니다.")
+        updates: dict = {}
+        conn = connect(settings.db_path)
+        try:
+            for field, key in _CONFIG_KEYS.items():
+                if field not in payload:
+                    continue
+                value = payload.get(field)
+                if field in _BOOL_FIELDS:
+                    if not isinstance(value, bool):
+                        raise HTTPException(422, f"{field} 는 true/false 여야 합니다.")
+                    updates[key] = value
+                elif field == "mode":
+                    if value not in ("ptt", "always"):
+                        raise HTTPException(422, "음성 모드는 ptt 또는 always 중 하나여야 합니다.")
+                    updates[key] = value
+                elif field == "stt_backend":
+                    if value not in ("openai", "local"):
+                        raise HTTPException(422, "음성 인식 방식은 openai 또는 local 중 하나여야 합니다.")
+                    if value == "local" and not stt.whisper_installed(settings):
+                        raise HTTPException(422, "로컬 whisper.cpp 가 아직 설치되지 않았어요. 먼저 설치해 주세요.")
+                    if value == "openai" and not stt.openai_key_state(settings)[0]:
+                        raise HTTPException(422, "OpenAI API 키가 아직 없어요. 설정 › AI 연결에서 먼저 저장해 주세요.")
+                    updates[key] = value
+                elif field == "hotkey":
+                    raw = str(value or "").strip().lower()
+                    if raw:
+                        check = win_hooks.validate_hotkey(raw)
+                        if not check.get("ok"):
+                            raise HTTPException(422, str(check.get("message") or "쓸 수 없는 단축키예요."))
+                        raw = str(check.get("hotkey") or raw)
+                    updates[key] = raw
+            if updates.get("voice.ptt_enabled") is True:
+                hk = updates.get("voice.hotkey", _read(conn, "voice.hotkey", ""))
+                if not hk or not win_hooks.validate_hotkey(str(hk)).get("ok"):
+                    raise HTTPException(422, "전역 단축키를 먼저 정해 주세요.")
+            if updates.get("voice.mode") == "always" and payload.get("enabled") is True:
+                # 상시 모드는 요금 경고를 화면에서 확인한 뒤에만 켠다(서버는 값만 저장)
+                pass
+            repo.set_settings_bulk(conn, updates) if updates else None
+        finally:
+            conn.close()
+        if settings.voice_enabled:
+            try:
+                voice.runtime_for(settings).reload()
+            except Exception:  # noqa: BLE001
+                pass
+        return {"ok": True, "status": voice.voice_status(settings)}
+
+    @app.post("/api/voice/hotkey/validate")
+    async def post_hotkey_validate(payload: dict):
+        raw = str((payload or {}).get("hotkey") or "")
+        return win_hooks.validate_hotkey(raw)
+
+    @app.post("/api/voice/stt/test")
+    async def post_stt_test(_payload: dict | None = None):
+        info = stt.scan_stt(settings)
+        status = stt.install_status(settings)
+        if info["openai_key"] and info["local_installed"]:
+            message = "OpenAI API 키와 로컬 whisper.cpp 를 둘 다 쓸 수 있어요. 하나를 골라 주세요."
+        elif info["openai_key"]:
+            message = "OpenAI API 키가 있어요. 바로 쓸 수 있어요."
+        elif info["local_installed"]:
+            message = "로컬 whisper.cpp 가 설치돼 있어요. 바로 쓸 수 있어요."
+        else:
+            message = "OpenAI API 키도 없고 로컬 whisper.cpp 도 아직 없어요. 둘 중 하나를 준비해 주세요."
+        return {"ok": True, **info, "install": status, "message": message,
+                "highlight": info["highlight"]}
+
+    @app.post("/api/voice/stt/install")
+    async def post_stt_install(_payload: dict | None = None):
+        if stt.whisper_installed(settings):
+            return {"ok": True, **stt.install_status(settings), "installed": True,
+                    "message": "로컬 whisper.cpp 가 이미 설치돼 있어요."}
+        try:
+            status = stt.start_install(settings, background=True)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(422, f"설치를 시작하지 못했어요: {exc}") from None
+        return {"ok": True, **status}
+
+    @app.get("/api/voice/stt/install/status")
+    async def get_stt_install_status():
+        return {"ok": True, **stt.install_status(settings)}
+
+    @app.post("/api/voice/dispatch")
+    async def post_voice_dispatch(payload: dict):
+        data = payload or {}
+        text = str(data.get("text") or "").strip()
+        if not text:
+            raise HTTPException(422, "명령 문장이 비어 있습니다.")
+        dry_run = bool(data.get("dry_run"))
+        foreground = str(data.get("foreground") or "").strip() or None
+        if dry_run:
+            fg = foreground or "other"
+            out = freefall.dispatch(text, foreground=fg, confirm_danger=True)
+            return {"ok": True, "dry_run": True, **out}
+        rt = voice.runtime_for(settings)
+        engine = rt.engine
+        result = engine.dispatch_transcript(text, foreground=foreground)
+        return {"ok": True, "dry_run": False, **result}
+
+    @app.post("/api/voice/confirm")
+    async def post_voice_confirm(payload: dict):
+        data = payload or {}
+        rt = voice.runtime_for(settings)
+        if bool(data.get("cancel")):
+            return {"ok": True, "canceled": rt.engine.cancel_pending()}
+        return {"ok": True, **rt.engine.confirm_pending(force=bool(data.get("force")))}
+
+    @app.post("/api/voice/ptt")
+    async def post_voice_ptt(payload: dict):
+        """테스트·자동화용 PTT 누름/떼기(실제 훅 대신)."""
+        action = str((payload or {}).get("action") or "").lower()
+        rt = voice.runtime_for(settings)
+        engine = rt.engine
+        if action == "down":
+            started = engine.start_recording()
+            return {"ok": True, "recording": started}
+        if action == "up":
+            res = engine.finish_recording()
+            return {"ok": True, **res}
+        if action == "cancel":
+            engine.cancel_recording()
+            return {"ok": True, "canceled": True}
+        raise HTTPException(422, "action 은 down / up / cancel 중 하나여야 합니다.")
+
+
+__all__ = ["register"]

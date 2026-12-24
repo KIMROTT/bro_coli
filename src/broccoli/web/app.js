@@ -34,7 +34,7 @@
   var VIEW_TITLES = { chat: "새 대화", kb: "내 자료", skills: "스킬", memory: "기억·성격", cron: "예약", settings: "설정" };
 
   /* v0.8.0: 첫 화면에는 설정 화면 스크립트를 내려받지 않는다. 설정에 들어갈 때 한 번만 불러온다. */
-  var ASSET_VERSION = "20261221-v080";
+  var ASSET_VERSION = "20261224-v081";
   var settingsScriptPromise = null;
   function loadSettingsScript() {
     if (window.BroccoliViews && typeof window.BroccoliViews.settings === "function") return Promise.resolve();
@@ -529,6 +529,7 @@
     if (state.theme === "light" || state.theme === "dark") root.setAttribute("data-theme", state.theme);
     else root.removeAttribute("data-theme");
     syncWindowTheme();
+    renderThemeToggle();
   }
 
   /* D2: 현재 유효 테마와 배경색을 pywebview 브리지로 보내 Windows 타이틀바·테두리(DWM)를 앱 배경과 맞춘다 */
@@ -565,6 +566,7 @@
       state.settings = snap;
       if (snap && snap.settings) applyTheme(snap.settings.theme || "system");
       updateModelPicker();
+      renderShortcuts();
       if (window.BroccoliChat && window.BroccoliChat.refreshTools) window.BroccoliChat.refreshTools();
       /* v0.5.5 (3·5위): 설정을 읽은 뒤 채팅의 'AI 미연결' 배너를 최신 상태로 동기화 —
          연결 직후 loadSettings 완료 전 옛 상태로 거짓 배너가 뜨지 않는다. */
@@ -578,6 +580,152 @@
     return api("/api/settings", { method: "PUT", body: { theme: theme } }).then(function (snap) {
       state.settings = snap;
       return snap;
+    });
+  }
+
+  /* ── v0.8.1: 사이드바 바로가기(최대 4개) · 다크/라이트 테마 전환 ── */
+  var SHORTCUT_DEFS = [
+    { id: "usage", label: "사용량", icon: "chart-bar" },
+    { id: "soul", label: "말투·성격", icon: "user" },
+    { id: "kb", label: "내 자료", icon: "folder" },
+    { id: "skills", label: "스킬", icon: "sparkle" },
+    { id: "cron", label: "예약", icon: "clock" }
+  ];
+  var SHORTCUT_MAX = 4;
+  var SHORTCUT_DEFAULT = ["usage", "soul"];
+
+  function shortcutDef(id) {
+    for (var i = 0; i < SHORTCUT_DEFS.length; i++) if (SHORTCUT_DEFS[i].id === id) return SHORTCUT_DEFS[i];
+    return null;
+  }
+
+  function currentShortcuts() {
+    var box = state.settings && state.settings.settings;
+    var list = box && box["ui.sidebar_shortcuts"];
+    if (!Array.isArray(list)) return SHORTCUT_DEFAULT.slice();
+    var out = [];
+    list.forEach(function (id) {
+      if (shortcutDef(id) && out.indexOf(id) < 0 && out.length < SHORTCUT_MAX) out.push(id);
+    });
+    return out;
+  }
+
+  function renderShortcuts() {
+    var box = document.getElementById("side-shortcuts");
+    if (!box) return;
+    var list = currentShortcuts();
+    box.innerHTML =
+      '<button class="shortcut-add" id="btn-shortcut-add" type="button" title="바로가기 추가" aria-label="바로가기 추가">' +
+      ph("plus") + '<span>바로가기 추가</span><span class="shortcut-count">' + list.length + '/' + SHORTCUT_MAX + '</span></button>' +
+      list.map(function (id) {
+        var d = shortcutDef(id);
+        return '<button class="nav-item shortcut-item" type="button" data-shortcut="' + esc(id) + '" title="' + esc(d.label) + '" aria-label="' + esc(d.label) + ' 열기">' +
+          ph(d.icon) + '<span>' + esc(d.label) + '</span></button>';
+      }).join("");
+  }
+
+  function effectiveTheme() {
+    if (state.theme === "light" || state.theme === "dark") return state.theme;
+    return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  }
+
+  function renderThemeToggle() {
+    var eff = effectiveTheme();
+    var use = document.getElementById("theme-toggle-use");
+    var label = document.getElementById("theme-toggle-label");
+    if (use) use.setAttribute("href", "/vendor/phosphor/phosphor-sprite.svg#ph-" + (eff === "dark" ? "sun" : "moon"));
+    if (label) label.textContent = eff === "dark" ? "라이트 모드" : "다크 모드";
+  }
+
+  function openShortcut(id) {
+    if (id === "usage") { openUsageDetail(); return; }
+    if (id === "soul") { showView("memory", "soul"); return; }
+    if (id === "kb" || id === "skills" || id === "cron") showView(id, null);
+  }
+
+  function paintShortcutPicker() {
+    var listBox = document.getElementById("shortcut-list");
+    if (!listBox) return;
+    var chosen = currentShortcuts();
+    var full = chosen.length >= SHORTCUT_MAX;
+    listBox.innerHTML = SHORTCUT_DEFS.map(function (d) {
+      var on = chosen.indexOf(d.id) >= 0;
+      var disabled = full && !on;
+      return '<label class="shortcut-row' + (disabled ? " is-disabled" : "") + '">' +
+        '<span>' + esc(d.label) + '</span>' +
+        '<input type="checkbox" data-shortcut-id="' + esc(d.id) + '"' + (on ? " checked" : "") + (disabled ? " disabled" : "") + ' aria-label="' + esc(d.label) + ' 바로가기" />' +
+        '</label>';
+    }).join("");
+    var hint = document.getElementById("shortcut-modal-hint");
+    if (hint) hint.textContent = full
+      ? "4개를 다 채웠어요. 다른 항목을 넣으려면 하나를 빼 주세요."
+      : "최대 4개까지 넣을 수 있어요. 설정과 테마 전환은 항상 아래에 고정돼 있어요.";
+  }
+
+  function openShortcutPicker() {
+    var modal = document.getElementById("shortcut-modal");
+    if (!modal) return;
+    paintShortcutPicker();
+    modal.hidden = false;
+    var done = document.getElementById("shortcut-done");
+    if (done) done.focus();
+  }
+
+  function closeShortcutPicker() {
+    var modal = document.getElementById("shortcut-modal");
+    if (modal) modal.hidden = true;
+  }
+
+  function saveShortcuts(next) {
+    return api("/api/settings", { method: "PUT", body: { "ui.sidebar_shortcuts": next } }).then(function (snap) {
+      state.settings = snap;
+      renderShortcuts();
+      paintShortcutPicker();
+    }).catch(function (err) {
+      toast(errText(err, "바로가기를 저장하지 못했어요. 잠시 후 다시 시도해 주세요."));
+      paintShortcutPicker();
+    });
+  }
+
+  function bindSidebarShortcuts() {
+    var box = document.getElementById("side-shortcuts");
+    if (box) box.addEventListener("click", function (e) {
+      var add = e.target.closest ? e.target.closest("#btn-shortcut-add") : null;
+      if (add) { openShortcutPicker(); return; }
+      var item = e.target.closest ? e.target.closest("[data-shortcut]") : null;
+      if (item) openShortcut(item.getAttribute("data-shortcut"));
+    });
+    var themeBtn = document.getElementById("btn-theme-toggle");
+    if (themeBtn) themeBtn.addEventListener("click", function () {
+      var next = effectiveTheme() === "dark" ? "light" : "dark";
+      setTheme(next).then(function (snap) {
+        if (snap) renderThemeToggle();
+      }).catch(function (err) { toast(errText(err, "테마를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.")); });
+    });
+    var list = document.getElementById("shortcut-list");
+    if (list) list.addEventListener("change", function (e) {
+      var input = e.target;
+      if (!input || !input.getAttribute || !input.getAttribute("data-shortcut-id")) return;
+      var id = input.getAttribute("data-shortcut-id");
+      var chosen = currentShortcuts();
+      if (input.checked) {
+        if (chosen.indexOf(id) < 0) {
+          if (chosen.length >= SHORTCUT_MAX) { input.checked = false; toast("사이드바 바로가기는 최대 4개까지 넣을 수 있어요."); return; }
+          chosen.push(id);
+        }
+      } else {
+        chosen = chosen.filter(function (x) { return x !== id; });
+      }
+      saveShortcuts(chosen);
+    });
+    var done = document.getElementById("shortcut-done");
+    if (done) done.addEventListener("click", closeShortcutPicker);
+    var modal = document.getElementById("shortcut-modal");
+    if (modal) modal.addEventListener("mousedown", function (e) {
+      if (e.target === modal) closeShortcutPicker();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closeShortcutPicker();
     });
   }
 
@@ -946,9 +1094,10 @@
 
   /* ── 이벤트 바인딩 ─────────────────────────────────────── */
   function bind() {
-    document.querySelectorAll(".nav-item").forEach(function (btn) {
+    document.querySelectorAll(".nav-item[data-view]").forEach(function (btn) {
       btn.addEventListener("click", function () { showView(btn.dataset.view, null); });
     });
+    bindSidebarShortcuts();
     var widget = document.getElementById("usage-widget");
     if (widget) widget.addEventListener("click", openUsageDetail);
     bindModelPicker();

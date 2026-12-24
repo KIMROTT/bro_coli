@@ -427,7 +427,7 @@ def test_ux_1_to_5_guards_web(client):
 
     # 1위 온보딩 다이어트 — Google 무료 시작 중심 + 기본값 자동 세팅 + 모달 위 모달 제거
     assert "Google 계정으로 무료 시작" in onb and 'id="onb-google-start"' in onb
-    assert "이미 다른 AI 열쇠가 있어요" in onb and "나중에 할게요" in onb
+    assert "이미 다른 API 키가 있어요" in onb and "나중에 할게요" in onb
     assert "step-dot" not in onb and "i <= 6" not in onb and "1단계 ·" not in onb
     assert 'onboarding_done: true, "ui.mode": "simple", theme: "system"' in onb
     assert 'skill_save_mode: "auto", memory_save_mode: "auto"' in onb

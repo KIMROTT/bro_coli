@@ -21,6 +21,7 @@ READ_TOOLS = frozenset({"fs_list", "fs_read", "fs_search", "fs_disk_usage", "fs_
                         "fs_plan_organize", "system_info",
                         "web_search", "fetch_url", "kb_search", "session_search",
                         "browser_open", "browser_read", "browser_screenshot", "browser_close",
+                        "drive_screenshot", "drive_wait",
                         "hwpx_read", "hwpx_check",
                         "tool_load", "skill_search"})
 WRITE_TOOLS = frozenset({"fs_write", "fs_mkdir", "fs_move", "fs_batch_move",
@@ -47,6 +48,10 @@ HWPX_READ_TOOLS = frozenset({"hwpx_read", "hwpx_check"})
 HWPX_WRITE_TOOLS = frozenset({"hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch"})
 HWPX_ALL_TOOLS = HWPX_READ_TOOLS | HWPX_WRITE_TOOLS
 SHELL_TOOLS = frozenset({"shell_exec"})
+# v0.8.1 화면 조작(Drive) — 화면 캡처·대기는 읽기, 실제 조작 3종은 Drive 실행에서만 자동 허용
+DRIVE_READ_TOOLS = frozenset({"drive_screenshot", "drive_wait"})
+DRIVE_ACTION_TOOLS = frozenset({"drive_mouse", "drive_keys", "drive_type"})
+DRIVE_ALL_TOOLS = DRIVE_READ_TOOLS | DRIVE_ACTION_TOOLS
 
 APPROVAL_MODES = ("smart", "ask", "yolo", "readonly")
 APPROVAL_MODE_ALIASES = {"approve": "ask", "autonomy": "yolo"}
@@ -1247,6 +1252,8 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
           protected: dict | None = None,
           browser: dict | None = None,
           browser_enabled: bool = True,
+          drive: bool = False,
+          drive_enabled: bool = True,
           tainted: bool = False) -> tuple[str, str]:
     """(판정, 사유) — 사유는 관찰(모델에게 주는 설명)에 그대로 쓴다.
 
@@ -1258,6 +1265,16 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
     """
     args = args or {}
     mode = normalize_mode(mode)
+    if tool in DRIVE_ALL_TOOLS and not drive_enabled:
+        return VERDICT_DENY, "설정에서 화면 조작이 꺼져 있어요. 설정 › 음성에서 켤 수 있어요."
+    if tool in DRIVE_ACTION_TOOLS:
+        if drive:
+            return VERDICT_ALLOW, "음성 명령 화면 조작이에요(스크린샷 직후 1회·사용자 입력 시 정지·Esc 2회 정지)."
+        if mode == "readonly":
+            return VERDICT_DENY, "읽기 전용 모드에서는 다른 앱 화면을 조작할 수 없어요."
+        return VERDICT_APPROVAL, "다른 앱 화면을 조작하려면 승인이 필요해요."
+    if tool in DRIVE_READ_TOOLS and mode == "readonly":
+        pass  # drive_screenshot·wait 는 읽기 도구라 읽기 전용에서도 허용
     if tool in BROWSER_ALL_TOOLS and not browser_enabled:
         return VERDICT_DENY, "설정에서 PC 브라우저 도우미가 꺼져 있어요. 설정 › 브라우저에서 켤 수 있어요."
     if tool in BROWSER_TOOLS:

@@ -236,14 +236,14 @@ def test_onboarding_two_column_cards_and_byok_guide(client):
     onb = client.get("/onboarding.js").text
     assert "onb-grid" in onb and "onb-card-google" in onb and "onb-card-byok" in onb
     assert 'id="onb-manual-toggle"' not in onb          # 기존 하단 텍스트 링크 제거
-    assert "이미 다른 AI 열쇠가 있어요" in onb
+    assert "이미 다른 API 키가 있어요" in onb
     assert "data-onb-provider=\"" in onb
     for pid in ("openai", "anthropic", "opengateway", "custom", "local"):
         assert f'id: "{pid}"' in onb or f'id="{pid}"' in onb, pid
     for label in ("OpenAI", "Anthropic", "OpenGateway", "직접 입력(OpenAI 호환)", "내 PC(Ollama·LM Studio)"):
         assert label in onb, label
     assert "ob.manual = true" in onb
-    assert "AI 열쇠 발급 가이드" in onb and "openApiHelp(ob.provider)" in onb
+    assert "API 키 발급 가이드" in onb and "openApiHelp(ob.provider)" in onb
     css = client.get("/style.css").text
     assert ".onb-grid" in css and "grid-template-columns: repeat(2, minmax(0, 1fr))" in css
 

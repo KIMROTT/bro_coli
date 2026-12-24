@@ -207,9 +207,9 @@ def test_u1_onboarding_and_settings_ai_key_wording():
     onb = _js("onboarding.js")
     settings = _js("settings.js")
     for blob in (onb, settings):
-        assert "API 키" not in blob
+        assert "AI 열쇠" not in blob
         assert "DPAPI" not in blob
-    assert "AI 열쇠" in onb and "AI 열쇠" in settings
+    assert "API 키" in onb and "API 키" in settings
     assert "이 PC에만 암호화 저장" in onb
     assert "이 PC에만 암호화 저장" in settings
 

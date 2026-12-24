@@ -27,8 +27,10 @@
 | M5-1 차별화 1단계: 윈도우 폴더 정리 비서 — 안전 이동 도구 4종(`fs_mkdir`·`fs_move`·`fs_batch_move`·`fs_plan_organize`) + 승인 카드 1장 + 이동 되돌리기(스키마 v11) + 기본 스킬 `folder-organizer`(39개·번들 v5) | ✅ 완료 | `71a60b9` | **491** |
 | M5-2 차별화 2단계: 내 PC 브라우저 연동 — PC 내장 Edge/Chrome 전용 프로필·헤드리스 기본 + 필요할 때만 창 표시·직접 조작 카드, 브라우저 도구 7종(24종), SSRF·위험 조작 가드, 설정 `browser.enabled`(120키) | ✅ 완료 | 이번 커밋 | **522** |
 | M5-3 차별화 3단계: 한글(.hwpx) 공문서·양식 비서 — 엔진 python-hwpx-automation 8.3.1 단독, 한글 도구 5종(29종), 검수 8종·행안부 공문 규약, 표준 템플릿 4종 + 기본 스킬 `hwpx-docs`(40개·번들 v6), 승인 카드 1장·원본 보존 | ✅ 완료 | 이번 커밋 | **584** |
+| v0.8.0 승인 카드 축소·오류 수정 · 화면 한국화 · 첫 화면 지연 로드 · 45초 소개 영상 | ✅ 완료 | `704a549` | **1091** |
+| v0.8.1 PTT 음성 제어 · 한국어 무료 즉시 명령 80종 이상 · AI 화면 조작(Drive) · 말풍선 · 사이드바 개편 · 'API 키' 문구 통일 | ✅ 완료 | 이번 커밋 | **1313** |
 
-- **현재 기준선**: 전체 테스트 **590 passed** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없음) · DB 스키마 **v11** · 사용자 설정 키 **120개**(119개 세부 설정 + 화면 모드 스위치 `ui.mode`) · 기본 스킬 **40개**(번들 v6) + 동봉 파일 86개(339,573바이트, 표준 한글 템플릿 4종 포함) · 도구 **29종**(폴더 정리 4종·브라우저 7종·한글 문서 5종·대화 기록 검색 `session_search` 포함) · 스펙 **v1.7**.
+- **현재 기준선**: 전체 테스트 **1313 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **138개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7**.
 - **Hermes 감사 이식**: S급 8/8 완료, A급 8/10(A5 `tool_search` 보류·A6 쉘 훅 제외), B급 6/8(B2 음성·B6 코드 커널 제외).
 - **포장 완료(2026-12-17)**: EXE 재포장 + Inno Setup 설치 파일 + 앱 `LICENSE`·`licenses/` 원문 고지 — `dist/Broccoli/` 85.2MB · `Broccoli-portable-0.1.0.zip` 43.5MB · `Broccoli-Setup-0.1.0.exe` 36.4MB(사용자 단위 설치·관리자 권한 불필요·제거 시 데이터 보존·코드 서명 없음 → SmartScreen 경고 가능). 계획서 `docs/plan-packaging.md` (D1~D10 + L1·L2·L3·C1 모두 A).
 - 아래의 M1·M2·M3·M4-1·M4-2·M4-3·M4-4·M4-5·M4-6·M4-7·M4-9·M4-10·M4-11·M4-12·M4-13·M4-14 절에 마일스톤별 상세 기록이 이어진다. M4-15 감사 수정·실전 검증 기록은 문서 끝에 추가했다. M5-2 브라우저 연동·M5-1 폴더 정리 비서 기록은 재현 방법 절 바로 앞에 있다.
@@ -996,8 +998,8 @@
 
 ```powershell
 cd <프로젝트 폴더>
-uv run pytest -p no:warnings            # 590 passed (브라우저 테스트는 가짜 CDP 서버 — 실제 Edge 불필요)
-uv run python scripts/check_skills_bundle.py   # 기본 스킬 번들 자동 검사 (40개 + 동봉 86개 · 매니페스트 v6)
+uv run pytest -p no:warnings            # 1313 passed (브라우저 테스트는 가짜 CDP 서버 — 실제 Edge 불필요)
+uv run python scripts/check_skills_bundle.py   # 기본 스킬 번들 자동 검사 (43개)
 uv run python scripts/build_hwpx_templates.py --check   # 표준 한글 템플릿 4종 결정론 검증
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Installer   # EXE 재포장 + portable zip + 설치 파일(dist/ 는 git 제외)
 # 수동 UI 확인(가짜 AI 서버):
@@ -1337,3 +1339,15 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **v0.8.0 정식 릴리즈**: 승인 전 사전 검증·스마트 정책 정리·화면 한국화·첫 화면 지연 로드 (`docs/RELEASE-0.8.0.md`, `704a549`, 태그·GitHub Release `v0.8.0`).
 - **화면 흐름 공개**: `wireflow.html` 63장(실제 v0.8.0 앱 캡처) 공개 및 소개 페이지 상단 「화면 흐름」 탭 연결 (`2e9b144`).
 - **45초 v0.8.0 소개 영상**: 1920×1080·60fps·45.013초(16,895,349 B, sha256 `29d17d61…e943`)와 엔딩 포스터 제작, 공개 랜딩에 영상·포스터·티저 문구·v0.8.0 다운로드 링크 라이브 반영 (`aa025f2`, Pages built, 라이브 영상 sha256 일치).
+
+## v0.8.1 — PTT 음성 제어 · 한국어 무료 즉시 명령 · 화면 조작(Drive) · 사이드바 개편 (2026-12-24)
+
+- **범위**: ① PTT 음성 제어(전역 단축키·모드 모달·STT 선택), ② 한국어 무료 즉시 명령 80종 이상, ③ AI 화면 조작(Drive)과 안전 가드, ④ 우측 상단 말풍선, ⑤ 사이드바 테마·바로가기 개편, ⑥ 'API 키' 문구 통일, ⑦ 고급 경고 모달 z-index 수정.
+- **새 파일**: `core/freefall.py`, `core/drive.py`, `core/win_input.py`, `core/win_hooks.py`, `core/win_audio.py`, `core/stt.py`, `core/voice.py`, `core/overlay.py`, `core/tray.py`, `core/keynames.py`, `tools/drive.py`, `api/routes_voice.py`, `web/voice.js`, `tests/test_v081_*.py` 4개(신규 222개).
+- **PTT**: `WH_KEYBOARD_LL`·`WH_MOUSE_LL` 전역 훅. 허용 조합은 Ctrl+키 / Shift+키 / 마우스 측면·가운데 버튼 각각 단독(Windows 기본 단축키·알파벳 단독 차단). 켤 때 모드 모달(PTT 기본, 실시간 상시 작동은 API 요금 경고). waveIn 16kHz 녹음, OpenAI `gpt-4o-mini-transcribe`(실패 시 `whisper-1` 1회), 로컬 whisper.cpp(릴리스 b5907·`ggml-small.bin`·SHA256 고정, 127.0.0.1 직결·리다이렉트/프록시 거부), 테스트 버튼 강조.
+- **즉시 명령**: 문구 약 118개(기능 80종 이상), `BROWSER_ONLY`·`EXPLORER_ONLY` 가드, 복합 문장 AI 전달, 15초 반복, 위험 명령 1초 확인(Esc 취소).
+- **Drive**: 도구 5종(`drive_screenshot`·`drive_mouse`·`drive_keys`·`drive_type`·`drive_wait`), `run_events`의 `drive_mode` 표시, **스크린샷 직후 1회만 클릭·입력**(20초 만료·화면 지문 변화 거부), 사용자 입력 시 일시정지, Esc 2회 긴급 정지·실행 취소, 화면 전송 배지.
+- **UI**: Win32 레이어드 말풍선, 사이드바 테마 전환(설정 위)·바로가기 최대 4개(기본 사용량·말투·성격, `ui.sidebar_shortcuts`), `.goal-modal` z-index 55→75·`.api-help-root` 60→75, 화면 문구 'API 키' 41곳 정정.
+- **설정 키**: 127→138 (`voice.*` 9개, `drive.enabled`, `ui.sidebar_shortcuts`). 스키마 변경 없음(v13). 도구 37→42.
+- **검증**: 전체 pytest **1313 passed, 1 skipped** (317초, 2026-12-24). 소스 앱 실측: 사이드바·테마 토글, 음성 설정 패널, 모드 모달, 단축키 검증·저장, STT 테스트 강조, 오버레이 창·전역 훅·트레이 생성, z-index 계산값(설정 70 < 경고 75). 실제 마이크 발화·466MB 모델 다운로드·물리 키 입력은 배포 후 사용자 확인 항목으로 남김.
+- **버전**: `src/broccoli/__init__.py`·`pyproject.toml`·`packaging/installer.iss` 0.8.1. `uv.lock` 변경 없음.

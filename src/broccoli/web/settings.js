@@ -194,8 +194,8 @@ window.BroccoliViews = window.BroccoliViews || {};
     }).join("");
 
     var html = [];
-    html.push('<div class="section-head-row"><span class="field-hint">AI 회사에서 받은 AI 열쇠로 연결해요. 발급 방법이 궁금하면 물음표 버튼을 눌러 보세요.</span>' +
-      '<button class="btn small help-btn" type="button" id="ai-help-btn" aria-label="AI 열쇠 도움말">? AI 열쇠 도움말</button></div>');
+    html.push('<div class="section-head-row"><span class="field-hint">AI 회사에서 받은 API 키로 연결해요. 발급 방법이 궁금하면 물음표 버튼을 눌러 보세요.</span>' +
+      '<button class="btn small help-btn" type="button" id="ai-help-btn" aria-label="API 키 도움말">? API 키 도움말</button></div>');
     html.push('<div class="provider-grid" role="group" aria-label="AI 공급자 선택">' + cards + '</div>');
     if (def.id === "gemini" && window.BroccoliGeminiWizard) {
       html.push('<div class="panel gq-quick" id="ai-gemini-quick">' +
@@ -209,12 +209,12 @@ window.BroccoliViews = window.BroccoliViews || {};
     if (def.hint) html.push('<p class="field-hint" style="margin-bottom:10px">' + H.esc(def.hint) + '</p>');
 
     if (def.needs_key) {
-      html.push('<div class="field"><label for="ai-key">AI 열쇠' + (def.has_key ? ' <span class="badge on">저장됨 ••••' + H.esc(def.last4 || "") + '</span>' : '') + '</label>' +
-        '<div class="field-row"><input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="AI 열쇠를 붙여넣으세요" />' +
+      html.push('<div class="field"><label for="ai-key">API 키' + (def.has_key ? ' <span class="badge on">저장됨 ••••' + H.esc(def.last4 || "") + '</span>' : '') + '</label>' +
+        '<div class="field-row"><input class="input" id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 키를 붙여넣으세요" />' +
         '<button class="btn primary" id="ai-key-save" type="button">키 저장</button>' +
         (def.has_key ? '<button class="btn danger" id="ai-key-del" type="button" data-hold="1">삭제</button>' : '') + '</div>' +
         '<p class="field-hint" id="ai-key-status" role="status" aria-live="polite"></p>' +
-        '<p class="field-hint">AI 열쇠는 저장 후 화면에 다시 표시하지 않아요. 이 PC에만 암호화 저장합니다.</p></div>');
+        '<p class="field-hint">API 키는 저장 후 화면에 다시 표시하지 않아요. 이 PC에만 암호화 저장합니다.</p></div>');
     }
 
     html.push('<div class="field"><label for="ai-base">서버 주소 (OpenAI 호환)</label>' +
@@ -275,7 +275,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     var keySave = box.querySelector("#ai-key-save");
     if (keySave) keySave.addEventListener("click", function () {
       var value = (keyInput.value || "").trim();
-      if (value.length < 8) { H.toast("AI 열쇠가 너무 짧아요. 다시 확인해 주세요."); if (Vault().shake) Vault().shake(keyInput); keyInput.focus(); return; }
+      if (value.length < 8) { H.toast("API 키가 너무 짧아요. 다시 확인해 주세요."); if (Vault().shake) Vault().shake(keyInput); keyInput.focus(); return; }
       keySave.disabled = true;
       Vault().setButtonState(keySave, "확인 중…");
       var keyLen = value.length;
@@ -309,13 +309,13 @@ window.BroccoliViews = window.BroccoliViews || {};
       if (Vault().holdButton) {
         /* v0.6.1: 위험 버튼 — 2.0초 길게 누르면 게이지가 가득 차야 삭제(중간에 떼면 안내) */
         Vault().holdButton(keyDel, {
-          ariaLabel: "저장된 AI 열쇠 삭제: 2초 길게 누르기",
-          hint: "2초 길게 누르면 저장된 AI 열쇠를 지워요 (떼면 취소)",
+          ariaLabel: "저장된 API 키 삭제: 2초 길게 누르기",
+          hint: "2초 길게 누르면 저장된 API 키를 지워요 (떼면 취소)",
           onConfirm: doDeleteKey
         });
       } else {
         keyDel.addEventListener("click", async function () {
-          if (!(await window.BroccoliModal.confirm("저장된 AI 열쇠를 지울까요?", { title: "AI 열쇠 삭제", confirmText: "삭제" }))) return;
+          if (!(await window.BroccoliModal.confirm("저장된 API 키를 지울까요?", { title: "API 키 삭제", confirmText: "삭제" }))) return;
           doDeleteKey();
         });
       }
@@ -721,7 +721,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     });
   }
 
-  /* ── 외부 AI 열쇠(이름 있는 키) — 스킬의 http_request(key="이름")가 참조 ── */
+  /* ── 외부 API 키(이름 있는 키) — 스킬의 http_request(key="이름")가 참조 ── */
   function renderKeys(root) {
     var H = window.Broccoli || {};
     var box = root.querySelector("#keys-section");
@@ -736,7 +736,7 @@ window.BroccoliViews = window.BroccoliViews || {};
             '<button class="icon-btn" type="button" data-key-del="' + H.esc(k.name) + '" aria-label="키 삭제" title="제거">' + H.ph("x") + '</button></div>';
         }).join("") + '</div>');
       } else {
-        html.push('<p class="meta-line" style="margin:8px 0">저장된 외부 AI 열쇠가 없어요.</p>');
+        html.push('<p class="meta-line" style="margin:8px 0">저장된 외부 API 키가 없어요.</p>');
       }
       html.push('<div class="field-row" style="flex-wrap:wrap">' +
         '<input class="input mono" id="key-name" type="text" maxlength="40" spellcheck="false" placeholder="이름 (예: my_key)" style="max-width:220px" />' +
@@ -749,7 +749,7 @@ window.BroccoliViews = window.BroccoliViews || {};
         btn.addEventListener("click", function () {
           var name = btn.getAttribute("data-key-del");
           H.api("/api/keys/" + encodeURIComponent(name), { method: "DELETE" }).then(function () {
-            H.toast("외부 AI 열쇠를 삭제했어요.");
+            H.toast("외부 API 키를 삭제했어요.");
             renderKeys(root);
           }).catch(function (err) { H.toast(errText(err, "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.")); });
         });
@@ -761,7 +761,7 @@ window.BroccoliViews = window.BroccoliViews || {};
         H.api("/api/keys", { method: "POST", body: { name: name, value: value } }).then(function () {
           box.querySelector("#key-value").value = "";
           box.querySelector("#key-name").value = "";
-          H.toast("외부 AI 열쇠를 저장했어요(이 PC에만 암호화).");
+          H.toast("외부 API 키를 저장했어요(이 PC에만 암호화).");
           renderKeys(root);
         }).catch(function (err) { H.toast(errText(err, "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.")); });
       });
@@ -924,7 +924,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     box.innerHTML = '<div class="panel">' +
       '<p class="field-hint">전체 백업에는 대화·설정·기억·스킬·성격·암호화된 열쇠 금고가 들어가고, ' +
       '내 자료 색인·체크포인트·휴지통·로그는 빠집니다. 복원 후 내 자료는 [다시 색인]해 주세요. ' +
-      '다른 PC에서는 AI 열쇠를 다시 입력해야 해요.</p>' +
+      '다른 PC에서는 API 키를 다시 입력해야 해요.</p>' +
       '<div class="field-row" style="flex-wrap:wrap; margin-top:8px">' +
       '<button class="btn primary" type="button" id="backup-save">' + H.ph("download-simple") + ' 전체 백업 저장 (zip)</button>' +
       '<label class="btn" for="backup-file">백업에서 복원…</label>' +
@@ -1771,7 +1771,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       var msg = (latest ? "지금 v" + latest + " 로 업데이트할까요?\n\n" : "지금 업데이트할까요?\n\n") +
         "· 최신 설치 파일을 내려받아 SHA-256 해시로 무결성을 확인해요.\n" +
         "· 잠시 앱이 닫히고 새 버전으로 자동 설치한 뒤 다시 열려요.\n" +
-        "· 대화·기억·스킬·AI 열쇠(금고)는 그대로 남아요.";
+        "· 대화·기억·스킬·API 키(금고)는 그대로 남아요.";
       var ask = (window.BroccoliModal && window.BroccoliModal.confirm)
         ? window.BroccoliModal.confirm(msg, { title: "지금 업데이트", confirmText: "업데이트" })
         : Promise.resolve(true);
@@ -2212,15 +2212,16 @@ window.BroccoliViews = window.BroccoliViews || {};
   /* M4-6: 설정 홈은 '세부 설정 목록'만 보여 주고, 항목을 누르면 팝업에서 수정·저장한다. */
   var SETTINGS_CATEGORIES = [
     { id: "usage", mode: "simple", title: "사용량", desc: "오늘·이번 달 사용량과 월 한도", nodes: ["#usage-detail", "#usage-foot"] },
-    { id: "ai", mode: "simple", title: "AI 연결", desc: "AI 서비스·AI 열쇠·모델 선택", nodes: ["#ai-section"] },
+    { id: "ai", mode: "simple", title: "AI 연결", desc: "AI 서비스·API 키·모델 선택", nodes: ["#ai-section"] },
     { id: "soul", mode: "simple", title: "말투·성격", desc: "콜리의 성격 프리셋 고르기", nodes: ["#simple-soul-section"] },
+    { id: "voice", mode: "simple", title: "음성 · PTT", desc: "누르고 말해 명령하기 · 음성 인식 방식 · 말풍선", nodes: ["#voice-section"] },
     { id: "behavior", mode: "simple", title: "동작", desc: "언제 물어볼지·화면 테마·알림음·허용 폴더", nodes: ["#behavior-section"] },
     { id: "browser", mode: "simple", title: "브라우저", desc: "브라우저로 일하게 하기, 브라우저 데이터 지우기", nodes: ["#browser-section"] },
     { id: "quick", mode: "simple", title: "자주 쓰는 프롬프트", desc: "/단축어로 불러올 문장 관리", nodes: ["#quick-commands-section"] },
     { id: "safety", mode: "simple", title: "안전·정리", desc: "다시 묻지 않기로 기억한 동작·전화번호 가리기", nodes: ["#safety-section"] },
     { id: "backup", mode: "simple", title: "백업·복원", desc: "전체 백업 저장과 복원", nodes: ["#backup-section"] },
     { id: "advanced", mode: "simple", title: "고급", desc: "내 자료·스킬·기억·예약, 모델·생각 깊이·사용량·알아서 끝까지 모드", nodes: ["#advanced-section"] },
-    { id: "keys", mode: "dev", title: "외부 AI 열쇠", desc: "스킬이 쓰는 이름 있는 AI 열쇠 금고", nodes: ["#keys-section"] },
+    { id: "keys", mode: "dev", title: "외부 API 키", desc: "스킬이 쓰는 이름 있는 API 키 금고", nodes: ["#keys-section"] },
     { id: "mcp", mode: "dev", title: "MCP 서버", desc: "외부 도구 서버 등록과 도구 권한", nodes: ["#mcp-section"] },
     { id: "m34", mode: "dev", title: "모델·도구", desc: "보조 모델·폴백·폴더 지침·외부 스킬·상태 진단", nodes: ["#m34-section"] },
     { id: "m37", mode: "dev", title: "이미지·파일 · 자율 목표", desc: "첨부 한도·이미지 압축·자율 목표 최대 턴/시간", nodes: ["#m37-section"] },
@@ -2379,6 +2380,9 @@ window.BroccoliViews = window.BroccoliViews || {};
       '    <div class="group-label">말투·성격</div>',
       '    <div id="simple-soul-section" class="panel"><p class="meta-line">불러오는 중…</p></div>',
 
+      '    <div class="group-label">음성 · PTT</div>',
+      '    <div id="voice-section"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',
+
       '    <div class="group-label">동작</div>',
       '    <div class="group-label" id="browser-section-label">브라우저</div>',
       '    <div id="browser-section"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',
@@ -2387,7 +2391,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       '    <div class="group-label">자주 쓰는 프롬프트</div>',
       '    <div id="quick-commands-section"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',
 
-      '    <div class="group-label" data-mode="dev">외부 AI 열쇠</div>',
+      '    <div class="group-label" data-mode="dev">외부 API 키</div>',
       '    <div id="keys-section" data-mode="dev"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',
 
       '    <div class="group-label" data-mode="dev">MCP 서버</div>',
@@ -2466,6 +2470,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     renderBackup(root);
     renderSafety(root);
     renderM34(root);
+    if (window.BroccoliVoice && typeof window.BroccoliVoice.render === "function") window.BroccoliVoice.render(root, H);
     loadBrowserStatus(root);
     H.api("/api/onboarding").then(function (ob) {
       var el = root.querySelector("#settings-data-dir");

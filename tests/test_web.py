@@ -18,6 +18,7 @@ STATIC_FILES = [
     "/memory.js",
     "/settings.js",
     "/onboarding.js",
+    "/voice.js",
     "/tokens.css",
     "/style.css",
 ]
@@ -178,7 +179,7 @@ def test_character_images_removed_and_text_only(client):
 def test_new_ui_screens_wired(client):
     # 온보딩 4단계·승인 카드·질문 카드·스킬/기억/설정 화면이 실제 API 와 연결돼 있다.
     onboarding = client.get("/onboarding.js").text
-    for needle in ["BroccoliOnboarding", "Google 계정으로 무료 시작", "이미 다른 AI 열쇠가 있어요", "나중에 할게요",
+    for needle in ["BroccoliOnboarding", "Google 계정으로 무료 시작", "이미 다른 API 키가 있어요", "나중에 할게요",
                    "/api/providers/", "/api/soul/preset", "onboarding_done", "skill_save_mode", "memory_save_mode",
                    '"ui.mode": "simple"', "읽기·정리는 바로", "새로 쓰거나 삭제·외부 전송은 먼저 확인해요",
                    'id="onb-next"', "modal-foot", "시작하기", "다음"]:
@@ -194,7 +195,7 @@ def test_new_ui_screens_wired(client):
     for needle in ["/api/skills", "켜짐", "꺼짐", ".trash", "저장 안 됨", "새 스킬", "/versions", "/rollback", "버전 기록"]:
         assert needle in skills, needle
     settings = client.get("/settings.js").text
-    for needle in ["/api/providers/", "연결 테스트", "llm.primary_model", "llm.fallback_model", "approval_mode", "allowed_folders", "web_fetch_allow_local", "setTheme", "/api/keys", "외부 AI 열쇠",
+    for needle in ["/api/providers/", "연결 테스트", "llm.primary_model", "llm.fallback_model", "approval_mode", "allowed_folders", "web_fetch_allow_local", "setTheme", "/api/keys", "외부 API 키",
                    "llm.aux_model", "보조 모델"]:
         assert needle in settings, needle
     app = client.get("/app.js").text
@@ -507,7 +508,7 @@ def test_v080_friendly_copy(client):
     assert "언제 물어볼까요?" in settings_js and "확인을 기다리는 시간" in settings_js
     assert "다시 묻지 않기로 기억한 동작" in settings_js and "브라우저로 일하게 하기" in settings_js
     assert "알아서 하되 되돌리기 어려운 것만 확인(추천)" in settings_js
-    assert "친근한 비서형(해요체)" in onb and "이미 다른 AI 열쇠가 있어요" in onb
+    assert "친근한 비서형(해요체)" in onb and "이미 다른 API 키가 있어요" in onb
     for gone in ("API가 뭔가요", "기본 비서체"):
         assert gone not in onb, gone
     assert "알아서 끝까지 모드" in index and "자율 목표 모드로" not in index

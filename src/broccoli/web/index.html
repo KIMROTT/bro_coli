@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
   <title>브로콜리</title>
-  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261221-v080" sizes="48x48" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261221-v080" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261221-v080" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261221-v080" />
-  <link rel="manifest" href="/site.webmanifest?v=20261221-v080" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261224-v081" sizes="48x48" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261224-v081" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261224-v081" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261224-v081" />
+  <link rel="manifest" href="/site.webmanifest?v=20261224-v081" />
   <meta name="theme-color" content="#1F9D55" />
-  <link rel="stylesheet" href="/tokens.css?v=20261221-v080" />
-  <link rel="stylesheet" href="/style.css?v=20261221-v080" />
+  <link rel="stylesheet" href="/tokens.css?v=20261224-v081" />
+  <link rel="stylesheet" href="/style.css?v=20261224-v081" />
 </head>
 <body>
   <div class="wallpaper" aria-hidden="true"></div>
 
   <!-- 실행 로딩 화면: 0초부터 "브로, 콜리"가 타이핑 → 언타이핑을 반복하고, 본 화면 준비가 끝나면 걷힌다 -->
   <div class="splash" id="splash" aria-hidden="true">
-    <img class="splash-mark" src="/brand/broccoli-app-icon.svg?v=20261221-v080" width="84" height="84" alt="" aria-hidden="true">
+    <img class="splash-mark" src="/brand/broccoli-app-icon.svg?v=20261224-v081" width="84" height="84" alt="" aria-hidden="true">
     <div class="splash-title">
       <span class="splash-ghost">브로, 콜리</span>
       <span class="splash-line"><span id="splash-typed"></span><i class="splash-caret"></i></span>
@@ -30,7 +30,7 @@
     <!-- 기능 레이어: 사이드바 (유리) -->
     <aside class="sidebar" aria-label="사이드바">
       <div class="brand">
-        <img class="brand-mark" src="/brand/broccoli-app-icon.svg?v=20261221-v080" width="30" height="30" alt="" aria-hidden="true">
+        <img class="brand-mark" src="/brand/broccoli-app-icon.svg?v=20261224-v081" width="30" height="30" alt="" aria-hidden="true">
         <div class="brand-text">
           <div class="brand-name">브로, 콜리</div>
         </div>
@@ -49,7 +49,13 @@
         </div>
       </div>
 
+      <div class="side-shortcuts" id="side-shortcuts" aria-label="내 바로가기"></div>
+
       <nav class="side-nav" aria-label="주요 메뉴">
+        <button class="nav-item" id="btn-theme-toggle" type="button" aria-label="다크/라이트 테마 전환" title="다크/라이트 테마 전환">
+          <svg class="icon" aria-hidden="true"><use id="theme-toggle-use" href="/vendor/phosphor/phosphor-sprite.svg#ph-moon"></use></svg>
+          <span id="theme-toggle-label">다크 모드</span>
+        </button>
         <button class="nav-item" data-view="settings" type="button">
           <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-sliders-horizontal"></use></svg>
           <span>설정</span>
@@ -149,6 +155,18 @@
       </div>
     </div>
 
+    <!-- v0.8.1: 사이드바 바로가기 고르기 (최대 4개) -->
+    <div class="shortcut-modal" id="shortcut-modal" hidden>
+      <div class="goal-box" role="dialog" aria-modal="true" aria-labelledby="shortcut-modal-title">
+        <div class="goal-head"><span id="shortcut-modal-title">사이드바 바로가기 고르기</span></div>
+        <p class="field-hint" id="shortcut-modal-hint">최대 4개까지 넣을 수 있어요. 설정과 테마 전환은 항상 아래에 고정돼 있어요.</p>
+        <div class="shortcut-list" id="shortcut-list"></div>
+        <div class="goal-actions">
+          <button class="btn primary" id="shortcut-done" type="button">완료</button>
+        </div>
+      </div>
+    </div>
+
     <div class="modal-root" id="modal-root" hidden></div>
   </div>
 
@@ -206,19 +224,20 @@
     </button>
   </div>
 
-  <script src="/icons.js?v=20261221-v080"></script>
-  <script src="/motion.js?v=20261221-v080"></script>
-  <script src="/vault_ux.js?v=20261221-v080"></script>
-  <script src="/bell.js?v=20261221-v080"></script>
-  <script src="/chat.js?v=20261221-v080"></script>
-  <script src="/kb.js?v=20261221-v080"></script>
-  <script src="/skills.js?v=20261221-v080"></script>
-  <script src="/memory.js?v=20261221-v080"></script>
-  <script src="/cron.js?v=20261221-v080"></script>
-  <script src="/onboarding.js?v=20261221-v080"></script>
-  <script src="/gemini_wizard.js?v=20261221-v080"></script>
-  <script src="/modal.js?v=20261221-v080"></script>
-  <script src="/app.js?v=20261221-v080"></script>
-  <script src="/api_help.js?v=20261221-v080"></script>
+  <script src="/icons.js?v=20261224-v081"></script>
+  <script src="/motion.js?v=20261224-v081"></script>
+  <script src="/vault_ux.js?v=20261224-v081"></script>
+  <script src="/bell.js?v=20261224-v081"></script>
+  <script src="/chat.js?v=20261224-v081"></script>
+  <script src="/kb.js?v=20261224-v081"></script>
+  <script src="/skills.js?v=20261224-v081"></script>
+  <script src="/memory.js?v=20261224-v081"></script>
+  <script src="/cron.js?v=20261224-v081"></script>
+  <script src="/onboarding.js?v=20261224-v081"></script>
+  <script src="/gemini_wizard.js?v=20261224-v081"></script>
+  <script src="/modal.js?v=20261224-v081"></script>
+  <script src="/app.js?v=20261224-v081"></script>
+  <script src="/api_help.js?v=20261224-v081"></script>
+  <script src="/voice.js?v=20261224-v081"></script>
 </body>
 </html>

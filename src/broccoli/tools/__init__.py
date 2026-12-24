@@ -16,6 +16,7 @@ from . import browser  # noqa: F401,E402  — M5-2 PC 브라우저 도구 7종
 from . import hwpx  # noqa: F401,E402  — M5-3 한글(.hwpx) 공문서·양식 도구 5종
 from . import system  # noqa: F401,E402  — 내장 PC 사양 조회(읽기 전용)
 from . import catalog  # noqa: F401,E402  — v0.7.0 메타 도구(tool_load·skill_search)
+from . import drive  # noqa: F401,E402  — v0.8.1 화면 조작 도구 5종
 
 __all__ = [
     "TOOLS", "ToolContext", "ToolError", "ToolSpec", "all_tools", "get_tool", "register",
