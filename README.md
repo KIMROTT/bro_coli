@@ -33,7 +33,7 @@
 - **음성 제어와 마이크** — 입력창 오른쪽 파란 마이크 버튼으로 PTT/실시간 모드를 켜고 끕니다. PC 마이크 장치 선택, 실시간 입력 레벨, 3초 녹음해 들어보기, 무료 명령어 예제 128개(카테고리·검색)를 설정 › 음성에서 쓸 수 있습니다. 저음량·짧은 발화와 Whisper 한국어 환각 문구는 STT 앞뒤에서 걸러 냅니다.
 - **무료 명령과 화면 조작(Drive)** — 한국어 명령 128개를 AI 요금 없이 실행합니다. 구어체 어미·군더더기 부사를 정리하되 '조금/많이'와 '한 번 더'는 보존하고, '켜/해/닫아' 같은 단독 외마디는 실행하지 않습니다. Win+R은 앱 실행 보조로 순차 입력하고 Win+L은 계속 막습니다. Drive는 마우스 단순 이동·휠로 멈추지 않고 클릭·키 입력·Esc 두 번만 반응하며, "멈추려면 Esc 두 번" 안내를 말풍선에 표시합니다. 음성 명령은 열려 있는 대화에서 이어갑니다.
 - **말풍선·화면** — 둥근 반투명 말풍선(타자기·자동 사라짐·긴 AI 답변 유지)으로 새로 그렸고, 테마는 버튼에서 퍼지는 물방울 전환, 모델·생각 깊이는 채팅 화면 우측 상단으로 돌아왔습니다. 사이드바에 구분선, 첫 카드는 "음성으로 내 PC 조작하기"입니다.
-- **규모** — 내장 도구 **42개**(Drive 5종 포함) · 기본 스킬 **43종** · 세부 설정 **139개** · 테스트 **1360 passed · 1 skipped** (2026-12-25, 네트워크 없이)
+- **규모** — 내장 도구 **42개**(Drive 5종 포함) · 기본 스킬 **43종** · 세부 설정 **139개** · 테스트 **1361 passed · 1 skipped** (2026-12-25, 네트워크 없이)
 - 릴리스 노트: [`docs/RELEASE-0.8.2.md`](docs/RELEASE-0.8.2.md)
 
 ## 실행 (개발) & 다운로드
@@ -50,7 +50,7 @@ uv run python -m broccoli --no-browser
 # → 콘솔에 나오는 "화면 주소(토큰 포함)"를 브라우저에 붙여넣습니다
 ```
 
-- 테스트: `uv run pytest -p no:warnings` → **1360 passed · 1 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
+- 테스트: `uv run pytest -p no:warnings` → **1361 passed · 1 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
 - 데이터 폴더(개발): `BROCCOLI_DATA_DIR=.\data` (`scripts/dev.ps1`이 설정해 줍니다)
 - 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.8.2.zip` · (`-Installer`) `dist\Broccoli-Setup-0.8.2.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
 - 공개 배포: 소개 페이지 **https://kimrott.github.io/bro_coli/** (저장소 `KIMROTT/bro_coli`의 루트 `index.html`·`assets/`가 소개 페이지이고, 앱 소스·테스트·문서도 MIT로 함께 공개합니다) · 앱 업데이트 확인 기본 저장소(`updates.repo`)도 `KIMROTT/bro_coli`입니다.

@@ -558,3 +558,16 @@ def test_settings_snapshot_has_input_device(client, auth):
     snap = client.get("/api/settings", headers=auth).json()
     assert snap["settings"]["voice.input_device"] == ""
     assert "voice.input_device" in routes_settings.USER_SETTING_KEYS
+
+
+def test_skill_today_uses_kst(monkeypatch):
+    """CI(UTC)가 자정을 넘겨도 스킬 날짜는 한국 날짜(KST) 기준으로 일관된다."""
+    from datetime import datetime as _dt
+    from broccoli.core import skills as skills_mod
+    fixed = _dt(2026, 12, 24, 19, 7, tzinfo=__import__("datetime").timezone.utc)
+    class FixedDateTime(_dt):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed.astimezone(tz) if tz else fixed
+    monkeypatch.setattr(skills_mod, "datetime", FixedDateTime)
+    assert skills_mod._today() == "2026-12-25"

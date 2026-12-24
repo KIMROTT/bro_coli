@@ -6,7 +6,7 @@ import json
 import re
 import shutil
 import sqlite3
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 from ..db import repo
@@ -142,7 +142,8 @@ def _one_line(value) -> str:
 
 
 def _today() -> str:
-    return date.today().isoformat()
+    # v0.8.2: CI(UTC)와 한국(KST) 날짜 경계가 달라도 last_used·created·updated 가 같은 날짜를 쓰도록 KST 기준
+    return datetime.now(repo.KST).date().isoformat()
 
 
 def _meta_from_file(path: Path) -> tuple[dict, str] | None:
