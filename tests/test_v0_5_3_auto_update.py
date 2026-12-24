@@ -87,7 +87,7 @@ def test_resolve_asset_prefers_matching_installer_and_digest(monkeypatch):
 def test_check_records_asset_and_can_self_update_only_when_installed(settings, monkeypatch):
     payload = _payload(assets=[{"name": "Broccoli-Setup-9.9.9.exe", "size": 100, "digest": "sha256:" + "a" * 64,
                                 "browser_download_url": "https://github.com/KIMROTT/bro_coli/releases/download/v9.9.9/Broccoli-Setup-9.9.9.exe"}])
-    monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id: payload)
+    monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id, etag="": payload)
     conn = connect(settings.db_path)
     try:
         monkeypatch.setattr(updates, "is_installed_app", lambda: False)
@@ -100,11 +100,11 @@ def test_check_records_asset_and_can_self_update_only_when_installed(settings, m
         st2 = updates.status(conn)
         assert st2["installable"] is True and st2["can_self_update"] is True
         # 이미 최신이면 업데이트 없음
-        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id: _payload(tag=f"v{APP_VERSION}"))
+        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id, etag="": _payload(tag=f"v{APP_VERSION}"))
         st3 = updates.check(conn, force=True)
         assert st3["has_update"] is False and st3["can_self_update"] is False
         # 해시를 찾지 못하면 자동 업데이트 불가
-        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id: _payload(assets=[{
+        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id, etag="": _payload(assets=[{
             "name": "Broccoli-Setup-9.9.9.exe", "browser_download_url": "https://github.com/KIMROTT/bro_coli/releases/download/v9.9.9/Broccoli-Setup-9.9.9.exe"}]))
         st4 = updates.check(conn, force=True)
         assert st4["has_update"] is True and st4["can_self_update"] is False and st4["asset"]["sha256"] == ""
@@ -247,7 +247,7 @@ def test_update_api_download_then_install_flow(client, auth, monkeypatch, tmp_pa
     install_exe = tmp_path / "install" / "Broccoli.exe"
     with _serve(www) as base:
         payload = _payload(assets=[{"name": name, "size": len(data), "digest": "sha256:" + sha, "browser_download_url": f"{base}/{name}"}])
-        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id: payload)
+        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id, etag="": payload)
         monkeypatch.setattr(updates, "is_installed_app", lambda: True)
         monkeypatch.setattr(updates, "app_exe_path", lambda: str(install_exe))
         monkeypatch.setattr(updates, "update_dir", lambda: dl_dir)

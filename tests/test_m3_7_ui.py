@@ -9,7 +9,7 @@ def test_composer_tools_and_attach_ui_present(client):
                    'id="goal-enable"', 'id="goal-cancel"', 'id="goal-modal-turns"', 'id="goal-modal-minutes"',
                    'id="goal-modal-budget"', 'id="nav-update-dot"', 'ph-plus', 'ph-target', 'ph-gauge']:
         assert needle in index, needle
-    # v0.8.0: 모델 선택·생각 깊이·알아서 끝까지 모드는 입력창에서 설정 > 고급으로 옮겼다(id 는 유지).
+    # v0.8.2: 모델 선택·생각 깊이는 채팅 화면 우측 상단, 알아서 끝까지 모드는 설정 > 고급(id 유지).
     form = index[index.index('id="composer"'):index.index("</form>")]
     topbar = index[index.index('class="topbar"'):index.index("</header>")]
     menu = topbar[topbar.index('id="chat-more-menu"'):]
@@ -17,11 +17,11 @@ def test_composer_tools_and_attach_ui_present(client):
     assert 'id="file-input"' in form and 'id="attach-chips"' in form
     assert 'id="model-picker"' not in form and 'id="model-menu"' not in form
     assert 'id="composer-reasoning"' not in form and 'id="btn-reasoning"' not in form
-    assert 'id="composer-model"' in dock and 'id="model-picker"' in dock and 'id="model-menu"' in dock
-    assert 'id="composer-reasoning"' in dock and 'id="btn-reasoning"' in dock
-    assert 'id="reasoning-pop"' in dock and 'id="reasoning-range"' in dock and 'id="reasoning-note"' in dock
-    assert dock.index('id="composer-model"') < dock.index('id="composer-reasoning"')
-    assert dock.index('id="model-picker"') < dock.index('id="btn-reasoning"')
+    assert 'id="composer-model"' in topbar and 'id="model-picker"' in topbar and 'id="model-menu"' in topbar
+    assert 'id="composer-reasoning"' in topbar and 'id="btn-reasoning"' in topbar
+    assert 'id="reasoning-pop"' in topbar and 'id="reasoning-range"' in topbar and 'id="reasoning-note"' in topbar
+    assert topbar.index('id="composer-model"') < topbar.index('id="composer-reasoning"')
+    assert topbar.index('id="model-picker"') < topbar.index('id="btn-reasoning"')
     assert 'id="btn-goal"' in dock and 'id="btn-goal"' not in menu
     assert 'id="btn-export-session"' in menu
     assert 'id="btn-chat-more"' in topbar

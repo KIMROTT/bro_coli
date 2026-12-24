@@ -12,16 +12,19 @@ import time
 
 from ..db import repo
 from ..db.connection import connect
-from . import drive, freefall, overlay as overlay_core, stt, win_hooks, win_input
+from . import drive, freefall, overlay as overlay_core, presence, stt, win_hooks, win_input
 from . import win_audio
 
 VOICE_SESSION_TITLE = "음성 명령"
 DRIVE_MAX_STEPS = 25
 _active_drive_runs: dict[str, str] = {}
+_active_drive_sessions: dict[str, str] = {}
 _active_runs_lock = threading.Lock()
 CONFIRM_SECONDS = 1.0
 ALWAYS_CHUNK_SECONDS = 4.0
-PREVIEW_INTERVAL_S = 1.5
+PREVIEW_INTERVAL_S = 1.0
+MIN_SPEECH_BYTES = int(win_audio.SAMPLE_RATE * 2 * win_audio.MIN_SPEECH_SECONDS)  # 0.25초
+QUIET_MESSAGE = "소리가 작아요. 조금만 더 크게 말씀해 주세요."
 
 
 class VoiceEngine:
@@ -31,7 +34,8 @@ class VoiceEngine:
                  overlay_show=None, overlay_hold=None, overlay_hide=None, executor=None,
                  ai_starter=None, foreground_fn=None, auto_timers: bool = False, now_fn=None):
         self.settings = settings
-        self.recorder_factory = recorder_factory or win_audio.WinRecorder
+        self.recorder_factory = recorder_factory or (
+            lambda: win_audio.WinRecorder(device_id=self._setting("voice.input_device", "")))
         self.transcribe_fn = transcribe_fn or self._default_transcribe
         self.input_kind_fn = input_kind_fn or (lambda: win_input.foreground_kind())
         self.foreground_fn = foreground_fn or (lambda: win_input.foreground_kind())
@@ -245,13 +249,15 @@ class VoiceEngine:
                     continue
                 if not partial or len(partial) < 6400:  # 0.2초 미만
                     continue
+                if win_audio.is_silent(partial):
+                    continue  # v0.8.2: 무음 조각은 미리 인식하지 않는다(환각 방지)
                 with self._lock:
                     if self._preview_busy:
                         continue
                     self._preview_busy = True
                 try:
                     wav = win_audio.pcm_to_wav(partial)
-                    preview = str(self.transcribe_fn(wav) or "").strip()
+                    preview = stt.drop_hallucination(str(self.transcribe_fn(wav) or "").strip())
                     if preview and preview != self._preview_last and self.recording:
                         self._preview_last = preview
                         try:
@@ -302,12 +308,19 @@ class VoiceEngine:
             msg = getattr(err, "message", "") or str(err) or "마이크 녹음을 하지 못했어요."
             self._say(msg)
             return {"ok": False, "error": msg}
-        if len(pcm) < 1600:  # 0.05초 미만
+        if not pcm or len(pcm) < 1600:  # 0.05초 미만
+            self._say("너무 짧게 들었어요. 다시 말해 주세요.")
+            return {"ok": False, "error": "too_short"}
+        if win_audio.is_silent(pcm):
+            # v0.8.2: 무음·저음량이면 STT 를 부르지 않는다(Whisper 환각·요금 낭비 방지)
+            self._say(QUIET_MESSAGE)
+            return {"ok": False, "error": "too_quiet", "skipped": "quiet"}
+        if len(pcm) < MIN_SPEECH_BYTES:  # 0.25초 미만
             self._say("너무 짧게 들었어요. 다시 말해 주세요.")
             return {"ok": False, "error": "too_short"}
         wav = win_audio.pcm_to_wav(pcm)
         try:
-            text = str(self.transcribe_fn(wav) or "").strip()
+            text = stt.drop_hallucination(str(self.transcribe_fn(wav) or "").strip())
         except Exception as exc:  # noqa: BLE001
             msg = getattr(exc, "message", "") or "음성을 글자로 바꾸지 못했어요."
             self._say(msg)
@@ -355,11 +368,15 @@ class VoiceEngine:
 
     def process_always_chunk(self, pcm: bytes) -> dict:
         """상시 모드 한 조각: 무음이면 건너뛰고 아니면 전사·실행한다."""
-        if not pcm or len(pcm) < 1600 or win_audio.is_silent(pcm):
+        if not pcm:
+            return {"ok": False, "skipped": "short"}
+        if win_audio.is_silent(pcm):
             return {"ok": False, "skipped": "silence"}
+        if len(pcm) < MIN_SPEECH_BYTES:
+            return {"ok": False, "skipped": "short"}
         wav = win_audio.pcm_to_wav(pcm)
         try:
-            text = str(self.transcribe_fn(wav) or "").strip()
+            text = stt.drop_hallucination(str(self.transcribe_fn(wav) or "").strip())
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": getattr(exc, "message", "") or str(exc)}
         if not text:
@@ -399,7 +416,27 @@ class VoiceEngine:
 
 
 # ── AI Drive 실행 ────────────────────────────────────────────
-def _ensure_voice_session(conn) -> str:
+def _live_session(conn, session_id: str) -> str:
+    sid = str(session_id or "").strip()
+    if not sid:
+        return ""
+    row = conn.execute("SELECT id FROM sessions WHERE id = ? AND archived = 0", (sid,)).fetchone()
+    return str(row["id"]) if row is not None and row["id"] else ""
+
+
+def _ensure_voice_session(conn, preferred_session_id: str = "") -> str:
+    """현재 열려 있는 채팅 세션이 있으면 그 세션을 쓰고, 없을 때만 새 대화를 만든다(v0.8.2)."""
+    explicit = _live_session(conn, preferred_session_id)
+    if explicit:
+        return explicit
+    try:
+        st = presence.snapshot()
+        if st.get("fresh") and str(st.get("view") or "") == "chat":
+            current = _live_session(conn, str(st.get("session_id") or ""))
+            if current:
+                return current
+    except Exception:  # noqa: BLE001
+        pass
     row = conn.execute(
         "SELECT id FROM sessions WHERE title = ? AND archived = 0 ORDER BY updated_at DESC, rowid DESC LIMIT 1",
         (VOICE_SESSION_TITLE,),
@@ -409,13 +446,13 @@ def _ensure_voice_session(conn) -> str:
     return str(repo.create_session(conn, VOICE_SESSION_TITLE)["id"])
 
 
-def start_ai_drive(settings, text: str, *, start_thread: bool = True) -> str:
-    """음성 인식문을 '음성 명령' 대화방의 Drive 실행으로 넘긴다."""
+def start_ai_drive(settings, text: str, *, start_thread: bool = True, session_id: str = "") -> str:
+    """음성 인식문을 현재 채팅 세션(없으면 새 '음성 명령' 세션)의 Drive 실행으로 넘긴다."""
     from . import runner  # 순환 import 방지
 
     conn = connect(settings.db_path)
     try:
-        sid = _ensure_voice_session(conn)
+        sid = _ensure_voice_session(conn, session_id)
         reasoning = str(repo.get_setting(conn, "llm.reasoning_level", "auto") or "auto")
         run = repo.create_run(conn, sid, text, max_steps=DRIVE_MAX_STEPS, reasoning_level=reasoning)
         repo.add_message(conn, sid, "user", text, run_id=run["id"])
@@ -425,8 +462,10 @@ def start_ai_drive(settings, text: str, *, start_thread: bool = True) -> str:
         conn.close()
     drive.controller_for(settings).start_drive_run()
     if start_thread:
+        key = str(getattr(settings, "data_dir", "") or "default")
         with _active_runs_lock:
-            _active_drive_runs[str(getattr(settings, "data_dir", "") or "default")] = run_id
+            _active_drive_runs[key] = run_id
+            _active_drive_sessions[key] = sid
         runner.start_run_thread(settings, run_id)
     return run_id
 
@@ -437,6 +476,7 @@ def cancel_active_drive(settings) -> str:
     key = str(getattr(settings, "data_dir", "") or "default")
     with _active_runs_lock:
         run_id = _active_drive_runs.pop(key, "")
+        _active_drive_sessions.pop(key, None)
     if not run_id:
         return ""
     try:
@@ -453,7 +493,7 @@ def cancel_active_drive(settings) -> str:
 def follow_run(settings, run_id: str, *, overlay_fn=None, poll_s: float = 0.3, timeout_s: float = 180.0,
                sleep_fn=time.sleep) -> str:
     """AI Drive 실행이 끝날 때까지 지켜보다가 마지막 결과를 말풍선에 보여 준다."""
-    say = overlay_fn or overlay_core.show_text
+    say = overlay_fn or overlay_core.show_ai_text
     started = time.time()
     last_step = -1
     while time.time() - started < timeout_s:
@@ -490,6 +530,7 @@ def follow_run(settings, run_id: str, *, overlay_fn=None, poll_s: float = 0.3, t
                 with _active_runs_lock:
                     if _active_drive_runs.get(key) == run_id:
                         _active_drive_runs.pop(key, None)
+                        _active_drive_sessions.pop(key, None)
                 drive.controller_for(settings).end_drive_run()
                 return text
         except Exception:  # noqa: BLE001
@@ -648,6 +689,7 @@ def voice_status(settings) -> dict:
         ai_fallback = bool(get("voice.ai_fallback", True))
         close_to_tray = bool(get("voice.close_to_tray", True))
         drive_enabled = bool(get("drive.enabled", True))
+        input_device = str(get("voice.input_device", "") or "")
     finally:
         conn.close()
     check = win_hooks.validate_hotkey(hotkey) if hotkey else {"ok": False, "display": "", "message": ""}
@@ -656,23 +698,28 @@ def voice_status(settings) -> dict:
     key = str(getattr(settings, "data_dir", "") or "default")
     with _runtime_lock:
         rt = _runtimes.get(key)
+    with _active_runs_lock:
+        active_run = str(_active_drive_runs.get(key) or "")
+        active_sid = str(_active_drive_sessions.get(key) or "")
     return {
         "enabled": enabled, "mode": mode, "hotkey": hotkey, "hotkey_valid": bool(check.get("ok")),
         "hotkey_display": str(check.get("display") or ""), "hotkey_message": str(check.get("message") or ""),
         "stt_backend": stt_backend, "confirm_danger": confirm_danger, "live_preview": live_preview,
         "overlay_enabled": overlay_enabled, "ai_fallback": ai_fallback, "close_to_tray": close_to_tray,
-        "drive_enabled": drive_enabled,
+        "drive_enabled": drive_enabled, "input_device": input_device,
         "openai_ready": bool(scan["openai_key"]), "openai_last4": scan["openai_last4"],
         "local_installed": bool(scan["local_installed"]), "local_ready": bool(scan["local_ready"]),
         "install": stt.install_status(settings),
         "recording": bool(rt.engine.recording) if rt else False,
         "hook_running": bool(rt and rt.hook and rt.hook.running), "hook_error": (rt.hook_error if rt else ""),
         "drive_running": bool(ctl.drive_running), "badge": bool(ctl.badge),
+        "active_drive": ({"run_id": active_run, "session_id": active_sid} if active_run else None),
     }
 
 
 __all__ = [
     "VoiceEngine", "VoiceRuntime", "runtime_for", "reset_runtimes", "voice_status", "add_state_listener",
     "cancel_active_drive",
+    "MIN_SPEECH_BYTES", "QUIET_MESSAGE",
     "start_ai_drive", "follow_run", "VOICE_SESSION_TITLE", "DRIVE_MAX_STEPS",
 ]

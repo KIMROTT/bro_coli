@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
   <title>브로콜리</title>
-  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261224-v081" sizes="48x48" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261224-v081" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261224-v081" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261224-v081" />
-  <link rel="manifest" href="/site.webmanifest?v=20261224-v081" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261224-v082" sizes="48x48" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261224-v082" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=20261224-v082" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261224-v082" />
+  <link rel="manifest" href="/site.webmanifest?v=20261224-v082" />
   <meta name="theme-color" content="#1F9D55" />
-  <link rel="stylesheet" href="/tokens.css?v=20261224-v081" />
-  <link rel="stylesheet" href="/style.css?v=20261224-v081" />
+  <link rel="stylesheet" href="/tokens.css?v=20261224-v082" />
+  <link rel="stylesheet" href="/style.css?v=20261224-v082" />
 </head>
 <body>
   <div class="wallpaper" aria-hidden="true"></div>
 
   <!-- 실행 로딩 화면: 0초부터 "브로, 콜리"가 타이핑 → 언타이핑을 반복하고, 본 화면 준비가 끝나면 걷힌다 -->
   <div class="splash" id="splash" aria-hidden="true">
-    <img class="splash-mark" src="/brand/broccoli-app-icon.svg?v=20261224-v081" width="84" height="84" alt="" aria-hidden="true">
+    <img class="splash-mark" src="/brand/broccoli-app-icon.svg?v=20261224-v082" width="84" height="84" alt="" aria-hidden="true">
     <div class="splash-title">
       <span class="splash-ghost">브로, 콜리</span>
       <span class="splash-line"><span id="splash-typed"></span><i class="splash-caret"></i></span>
@@ -30,7 +30,7 @@
     <!-- 기능 레이어: 사이드바 (유리) -->
     <aside class="sidebar" aria-label="사이드바">
       <div class="brand">
-        <img class="brand-mark" src="/brand/broccoli-app-icon.svg?v=20261224-v081" width="30" height="30" alt="" aria-hidden="true">
+        <img class="brand-mark" src="/brand/broccoli-app-icon.svg?v=20261224-v082" width="30" height="30" alt="" aria-hidden="true">
         <div class="brand-text">
           <div class="brand-name">브로, 콜리</div>
         </div>
@@ -50,6 +50,7 @@
       </div>
 
       <div class="side-shortcuts" id="side-shortcuts" aria-label="내 바로가기"></div>
+      <div class="side-sep" role="separator" aria-hidden="true"></div>
 
       <nav class="side-nav" aria-label="주요 메뉴">
         <button class="nav-item" id="btn-theme-toggle" type="button" aria-label="다크/라이트 테마 전환" title="다크/라이트 테마 전환">
@@ -73,6 +74,32 @@
       <header class="topbar">
         <h1 id="view-title" class="topbar-title">새 대화</h1>
         <div class="topbar-right">
+      <div class="composer-model" id="composer-model">
+        <button class="model-picker" id="model-picker" type="button" aria-haspopup="menu" aria-expanded="false" title="모델 바꾸기">
+          <span id="model-picker-name">모델 선택</span>
+          <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-caret-down"></use></svg>
+        </button>
+        <div class="model-menu" id="model-menu" role="menu" hidden></div>
+      </div>
+      <div class="composer-reasoning" id="composer-reasoning">
+        <button class="tool-chip reasoning-chip" id="btn-reasoning" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="reasoning-pop" aria-label="생각 깊이: 자동" title="생각 깊이: 모델에 따라 자동으로 조절돼요">
+          <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-gauge"></use></svg>
+          <span class="reasoning-chip-label">생각 깊이</span>
+          <span class="reasoning-chip-value" id="reasoning-menu-value">자동</span>
+        </button>
+        <div class="reasoning-pop" id="reasoning-pop" hidden>
+          <div class="reasoning-head">생각 깊이 <span class="reasoning-value" id="reasoning-value">자동</span></div>
+          <input class="range" id="reasoning-range" type="range" min="0" max="5" step="1" value="0"
+                 aria-label="생각 깊이" list="reasoning-ticks" />
+          <datalist id="reasoning-ticks"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option></datalist>
+          <div class="reasoning-ticks" aria-hidden="true"><span>자동</span><span>낮음</span><span>보통</span><span>높음</span><span>울트라</span><span>맥스</span></div>
+          <p class="reasoning-note" id="reasoning-note"></p>
+        </div>
+      </div>
+          <button class="icon-btn update-bell-btn" id="btn-update-bell" type="button" aria-label="업데이트 알림" title="업데이트 확인">
+            <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-bell"></use></svg>
+            <span class="update-bell-dot" id="update-bell-dot" hidden></span>
+          </button>
           <!-- 채팅 '더보기' 메뉴: 자율 목표 · 대화 내보내기를 한 곳에 모은다 (생각 깊이는 입력창 모델 선택 옆) -->
           <div class="chat-more" id="chat-more">
             <button class="icon-btn more-btn" id="btn-chat-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="chat-more-menu" title="더보기" aria-label="더보기">
@@ -112,7 +139,9 @@
         <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.java,.kt,.c,.h,.cpp,.hpp,.cs,.go,.rs,.rb,.php,.sh,.bash,.ps1,.bat,.cmd,.sql,.log,.ini,.toml,.cfg,.conf,.env,.pdf,.docx,.xlsx,.pptx,.hwpx,.hwp" multiple hidden />
         <label class="sr-only" for="composer-input">메시지</label>
         <textarea id="composer-input" rows="1" placeholder="메시지를 입력하세요…" title="Enter 전송 · Shift+Enter 줄바꿈"></textarea>
-        <!-- v0.8.0: 모델 선택·생각 깊이는 설정 > 고급으로 옮겼다(id 는 앱 스크립트 호환을 위해 유지). -->
+        <button class="mic-btn" id="btn-mic" type="button" aria-label="음성 제어 (PTT)" aria-pressed="false" title="음성으로 말하기">
+          <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-microphone"></use></svg>
+        </button>
         <button class="stop-btn" id="btn-stop" type="button" aria-label="중지" title="지금 실행을 멈춥니다" hidden>
           <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-stop"></use></svg>
         </button>
@@ -170,8 +199,7 @@
     <div class="modal-root" id="modal-root" hidden></div>
   </div>
 
-  <!-- v0.8.0: 설정 > 고급으로 옮긴 화면 메뉴와 조작 도구. 다른 스크립트가 id·data-view 로 찾으므로 DOM 은 그대로 두고,
-       설정의 '고급' 팝업이 열릴 때 그 안으로 옮겨 보여 준다. -->
+  <!-- v0.8.0: 설정 > 고급으로 옮긴 화면 메뉴와 조작 도구. v0.8.2: 모델 선택·생각 깊이는 채팅 화면 우측 상단으로 되돌렸다. -->
   <div id="advanced-dock" hidden style="display:flex; flex-direction:column; gap:14px;">
     <div class="side-section" role="group" aria-label="옮겨 둔 화면">
       <button class="nav-item" data-view="kb" type="button">
@@ -196,48 +224,26 @@
       <span class="usage-cost" id="usage-cost">오늘 ₩0</span>
       <span class="usage-bar" aria-hidden="true"><span class="usage-fill" id="usage-fill"></span></span>
     </button>
-    <div class="composer-model" id="composer-model">
-      <button class="model-picker" id="model-picker" type="button" aria-haspopup="menu" aria-expanded="false" title="모델 바꾸기">
-        <span id="model-picker-name">모델 선택</span>
-        <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-caret-down"></use></svg>
-      </button>
-      <div class="model-menu" id="model-menu" role="menu" hidden></div>
-    </div>
-    <div class="composer-reasoning" id="composer-reasoning">
-      <button class="tool-chip reasoning-chip" id="btn-reasoning" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="reasoning-pop" aria-label="생각 깊이: 자동" title="생각 깊이: 모델에 따라 자동으로 조절돼요">
-        <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-gauge"></use></svg>
-        <span class="reasoning-chip-label">생각 깊이</span>
-        <span class="reasoning-chip-value" id="reasoning-menu-value">자동</span>
-      </button>
-      <div class="reasoning-pop" id="reasoning-pop" hidden>
-        <div class="reasoning-head">생각 깊이 <span class="reasoning-value" id="reasoning-value">자동</span></div>
-        <input class="range" id="reasoning-range" type="range" min="0" max="5" step="1" value="0"
-               aria-label="생각 깊이" list="reasoning-ticks" />
-        <datalist id="reasoning-ticks"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option></datalist>
-        <div class="reasoning-ticks" aria-hidden="true"><span>자동</span><span>낮음</span><span>보통</span><span>높음</span><span>울트라</span><span>맥스</span></div>
-        <p class="reasoning-note" id="reasoning-note"></p>
-      </div>
-    </div>
     <button class="more-item goal-chip" id="btn-goal" type="button" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" title="알아서 끝까지 모드: 확인 없이 여러 번 이어서 실행해요 (요금 주의)">
       <svg class="icon" aria-hidden="true"><use href="/vendor/phosphor/phosphor-sprite.svg#ph-target"></use></svg>
       <span>알아서 끝까지 모드</span>
     </button>
   </div>
 
-  <script src="/icons.js?v=20261224-v081"></script>
-  <script src="/motion.js?v=20261224-v081"></script>
-  <script src="/vault_ux.js?v=20261224-v081"></script>
-  <script src="/bell.js?v=20261224-v081"></script>
-  <script src="/chat.js?v=20261224-v081"></script>
-  <script src="/kb.js?v=20261224-v081"></script>
-  <script src="/skills.js?v=20261224-v081"></script>
-  <script src="/memory.js?v=20261224-v081"></script>
-  <script src="/cron.js?v=20261224-v081"></script>
-  <script src="/onboarding.js?v=20261224-v081"></script>
-  <script src="/gemini_wizard.js?v=20261224-v081"></script>
-  <script src="/modal.js?v=20261224-v081"></script>
-  <script src="/app.js?v=20261224-v081"></script>
-  <script src="/api_help.js?v=20261224-v081"></script>
-  <script src="/voice.js?v=20261224-v081"></script>
+  <script src="/icons.js?v=20261224-v082"></script>
+  <script src="/motion.js?v=20261224-v082"></script>
+  <script src="/vault_ux.js?v=20261224-v082"></script>
+  <script src="/bell.js?v=20261224-v082"></script>
+  <script src="/chat.js?v=20261224-v082"></script>
+  <script src="/kb.js?v=20261224-v082"></script>
+  <script src="/skills.js?v=20261224-v082"></script>
+  <script src="/memory.js?v=20261224-v082"></script>
+  <script src="/cron.js?v=20261224-v082"></script>
+  <script src="/onboarding.js?v=20261224-v082"></script>
+  <script src="/gemini_wizard.js?v=20261224-v082"></script>
+  <script src="/modal.js?v=20261224-v082"></script>
+  <script src="/app.js?v=20261224-v082"></script>
+  <script src="/api_help.js?v=20261224-v082"></script>
+  <script src="/voice.js?v=20261224-v082"></script>
 </body>
 </html>

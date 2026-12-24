@@ -7,10 +7,13 @@
 
 from __future__ import annotations
 
+import base64
+import threading
+
 from fastapi import FastAPI, HTTPException
 
 from ..config import Settings
-from ..core import drive, freefall, stt, voice, win_hooks
+from ..core import drive, freefall, stt, voice, win_audio, win_hooks
 from ..db import repo
 from ..db.connection import connect
 
@@ -25,6 +28,7 @@ _CONFIG_KEYS = {
     "ai_fallback": "voice.ai_fallback",
     "close_to_tray": "voice.close_to_tray",
     "drive_enabled": "drive.enabled",
+    "input_device": "voice.input_device",
 }
 _BOOL_FIELDS = ("enabled", "live_preview", "confirm_danger", "overlay_enabled", "ai_fallback",
                 "close_to_tray", "drive_enabled")
@@ -65,6 +69,11 @@ def register(app: FastAPI, settings: Settings) -> None:
                     if value == "openai" and not stt.openai_key_state(settings)[0]:
                         raise HTTPException(422, "OpenAI API 키가 아직 없어요. 설정 › AI 연결에서 먼저 저장해 주세요.")
                     updates[key] = value
+                elif field == "input_device":
+                    raw = str(value if value is not None else "").strip()
+                    if raw and (not raw.isdigit() or len(raw) > 5):
+                        raise HTTPException(422, "마이크 장치 값이 올바르지 않습니다.")
+                    updates[key] = raw
                 elif field == "hotkey":
                     raw = str(value or "").strip().lower()
                     if raw:
@@ -89,6 +98,71 @@ def register(app: FastAPI, settings: Settings) -> None:
             except Exception:  # noqa: BLE001
                 pass
         return {"ok": True, "status": voice.voice_status(settings)}
+
+    def _record_mic_pcm(device_id: str, seconds: float) -> bytes:
+        """마이크에서 짧게 녹음한다(테스트에서는 이 함수를 바꿔 끼운다)."""
+        rec = win_audio.WinRecorder(device_id=device_id)
+        return rec.record(threading.Event(), max_seconds=max(0.05, float(seconds)))
+
+    @app.get("/api/voice/mic/devices")
+    async def get_mic_devices():
+        conn = connect(settings.db_path)
+        try:
+            selected = str(_read(conn, "voice.input_device", "") or "")
+        finally:
+            conn.close()
+        return {"ok": True, "devices": win_audio.list_input_devices(), "selected": selected}
+
+    @app.post("/api/voice/mic/level")
+    async def post_mic_level(payload: dict | None = None):
+        data = payload or {}
+        conn = connect(settings.db_path)
+        try:
+            device = str(data.get("device") if data.get("device") is not None
+                         else _read(conn, "voice.input_device", "") or "")
+        finally:
+            conn.close()
+        try:
+            pcm = _record_mic_pcm(device, float(data.get("ms") or 200) / 1000.0)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(422, getattr(exc, "message", "") or "마이크를 열지 못했어요.") from None
+        level_rms = win_audio.rms(pcm)
+        return {"ok": True, "rms": round(level_rms, 1),
+                "level": int(max(0, min(100, round(level_rms / 80.0)))),
+                "too_quiet": bool(level_rms < win_audio.MIC_LOW_RMS),
+                "message": ("조금만 더 크게 말씀해 주세요." if level_rms < win_audio.MIC_LOW_RMS
+                            else "잘 들려요.")}
+
+    @app.post("/api/voice/mic/record")
+    async def post_mic_record(payload: dict | None = None):
+        data = payload or {}
+        conn = connect(settings.db_path)
+        try:
+            device = str(data.get("device") if data.get("device") is not None
+                         else _read(conn, "voice.input_device", "") or "")
+        finally:
+            conn.close()
+        try:
+            seconds = float(data.get("seconds") or 3.0)
+        except (TypeError, ValueError):
+            seconds = 3.0
+        seconds = max(1.0, min(5.0, seconds))
+        try:
+            pcm = _record_mic_pcm(device, seconds)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(422, getattr(exc, "message", "") or "마이크를 열지 못했어요.") from None
+        level_rms = win_audio.rms(pcm)
+        wav = win_audio.pcm_to_wav(pcm)
+        return {"ok": True, "seconds": seconds, "rms": round(level_rms, 1),
+                "level": int(max(0, min(100, round(level_rms / 80.0)))),
+                "too_quiet": bool(level_rms < win_audio.MIC_LOW_RMS),
+                "wav_base64": base64.b64encode(wav).decode("ascii"),
+                "message": ("소리가 작아요. 조금만 더 크게 말씀해 주세요." if level_rms < win_audio.MIC_LOW_RMS
+                            else "녹음을 마쳤어요. 들어 보세요.")}
+
+    @app.get("/api/voice/commands")
+    async def get_voice_commands():
+        return {"ok": True, **freefall.command_catalog()}
 
     @app.post("/api/voice/hotkey/validate")
     async def post_hotkey_validate(payload: dict):

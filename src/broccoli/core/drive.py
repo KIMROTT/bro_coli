@@ -19,6 +19,7 @@ from . import keynames, win_input
 
 SHOT_MAX_AGE_S = 20.0
 SHOT_DIFF_LIMIT = 18.0   # 0~255 평균 차이. 이보다 크면 화면이 바뀐 것으로 본다
+SHOT_DEDUPE_S = 2.5      # 조작 없는 같은 화면 재캡처를 새 이미지 없이 안내하는 시간
 FP_SIZE = (32, 18)
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
@@ -88,7 +89,8 @@ def _open_target(kind: str, target: str) -> None:
     if kind == "folder":
         base = os.path.expanduser("~")
         paths = {"downloads": os.path.join(base, "Downloads"), "desktop": os.path.join(base, "Desktop"),
-                 "documents": os.path.join(base, "Documents")}
+                 "documents": os.path.join(base, "Documents"), "pictures": os.path.join(base, "Pictures"),
+                 "videos": os.path.join(base, "Videos"), "music": os.path.join(base, "Music")}
         dest = paths.get(target)
         if not dest:
             raise DriveGuardError("모르는 폴더예요.", "args")
@@ -101,13 +103,18 @@ def _open_target(kind: str, target: str) -> None:
         return
     # app: 실행 파일 이름만 허용(경로·인자 금지)
     allowed = {"notepad.exe", "calc.exe", "mspaint.exe", "chrome.exe", "msedge.exe", "firefox.exe",
-               "winword.exe", "excel.exe", "explorer.exe", "osk.exe", "magnify.exe"}
+               "winword.exe", "excel.exe", "explorer.exe", "osk.exe", "magnify.exe",
+               "kakaotalk.exe", "discord.exe", "slack.exe", "notion.exe", "spotify.exe", "code.exe",
+               "powerpnt.exe", "hwp.exe", "cmd.exe"}
     if target.lower() not in allowed:
         raise DriveGuardError("허용 목록에 없는 앱이에요.", "args")
     try:
         subprocess.Popen([target], shell=False, creationflags=CREATE_NO_WINDOW)
     except OSError:
-        os.startfile(target)  # noqa: S606 — PATH/레지스트리 연결로 열기
+        try:
+            os.startfile(target)  # noqa: S606 — PATH/레지스트리 연결로 열기
+        except OSError:
+            raise DriveGuardError(f"{target} 앱을 찾지 못했어요. 설치되어 있는지 확인해 주세요.", "args") from None
 
 
 def _run_shell(cmd_id: str) -> None:
@@ -193,6 +200,11 @@ class DriveController:
 
     # ── 실행 경계 ──
     def start_drive_run(self) -> None:
+        try:
+            from . import overlay as _ov
+            _ov.set_hint(_ov.ESC_HINT)
+        except Exception:  # noqa: BLE001
+            pass
         with self._lock:
             self.drive_running = True
             self.paused = False
@@ -202,6 +214,11 @@ class DriveController:
             self._esc_times = []
 
     def end_drive_run(self) -> None:
+        try:
+            from . import overlay as _ov
+            _ov.set_hint("")
+        except Exception:  # noqa: BLE001
+            pass
         with self._lock:
             self.drive_running = False
             self.paused = False
@@ -209,6 +226,11 @@ class DriveController:
         self.clear_badge()
 
     def reset(self) -> None:
+        try:
+            from . import overlay as _ov
+            _ov.set_hint("")
+        except Exception:  # noqa: BLE001
+            pass
         with self._lock:
             self.drive_running = False
             self.paused = False
@@ -267,8 +289,19 @@ class DriveController:
         target = "window" if target == "window" else "screen"
         img = self._grab(target)
         fp = _fingerprint(img)
+        now = self.now()
         with self._lock:
-            self.last_shot = {"time": self.now(), "fingerprint": fp, "target": target}
+            prev = dict(self.last_shot) if self.last_shot else None
+            prev_used = self.action_since_shot
+            if (prev and not prev_used and prev.get("target") == target
+                    and now - float(prev.get("time") or 0.0) <= SHOT_DEDUPE_S
+                    and _fp_diff(prev.get("fingerprint") or [], fp) <= SHOT_DIFF_LIMIT
+                    and prev.get("png")):
+                # 방금 본 화면과 같으면 새 이미지·첨부 없이 기존 캡처를 유지한다.
+                return {"png": prev.get("png"), "width": int(prev.get("width") or img.size[0]),
+                        "height": int(prev.get("height") or img.size[1]), "target": target,
+                        "fingerprint": prev.get("fingerprint") or fp, "unchanged": True}
+            self.last_shot = {"time": now, "fingerprint": fp, "target": target}
             self.action_since_shot = False
             self.badge = True
         width, height = img.size
@@ -278,9 +311,13 @@ class DriveController:
             out_img = img.resize((int(max_width), max(1, int(height * ratio))))
         buf = io.BytesIO()
         out_img.convert("RGB").save(buf, format="PNG")
-        _overlay("화면을 보고 있어요", badge=True)
-        return {"png": buf.getvalue(), "width": int(out_img.size[0]), "height": int(out_img.size[1]),
-                "target": target, "fingerprint": fp}
+        _overlay("화면 보는 중", badge=True)
+        png = buf.getvalue()
+        out_w, out_h = int(out_img.size[0]), int(out_img.size[1])
+        with self._lock:
+            if self.last_shot is not None:
+                self.last_shot.update({"png": png, "width": out_w, "height": out_h})
+        return {"png": png, "width": out_w, "height": out_h, "target": target, "fingerprint": fp}
 
     def clear_badge(self) -> None:
         with self._lock:
@@ -367,9 +404,10 @@ class DriveController:
         combo = keynames.parse_combo(keys)
         if not combo:
             raise DriveGuardError("키 조합을 알아볼 수 없어요. 예: ctrl+s, enter", "args")
-        if any(t in ("win",) for t in combo) and any(t in ("l", "r") for t in combo):
-            # Win+L(잠금)·Win+R(실행) 같은 위험 조합은 AI 가 바로 누르지 않는다
-            raise DriveGuardError("Win+L·Win+R 같은 위험 단축키는 AI 가 바로 누를 수 없어요.", "args")
+        if "win" in combo and "l" in combo:
+            # Win+L(화면 잠금)은 화면이 잠겨 조작이 끊기므로 AI 가 바로 누르지 않는다.
+            # Win+R(실행 창)은 앱 실행의 보조 수단으로 허용한다(직접 실행 수단이 없을 때만 사용).
+            raise DriveGuardError("Win+L(화면 잠금)은 AI가 바로 누를 수 없어요.", "args")
         try:
             rep = max(1, min(int(repeat or 1), 10))
         except (TypeError, ValueError):
@@ -418,6 +456,6 @@ def reset_controllers() -> None:
 
 
 __all__ = [
-    "SHOT_MAX_AGE_S", "SHOT_DIFF_LIMIT", "DriveGuardError", "LocalExecutor", "DriveController",
+    "SHOT_MAX_AGE_S", "SHOT_DIFF_LIMIT", "SHOT_DEDUPE_S", "DriveGuardError", "LocalExecutor", "DriveController",
     "controller_for", "reset_controllers", "set_overlay_sink",
 ]

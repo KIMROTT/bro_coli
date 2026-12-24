@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LANDING = ROOT / "docs" / "landing"
 
 STARTER_LABELS = [
-    "영수증으로 지출결의서 만들어 줘",
+    "음성으로 내 PC 조작하기",
     "다운로드 폴더 정리해 줘",
     "메일 초안 쓰고 보내 줘",
     "브라우저로 로그인해서 처리해 줘",
@@ -27,7 +27,7 @@ def test_chat_empty_has_four_starter_cards_without_emoji(client):
         assert f">{label}</button>" in chat, label
     assert "물어봐 줘" not in chat  # v0.8.0: 시작 카드에서 '물어봐 줘' 제거
     assert ">다운로드 폴더 정리해 줘.</button>" not in chat  # 라벨과 프롬프트 분리
-    assert 'data-prompt="영수증으로 지출결의서 만들어 줘."' in chat
+    assert 'data-voice-highlight="1"' in chat and "음성으로 내 PC 조작하기" in chat
     assert 'data-prompt="다운로드 폴더 정리해 줘."' in chat
     assert 'data-prompt="메일 초안 쓰고 보내 줘."' in chat
     assert 'data-prompt="브라우저로 로그인해서 처리해 줘."' in chat

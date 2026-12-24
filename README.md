@@ -27,18 +27,18 @@
 - **한국형 PII 가림** — 외부 AI로 보내기 전에 주민등록번호·전화번호·카드번호·계좌번호를 `[PII_종류_N]` 토큰으로 가리고, 응답은 로컬 메모리 매핑으로 복원합니다(DB·로그·파일에 저장하지 않습니다).
 - **Google Gemini 무료 키로 1분 시작** — 온보딩·설정 › AI 연결 맨 위의 Google Gemini(카드 없이 무료 · 1분 완료)를 고르면 3단계 마법사가 안내합니다. Google AI Studio 열기와 단계별 이미지 가이드, 마법사가 열려 있는 동안 클립보드에서 `AIza…`/`AQ.…` 키 감지, 연결 확인 후 기본 모델(메인 Gemini Flash · 보조 Flash-Lite) 자동 설정까지 마치며, 키는 내 PC의 DPAPI 금고에만 암호화해 저장합니다.
 
-## 지금 상태 (v0.8.1)
+## 지금 상태 (v0.8.2)
 
-- **PTT 음성 제어** — 설정 › 음성 · PTT에서 켤 때마다 모드 선택 모달이 뜹니다(① 누르고 말할 때만 작동하는 PTT, ② 실시간 상시 작동 · API 요금 경고). 전역 단축키는 마우스 측면·가운데 버튼 또는 Ctrl+키 / Shift+키 각각 단독으로 정할 수 있고, Windows 기본 단축키와 알파벳 단독은 막습니다. 음성 인식은 금고의 OpenAI API 키(자동 감지) 또는 로컬 whisper.cpp(127.0.0.1 전용 · 약 466MB 모델 별도 다운로드 · SHA256 확인) 중 고르며, 테스트 버튼이 지금 쓸 수 있는 방법을 강조합니다. 창을 닫으면 트레이에 남아 전역 단축키가 계속 동작합니다.
-- **한국어 무료 즉시 명령 80종 이상** — "아래로 내려", "다시", "다음 탭", "복사해", "화면 캡처", "창 닫아", "볼륨 올려", "탐색기 열어" 같은 명령을 AI 요금 없이 즉시 실행합니다(문구 약 118개). 브라우저·탐색기 전용 명령은 앞 창을 확인하고, 복합 문장·목록에 없는 말은 AI에게 넘깁니다. 창 닫기·화면 잠금 같은 위험 명령은 1초 확인 뒤 실행하며 Esc 두 번으로 취소합니다.
-- **AI 화면 조작(Drive)** — 목록에 없는 명령은 AI가 화면을 보며 실제 마우스·키보드로 조작합니다(도구 5종). 클릭·입력은 **가장 최근 스크린샷 직후 한 번만** 허용하고(20초 만료 · 화면 변화 감지), 사용자가 마우스·키보드를 건드리면 즉시 멈추고, Esc 두 번으로 긴급 정지하며, 화면이 AI에게 전송될 때 말풍선에 배지가 뜹니다.
-- **말풍선 · 사이드바 · 문구** — 우측 상단 말풍선에 듣는 글자와 실행 결과를 표시합니다. 사이드바 하단에 테마 전환(설정 위)과 설정을 고정하고, 그 위에 바로가기를 최대 4개까지 둘 수 있습니다(기본 사용량·말투·성격). 설정·온보딩의 키 관련 문구 41곳을 "API 키"로 통일하고 설정 › 고급 경고 모달이 뒤에 가리던 z-index 문제를 고쳤습니다.
-- **규모** — 내장 도구 **42개**(Drive 5종 포함) · 기본 스킬 **43종** · 세부 설정 **138개** · 테스트 **1313 passed · 1 skipped** (2026-12-24, 네트워크 없이)
-- 릴리스 노트: [`docs/RELEASE-0.8.1.md`](docs/RELEASE-0.8.1.md)
+- **업데이트 알림** — 10분마다 새 버전을 확인하고, 우측 상단 종 아이콘 배지와 버전당 1회 토스트로 알립니다. GitHub `ETag`/`If-None-Match` 조건부 요청으로 확인 호출을 아끼고, [지금 업데이트]는 SHA-256 검증 뒤 무음 설치·재실행으로 이어집니다.
+- **음성 제어와 마이크** — 입력창 오른쪽 파란 마이크 버튼으로 PTT/실시간 모드를 켜고 끕니다. PC 마이크 장치 선택, 실시간 입력 레벨, 3초 녹음해 들어보기, 무료 명령어 예제 128개(카테고리·검색)를 설정 › 음성에서 쓸 수 있습니다. 저음량·짧은 발화와 Whisper 한국어 환각 문구는 STT 앞뒤에서 걸러 냅니다.
+- **무료 명령과 화면 조작(Drive)** — 한국어 명령 128개를 AI 요금 없이 실행합니다. 구어체 어미·군더더기 부사를 정리하되 '조금/많이'와 '한 번 더'는 보존하고, '켜/해/닫아' 같은 단독 외마디는 실행하지 않습니다. Win+R은 앱 실행 보조로 순차 입력하고 Win+L은 계속 막습니다. Drive는 마우스 단순 이동·휠로 멈추지 않고 클릭·키 입력·Esc 두 번만 반응하며, "멈추려면 Esc 두 번" 안내를 말풍선에 표시합니다. 음성 명령은 열려 있는 대화에서 이어갑니다.
+- **말풍선·화면** — 둥근 반투명 말풍선(타자기·자동 사라짐·긴 AI 답변 유지)으로 새로 그렸고, 테마는 버튼에서 퍼지는 물방울 전환, 모델·생각 깊이는 채팅 화면 우측 상단으로 돌아왔습니다. 사이드바에 구분선, 첫 카드는 "음성으로 내 PC 조작하기"입니다.
+- **규모** — 내장 도구 **42개**(Drive 5종 포함) · 기본 스킬 **43종** · 세부 설정 **139개** · 테스트 **1360 passed · 1 skipped** (2026-12-25, 네트워크 없이)
+- 릴리스 노트: [`docs/RELEASE-0.8.2.md`](docs/RELEASE-0.8.2.md)
 
 ## 실행 (개발) & 다운로드
 
-**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.8.1.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.8.1.exe)를 내려받아 실행합니다. Release [v0.8.1](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.8.1.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
+**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.8.2.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.8.2.exe)를 내려받아 실행합니다. Release [v0.8.2](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.8.2.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
 
 **소스에서 실행**
 
@@ -50,9 +50,9 @@ uv run python -m broccoli --no-browser
 # → 콘솔에 나오는 "화면 주소(토큰 포함)"를 브라우저에 붙여넣습니다
 ```
 
-- 테스트: `uv run pytest -p no:warnings` → **1313 passed · 1 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
+- 테스트: `uv run pytest -p no:warnings` → **1360 passed · 1 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
 - 데이터 폴더(개발): `BROCCOLI_DATA_DIR=.\data` (`scripts/dev.ps1`이 설정해 줍니다)
-- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.8.1.zip` · (`-Installer`) `dist\Broccoli-Setup-0.8.1.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
+- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.8.2.zip` · (`-Installer`) `dist\Broccoli-Setup-0.8.2.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
 - 공개 배포: 소개 페이지 **https://kimrott.github.io/bro_coli/** (저장소 `KIMROTT/bro_coli`의 루트 `index.html`·`assets/`가 소개 페이지이고, 앱 소스·테스트·문서도 MIT로 함께 공개합니다) · 앱 업데이트 확인 기본 저장소(`updates.repo`)도 `KIMROTT/bro_coli`입니다.
 
 ## 기여하기

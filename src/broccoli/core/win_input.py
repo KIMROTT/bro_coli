@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 
 IS_WINDOWS = sys.platform == "win32"
 BROWSER_EXES = frozenset({
@@ -113,8 +114,20 @@ def foreground_kind(process_name: str | None = None) -> str:
     return "other"
 
 
+KEY_DELAY_S = 0.012  # 수식키와 본키 사이 짧은 간격. Win+R 같은 Windows 셸 단축키는 한 번의 SendInput 으로는 먹지 않는다.
+
+
+def _key_input(vk: int, *, up: bool = False):
+    flags = KEYEVENTF_KEYUP if up else 0
+    return INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(int(vk), 0, flags, 0, 0)))
+
+
 def send_keys(tokens: list[str], *, repeat: int = 1) -> int:
-    """키 조합을 실제 키보드 입력으로 보낸다. 예: ['ctrl','shift','s']."""
+    """키 조합을 실제 키보드 입력으로 보낸다. 예: ['ctrl','shift','s'].
+
+    v0.8.2: Win+R·Win+D·Win+Shift+Right 같은 Windows 셸 단축키가 동작하도록
+    수식키 keydown → (짧은 대기) → 본키 down/up → 수식키 keyup 을 개별 SendInput 으로 보낸다.
+    """
     from .keynames import vk_for
     vks = [vk_for(t) for t in (tokens or [])]
     if not vks or any(v is None for v in vks):
@@ -123,18 +136,16 @@ def send_keys(tokens: list[str], *, repeat: int = 1) -> int:
     main = [v for t, v in zip(tokens, vks) if t not in ("ctrl", "shift", "alt", "win")]
     sent = 0
     for _ in range(max(1, min(int(repeat or 1), 20))):
-        seq = []
         for v in mods:
-            seq.append(INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(0, 0, 0, 0, 0))))
-            seq[-1].u.ki.wVk = v
+            sent += _send([_key_input(v)])
+            time.sleep(KEY_DELAY_S)
         for v in main:
-            item = INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(v, 0, 0, 0, 0)))
-            seq.append(item)
-        for v in reversed(main):
-            seq.append(INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(v, 0, KEYEVENTF_KEYUP, 0, 0))))
+            sent += _send([_key_input(v)])
+            time.sleep(KEY_DELAY_S)
+            sent += _send([_key_input(v, up=True)])
         for v in reversed(mods):
-            seq.append(INPUT(type=INPUT_KEYBOARD, u=_INPUTUNION(ki=KEYBDINPUT(v, 0, KEYEVENTF_KEYUP, 0, 0))))
-        sent += _send(seq)
+            sent += _send([_key_input(v, up=True)])
+            time.sleep(KEY_DELAY_S * 0.5)
     return sent
 
 
@@ -265,7 +276,7 @@ def mouse_drag(x1: int, y1: int, x2: int, y2: int, button: str = "left", steps: 
 
 
 __all__ = [
-    "IS_WINDOWS", "BROWSER_EXES", "foreground_process_name", "foreground_kind",
+    "IS_WINDOWS", "BROWSER_EXES", "KEY_DELAY_S", "foreground_process_name", "foreground_kind",
     "send_keys", "send_vk", "type_text", "screen_rect", "cursor_pos", "foreground_rect",
     "mouse_move", "mouse_click", "mouse_wheel", "mouse_drag",
 ]

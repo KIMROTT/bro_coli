@@ -36,6 +36,12 @@ MODEL_NAME = "ggml-small.bin"
 MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin"
 MODEL_SHA256 = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
 MODEL_SIZE = 487_601_967
+# v0.8.2: Silero VAD 모델(HuggingFace ggml-org/whisper-vad, 2026-12-24 실제 다운로드로 확인)
+VAD_MODEL_NAME = "ggml-silero-v6.2.0.bin"
+VAD_MODEL_URL = "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin"
+VAD_MODEL_SHA256 = "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
+VAD_MODEL_SIZE = 885_098
+NO_SPEECH_THOLD = 0.6
 
 OPENAI_STT_URL = "https://api.openai.com/v1/audio/transcriptions"
 OPENAI_STT_MODEL = "gpt-4o-mini-transcribe"
@@ -75,8 +81,24 @@ def whisper_model_path(settings) -> Path:
     return whisper_model_dir(settings) / MODEL_NAME
 
 
+def whisper_vad_model_path(settings) -> Path:
+    return whisper_model_dir(settings) / VAD_MODEL_NAME
+
+
 def whisper_manifest_path(settings) -> Path:
     return whisper_dir(settings) / "installed.json"
+
+
+def vad_model_ready(settings) -> bool:
+    """Silero VAD 모델이 있고 해시가 맞는지(없어도 no-speech-thold 로 동작한다)."""
+    path = whisper_vad_model_path(settings)
+    try:
+        if not path.is_file() or path.stat().st_size != VAD_MODEL_SIZE:
+            return False
+        data = json.loads(whisper_manifest_path(settings).read_text(encoding="utf-8"))
+        return data.get("vad_sha256") == VAD_MODEL_SHA256
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def whisper_installed(settings) -> bool:
@@ -183,10 +205,12 @@ def transcribe_openai(wav: bytes, api_key: str, *, base_url: str = "",
         raise SttError("음성 인식을 하지 못했어요. 잠시 뒤에 다시 시도해 주세요.", "transient")
     try:
         payload = json.loads(text or "{}")
-        transcript = str(payload.get("text") or "").strip()
+        if isinstance(payload, dict) and _no_speech_prob_too_high(payload):
+            return ""
+        transcript = str(payload.get("text") or "").strip() if isinstance(payload, dict) else str(text or "").strip()
     except ValueError:
         transcript = str(text or "").strip()
-    return transcript
+    return drop_hallucination(transcript)
 
 
 # ── 로컬 whisper.cpp (루프백 전용) ────────────────────────────
@@ -257,7 +281,10 @@ class LocalWhisperServer:
             raise SttError("로컬 whisper.cpp 가 아직 설치되지 않았어요. 설정 › 음성에서 설치해 주세요.", "permanent")
         port = int(self._port_picker())
         self.port = port
-        args = [str(self.exe), "--host", "127.0.0.1", "--port", str(port), "-m", str(self.model)]
+        args = [str(self.exe), "--host", "127.0.0.1", "--port", str(port), "-m", str(self.model),
+                "--no-speech-thold", str(NO_SPEECH_THOLD), "--suppress-nst"]
+        if vad_model_ready(self.settings):
+            args += ["--vad", "-vm", str(whisper_vad_model_path(self.settings))]
         self.proc = self._popen(args)
         deadline = time.monotonic() + LOCAL_START_TIMEOUT_S
         while time.monotonic() < deadline:
@@ -274,14 +301,20 @@ class LocalWhisperServer:
 
     def transcribe(self, wav: bytes) -> str:
         port = self.start()
-        data, ctype = _multipart({"response_format": "json", "language": "ko"},
-                                 {"file": ("audio.wav", wav, "audio/wav")})
+        fields = {"response_format": "json", "language": "ko",
+                  "no_speech_thold": str(NO_SPEECH_THOLD), "suppress_non_speech": "true"}
+        if vad_model_ready(self.settings):
+            fields["vad"] = "true"
+        data, ctype = _multipart(fields, {"file": ("audio.wav", wav, "audio/wav")})
         status, body = self._request(port, "/inference", data, ctype)
         try:
             payload = json.loads(body or "{}")
-            return str(payload.get("text") or "").strip()
+            if isinstance(payload, dict) and _no_speech_prob_too_high(payload):
+                return ""
+            text = str(payload.get("text") or "").strip() if isinstance(payload, dict) else str(body or "").strip()
+            return drop_hallucination(text)
         except ValueError:
-            return str(body or "").strip()
+            return drop_hallucination(str(body or "").strip())
 
     def stop(self) -> None:
         proc = self.proc
@@ -343,9 +376,51 @@ def transcribe(settings, conn, wav: bytes) -> str:
     return _clean_text(text)
 
 
+# 한국어 Whisper 가 무음/저음량에서 자주 뱉는 대표 환각 문구(v0.8.2)
+HALLUCINATION_RE = re.compile(
+    r"(?:^|\s)(?:mbc|kbs|sbs|mbc\s*뉴스|kbs\s*뉴스|sbs\s*뉴스)(?:\s*뉴스)?(?:입니다|데요|입니다\.?)?$"
+    r"|시청해\s*주셔서\s*(?:감사합니다|고맙습니다)"
+    r"|(?:구독과|좋아요와|좋아요\s*및|좋아요\s*구독|구독\s*좋아요)[^\n]{0,12}"
+    r"|구독과\s*좋아요"
+    r"|자막\s*(?:제공|by|:)"
+    r"|다음\s*영상에서\s*(?:뵙겠습니다|만나요)"
+    r"|(?:mbc|kbs|sbs)\s*뉴스\s*(?:입니다|였습니다)",
+    re.I,
+)
+
+
+def drop_hallucination(text: str) -> str:
+    """한국어 대표 환각 문구면 빈 문자열을 돌려준다(AI Drive 로 넘기기 전에 폐기)."""
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not t:
+        return ""
+    low = t.lower()
+    if low in ("mbc 뉴스", "kbs 뉴스", "sbs 뉴스", "시청해 주셔서 감사합니다", "구독과 좋아요", "자막 제공"):
+        return ""
+    if HALLUCINATION_RE.search(t):
+        return ""
+    return t
+
+
 def _clean_text(text: str) -> str:
     t = re.sub(r"\s+", " ", str(text or "")).strip()
+    t = drop_hallucination(t)
     return t[:1000]
+
+
+def _no_speech_prob_too_high(payload: dict) -> bool:
+    """응답에 no_speech_prob 가 있으면 0.6 이상인 조각만 있으면 무음으로 본다."""
+    try:
+        if "no_speech_prob" in payload and float(payload.get("no_speech_prob") or 0.0) >= NO_SPEECH_THOLD:
+            return True
+        segs = payload.get("segments") or []
+        if isinstance(segs, list) and segs:
+            probs = [float(s.get("no_speech_prob") or 0.0) for s in segs if isinstance(s, dict)]
+            if probs and all(p >= NO_SPEECH_THOLD for p in probs):
+                return True
+    except (TypeError, ValueError):
+        return False
+    return False
 
 
 # ── whisper.cpp 설치(다운로드 + 해시 확인) ─────────────────────
@@ -365,7 +440,7 @@ def _default_fetch(url: str, dest: Path, known_size: int, progress_cb) -> None:
     host = re.sub(r"^https?://", "", url).split("/", 1)[0].lower()
     if not url.lower().startswith("https://") or host not in ALLOWED_DOWNLOAD_HOSTS:
         raise SttError("내려받을 수 없는 주소예요.", "permanent")
-    req = urllib.request.Request(url, headers={"User-Agent": "Broccoli/0.8.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Broccoli/0.8.2"})
     done = 0
     with urllib.request.urlopen(req, timeout=30) as res, open(dest, "wb") as f:  # noqa: S310 — https+허용 호스트만
         while True:
@@ -440,9 +515,21 @@ def _install_worker(settings, state: dict) -> None:
                 pass
             raise SttError("내려받은 음성 모델 파일이 예상과 달라 설치를 멈췄어요.", "permanent")
         os.replace(model_part, model_path)
+        vad_path = whisper_vad_model_path(settings)
+        vad_part = model_dir / (VAD_MODEL_NAME + ".part")
+        state.update({"stage": "vad", "progress": 99, "message": "무음 감지 모델을 준비하는 중…"})
+        _fetch_to_file(VAD_MODEL_URL, vad_part, VAD_MODEL_SIZE, lambda p: None)
+        if _sha256_file(vad_part) != VAD_MODEL_SHA256:
+            try:
+                vad_part.unlink()
+            except OSError:
+                pass
+            raise SttError("내려받은 무음 감지 모델이 예상과 달라 설치를 멈췄어요.", "permanent")
+        os.replace(vad_part, vad_path)
         whisper_manifest_path(settings).write_text(json.dumps({
             "version": WHISPER_VERSION, "zip_sha256": WHISPER_ZIP_SHA256,
             "model": MODEL_NAME, "model_sha256": MODEL_SHA256, "model_size": MODEL_SIZE,
+            "vad": VAD_MODEL_NAME, "vad_sha256": VAD_MODEL_SHA256, "vad_size": VAD_MODEL_SIZE,
         }, ensure_ascii=False), encoding="utf-8")
         state.update({"status": "done", "stage": "done", "progress": 100, "message": "로컬 whisper.cpp 를 설치했어요."})
     except SttError as exc:
@@ -478,7 +565,7 @@ def install_status(settings) -> dict:
 
 __all__ = [
     "SttError", "WHISPER_VERSION", "WHISPER_ZIP_URL", "WHISPER_ZIP_SHA256", "MODEL_NAME", "MODEL_URL",
-    "MODEL_SHA256", "MODEL_SIZE", "scan_stt", "transcribe_openai", "transcribe", "LocalWhisperServer",
+    "MODEL_SHA256", "MODEL_SIZE", "VAD_MODEL_NAME", "VAD_MODEL_URL", "VAD_MODEL_SHA256", "VAD_MODEL_SIZE", "NO_SPEECH_THOLD", "HALLUCINATION_RE", "drop_hallucination", "vad_model_ready", "whisper_vad_model_path", "scan_stt", "transcribe_openai", "transcribe", "LocalWhisperServer",
     "local_server_for", "stop_local_servers", "is_loopback_host", "loopback_request",
     "start_install", "install_status", "whisper_installed", "whisper_server_exe", "whisper_model_path",
 ]

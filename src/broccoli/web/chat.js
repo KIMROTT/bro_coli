@@ -183,7 +183,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       '    <div class="starter-cards" role="group" aria-label="바로 시켜보기">',
       '      <p class="starter-head">바로 시켜보기</p>',
       '      <div class="starter-grid">',
-      '        <button type="button" class="starter-card" data-prompt="영수증으로 지출결의서 만들어 줘.">영수증으로 지출결의서 만들어 줘</button>',
+      '        <button type="button" class="starter-card" data-voice-highlight="1">음성으로 내 PC 조작하기</button>',
       '        <button type="button" class="starter-card" data-prompt="다운로드 폴더 정리해 줘.">다운로드 폴더 정리해 줘</button>',
       '        <button type="button" class="starter-card" data-prompt="메일 초안 쓰고 보내 줘.">메일 초안 쓰고 보내 줘</button>',
       '        <button type="button" class="starter-card" data-prompt="브라우저로 로그인해서 처리해 줘.">브라우저로 로그인해서 처리해 줘</button>',
@@ -195,6 +195,12 @@ window.BroccoliViews = window.BroccoliViews || {};
       '</div>'
     ].join("\n");
 
+    /* v0.8.2: 첫 카드 '음성으로 내 PC 조작하기' — 입력/전송 없이 마이크 버튼에 반짝 하이라이트만 */
+    root.querySelectorAll("[data-voice-highlight]").forEach(function (card) {
+      card.addEventListener("click", function () {
+        if (window.BroccoliVoice && window.BroccoliVoice.highlightMic) window.BroccoliVoice.highlightMic();
+      });
+    });
     /* v0.5.0 '바로 시켜보기' 카드 — 클릭하면 입력창에 프롬프트를 채우고 포커스(전송은 사용자가 Enter로) */
     root.querySelectorAll("[data-prompt]").forEach(function (card) {
       card.addEventListener("click", function () {
@@ -3681,6 +3687,31 @@ window.BroccoliViews = window.BroccoliViews || {};
     H().toast("중지했어요");
     finishRun("canceled", runId);
   }
+
+  /* v0.8.2: 음성 명령이 현재 열려 있는 세션에서 시작되면 화면에도 바로 붙는다 */
+  var voiceRunSeen = "";
+  function checkVoiceDriveRun() {
+    var H0 = H();
+    if (!currentSessionId || document.hidden || !H0 || !H0.api) return;
+    if (!(H0.state && H0.state.token)) return;
+    if (run.busy) return;
+    H0.api("/api/voice/status").then(function (st) {
+      var ad = st && st.active_drive;
+      if (!ad || !ad.run_id) return;
+      if (String(ad.session_id || "") !== String(currentSessionId || "")) {
+        /* 열려 있는 대화가 없을 때만 새로 생긴 음성 대화를 연다 */
+        if (currentSessionId) return;
+        if (voiceRunSeen === ad.run_id) return;
+        voiceRunSeen = ad.run_id;
+        if (H0.openSession) H0.openSession(ad.session_id);
+        return;
+      }
+      if (voiceRunSeen === ad.run_id) return;
+      voiceRunSeen = ad.run_id;
+      loadMessages(currentSessionId);
+    }).catch(function () {});
+  }
+  window.setInterval(checkVoiceDriveRun, 2000);
 
   window.BroccoliChat = {
     onSubmit: onSubmit, onInput: onInput, onStop: onStop, onKeyDown: onQuickKeyDown,

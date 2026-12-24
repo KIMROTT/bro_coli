@@ -10,7 +10,8 @@
     root: null, H: null, status: null, poll: null,
     captureHandler: null, captureMouseHandler: null,
     hotkeyCandidate: "", hotkeyForEnable: false, pendingMode: "",
-    testHighlight: "", installTimer: null
+    testHighlight: "", installTimer: null,
+    micLoaded: false, micTimer: null, micTesting: false, cmdData: null, micSyncTimer: null
   };
 
   function H() { return S.H || window.Broccoli || {}; }
@@ -45,6 +46,25 @@
       '    <div class="field-row voice-hotkey-row"><span class="voice-hotkey-pill" id="voice-hotkey-display">아직 없음</span>',
       '      <button class="btn small" type="button" id="voice-hotkey-change">단축키 정하기</button></div>',
       '    <p class="field-hint">허용: 마우스 측면·가운데 버튼 또는 Ctrl/Shift + 키 하나. Windows 기본 단축키(Ctrl+C 등)와 알파벳 단독은 쓸 수 없어요. 관리자 권한으로 연 앱 위에서는 Windows 정책상 단축키가 전달되지 않아요.</p>',
+      '  </div>',
+      '  <div class="voice-block">',
+      '    <h3 class="voice-h">PC 마이크</h3>',
+      '    <div class="field-row voice-mic-row"><label for="voice-mic-device">마이크 장치</label>',
+      '      <select class="input" id="voice-mic-device" aria-label="마이크 장치"><option value="">기본 장치</option></select></div>',
+      '    <div class="voice-mic-test">',
+      '      <div class="voice-level" role="meter" aria-label="마이크 입력 볼륨"><span class="voice-level-fill" id="voice-mic-level-fill"></span></div>',
+      '      <p class="field-hint" id="voice-mic-level-msg">마이크 테스트를 누르면 지금 들어오는 소리의 크기를 보여 줘요.</p>',
+      '      <div class="voice-mic-actions">',
+      '        <button class="btn small primary" type="button" id="voice-mic-test-btn">마이크 테스트</button>',
+      '        <button class="btn small" type="button" id="voice-mic-record-btn">짧게 녹음해서 들어보기</button>',
+      '        <audio id="voice-mic-audio" controls hidden></audio>',
+      '      </div>',
+      '    </div>',
+      '  </div>',
+      '  <div class="voice-block">',
+      '    <h3 class="voice-h">무료 즉시 명령</h3>',
+      '    <div class="voice-cmd-tools"><button class="btn small" type="button" id="voice-cmd-open">무료 명령어 예제 보기</button>',
+      '      <span class="field-hint">AI 요금 없이 바로 실행되는 한국어 명령을 카테고리와 검색으로 찾아볼 수 있어요.</span></div>',
       '  </div>',
       '  <div class="voice-block">',
       '    <h3 class="voice-h">음성 인식 (STT)</h3>',
@@ -116,6 +136,16 @@
     if (installBtn) installBtn.addEventListener("click", onInstallClick);
     var testBtn = byId("voice-stt-test");
     if (testBtn) testBtn.addEventListener("click", onTestClick);
+    var micSel = byId("voice-mic-device");
+    if (micSel) micSel.addEventListener("change", function () {
+      saveConfig({ input_device: String(micSel.value || "") }, { toast: "마이크 장치를 저장했어요." });
+    });
+    var micTestBtn = byId("voice-mic-test-btn");
+    if (micTestBtn) micTestBtn.addEventListener("click", toggleMicTest);
+    var micRecBtn = byId("voice-mic-record-btn");
+    if (micRecBtn) micRecBtn.addEventListener("click", onMicRecord);
+    var cmdBtn = byId("voice-cmd-open");
+    if (cmdBtn) cmdBtn.addEventListener("click", openCommandsModal);
     document.querySelectorAll("[data-voice-field]").forEach(function (chk) {
       chk.addEventListener("change", function () {
         var field = chk.getAttribute("data-voice-field");
@@ -216,6 +246,8 @@
     });
     // 테스트 강조 유지
     applyHighlight(S.testHighlight);
+    if (first || !S.micLoaded) loadMicDevices();
+    syncMicButton();
     if (first) loadInstallPolling();
   }
 
@@ -524,6 +556,179 @@
     });
   }
 
+  // ── v0.8.2: PC 마이크 선택 · 레벨 테스트 · 직접 들어보기 ──
+  function loadMicDevices() {
+    return H().api("/api/voice/mic/devices").then(function (res) {
+      S.micLoaded = true;
+      var sel = byId("voice-mic-device");
+      if (!sel) return res;
+      var devices = (res && res.devices) || [];
+      var current = String((res && res.selected) || (S.status && S.status.input_device) || "");
+      var html = '<option value="">기본 장치</option>';
+      devices.forEach(function (d) {
+        var idx = String(d.index);
+        html += '<option value="' + esc(idx) + '"' + (idx === current ? " selected" : "") + '>' + esc(d.name || ("마이크 " + (d.index + 1))) + '</option>';
+      });
+      sel.innerHTML = html;
+      if (!devices.length) sel.value = "";
+      return res;
+    }).catch(function () { S.micLoaded = true; return null; });
+  }
+
+  function stopMicTest() {
+    S.micTesting = false;
+    if (S.micTimer) { clearTimeout(S.micTimer); S.micTimer = null; }
+    var btn = byId("voice-mic-test-btn");
+    if (btn) btn.textContent = "마이크 테스트";
+  }
+
+  function paintMicLevel(res) {
+    var fill = byId("voice-mic-level-fill");
+    var msg = byId("voice-mic-level-msg");
+    var level = Math.max(0, Math.min(100, Number((res && res.level) || 0)));
+    if (fill) {
+      fill.style.width = level + "%";
+      fill.classList.toggle("is-low", !!(res && res.too_quiet));
+    }
+    if (msg && res) {
+      msg.textContent = res.too_quiet ? "조금만 더 크게 말씀해 주세요." : ("잘 들려요. (" + level + "%)");
+    }
+  }
+
+  function micLevelTick() {
+    if (!S.micTesting) return;
+    var sec = byId("voice-mic-section") || byId("voice-section");
+    if (!sec || sec.offsetParent === null) { stopMicTest(); return; }
+    var sel = byId("voice-mic-device");
+    var device = sel ? String(sel.value || "") : "";
+    H().api("/api/voice/mic/level", { method: "POST", body: { device: device, ms: 200 } }).then(function (res) {
+      if (!S.micTesting) return;
+      paintMicLevel(res);
+      S.micTimer = setTimeout(micLevelTick, 120);
+    }).catch(function (err) {
+      stopMicTest();
+      var msg = byId("voice-mic-level-msg");
+      if (msg) msg.textContent = (err && err.message) || "마이크를 열지 못했어요. 다른 앱이 쓰고 있는지 확인해 주세요.";
+    });
+  }
+
+  function toggleMicTest() {
+    if (S.micTesting) { stopMicTest(); return; }
+    S.micTesting = true;
+    var btn = byId("voice-mic-test-btn");
+    if (btn) btn.textContent = "테스트 멈추기";
+    micLevelTick();
+  }
+
+  function onMicRecord() {
+    var btn = byId("voice-mic-record-btn");
+    var audio = byId("voice-mic-audio");
+    var msg = byId("voice-mic-level-msg");
+    var sel = byId("voice-mic-device");
+    if (!btn || btn.disabled) return;
+    stopMicTest();
+    btn.disabled = true;
+    var oldText = btn.textContent;
+    btn.textContent = "녹음하는 중… (3초)";
+    if (msg) msg.textContent = "3초 동안 또박또박 말해 보세요.";
+    H().api("/api/voice/mic/record", { method: "POST", body: { device: sel ? String(sel.value || "") : "", seconds: 3 } }).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = oldText;
+      if (msg) msg.textContent = (res && res.message) || "녹음을 마쳤어요. 들어 보세요.";
+      if (audio && res && res.wav_base64) {
+        audio.src = "data:audio/wav;base64," + res.wav_base64;
+        audio.hidden = false;
+        try { audio.play(); } catch (err) { /* ignore */ }
+      }
+      paintMicLevel(res);
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = oldText;
+      if (msg) msg.textContent = (err && err.message) || "마이크 녹음을 하지 못했어요.";
+    });
+  }
+
+  // ── v0.8.2: 무료 명령어 예제 보기(서버의 실제 freefall 목록) ──
+  function filterCommands(data, category, query) {
+    var q = String(query || "").trim().toLowerCase();
+    var out = [];
+    var cats = (data && data.categories) || [];
+    cats.forEach(function (cat) {
+      if (category && category !== "전체" && cat.name !== category) return;
+      (cat.commands || []).forEach(function (cmd) {
+        var hay = [cmd.label, (cmd.examples || []).join(" "), cmd.result].join(" ").toLowerCase();
+        if (!q || hay.indexOf(q) >= 0) out.push({ cat: cat.name, cmd: cmd });
+      });
+    });
+    return out;
+  }
+
+  function paintCommandsModal() {
+    var modal = byId("voice-commands-modal");
+    if (!modal || !S.cmdData) return;
+    var active = modal.getAttribute("data-cat") || "전체";
+    var qEl = modal.querySelector("#voice-cmd-search");
+    var q = qEl ? qEl.value : "";
+    var chips = modal.querySelector("#voice-cmd-chips");
+    if (chips) {
+      var names = ["전체"].concat((S.cmdData.categories || []).map(function (c) { return c.name; }));
+      chips.innerHTML = names.map(function (name) {
+        return '<button class="voice-cmd-chip' + (name === active ? " active" : "") + '" type="button" data-cat="' + esc(name) + '">' + esc(name) + '</button>';
+      }).join("");
+      chips.querySelectorAll("[data-cat]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          modal.setAttribute("data-cat", b.getAttribute("data-cat"));
+          paintCommandsModal();
+        });
+      });
+    }
+    var list = modal.querySelector("#voice-cmd-list");
+    if (!list) return;
+    var rows = filterCommands(S.cmdData, active, q);
+    if (!rows.length) {
+      list.innerHTML = '<div class="voice-cmd-empty">찾는 명령이 없어요. 다른 키워드로 검색해 보세요.</div>';
+      return;
+    }
+    list.innerHTML = rows.map(function (row) {
+      var ex = (row.cmd.examples || []).map(function (x) { return "\"" + x + "\""; }).join(" · ");
+      return '<div class="voice-cmd-item"><strong>' + esc(row.cmd.label) + ' <span class="field-soft">· ' + esc(row.cat) + '</span></strong>' +
+        '<span>' + esc(ex || "예시 없음") + '</span></div>';
+    }).join("");
+  }
+
+  function openCommandsModal() {
+    var old = byId("voice-commands-modal");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var wrap = document.createElement("div");
+    wrap.className = "voice-modal";
+    wrap.id = "voice-commands-modal";
+    wrap.setAttribute("data-cat", "전체");
+    wrap.innerHTML = [
+      '<div class="goal-box" role="dialog" aria-modal="true" aria-labelledby="voice-commands-title" style="width:min(680px, calc(100% - 48px))">',
+      '  <div class="goal-head"><span id="voice-commands-title">무료 명령어 예제 보기</span></div>',
+      '  <div class="voice-cmd-tools"><input class="input voice-cmd-search" id="voice-cmd-search" type="search" placeholder="명령어 검색 (예: 스크롤, 복사, 화면)" aria-label="무료 명령어 검색" /></div>',
+      '  <div class="voice-cmd-chips" id="voice-cmd-chips"></div>',
+      '  <div class="voice-cmd-list" id="voice-cmd-list"><div class="voice-cmd-empty">불러오는 중…</div></div>',
+      '  <div class="goal-actions"><button class="btn primary" type="button" id="voice-commands-close">닫기</button></div>',
+      '</div>'
+    ].join("\n");
+    document.body.appendChild(wrap);
+    wrap.addEventListener("mousedown", function (e) { if (e.target === wrap) wrap.remove(); });
+    var close = wrap.querySelector("#voice-commands-close");
+    if (close) close.addEventListener("click", function () { wrap.remove(); });
+    var search = wrap.querySelector("#voice-cmd-search");
+    if (search) search.addEventListener("input", paintCommandsModal);
+    var show = function (data) {
+      S.cmdData = data || { categories: [], total: 0 };
+      paintCommandsModal();
+    };
+    if (S.cmdData) show(S.cmdData);
+    else H().api("/api/voice/commands").then(show).catch(function () {
+      var list = wrap.querySelector("#voice-cmd-list");
+      if (list) list.innerHTML = '<div class="voice-cmd-empty">명령 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>';
+    });
+  }
+
   function applyHighlight(target) {
     ["voice-box-openai", "voice-box-local"].forEach(function (id) {
       var el = byId(id);
@@ -550,5 +755,70 @@
     });
   }
 
-  window.BroccoliVoice = { render: render, reload: function () { loadStatus(true); } };
+  // ── v0.8.2: 입력창 오른쪽 파란 마이크 버튼 + 첫 화면 카드 하이라이트 ──
+  function syncMicButton() {
+    var btn = byId("btn-mic");
+    if (!btn) return;
+    var on = !!(S.status && S.status.enabled);
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.title = on ? "음성 제어 끄기" : "음성으로 말하기";
+    btn.setAttribute("aria-label", on ? "음성 제어 끄기 (PTT)" : "음성 제어 (PTT)");
+  }
+
+  function refreshMicStatus() {
+    if (!(window.Broccoli && window.Broccoli.state && window.Broccoli.state.token)) return;
+    H().api("/api/voice/status").then(function (st) {
+      S.status = st;
+      syncMicButton();
+    }).catch(function () {});
+  }
+
+  function highlightMic() {
+    var btn = byId("btn-mic");
+    if (!btn) return;
+    btn.classList.remove("is-highlight");
+    void btn.offsetWidth;
+    btn.classList.add("is-highlight");
+    setTimeout(function () { btn.classList.remove("is-highlight"); }, 3300);
+  }
+
+  function toggleFromMic() {
+    if (S.status && S.status.enabled) {
+      return saveConfig({ enabled: false }).then(function () {
+        toast("음성 제어를 껐어요.");
+        syncMicButton();
+      });
+    }
+    openModeModal();
+    return null;
+  }
+
+  function initMicButton() {
+    var btn = byId("btn-mic");
+    if (btn && !btn.getAttribute("data-voice-bound")) {
+      btn.setAttribute("data-voice-bound", "1");
+      btn.addEventListener("click", toggleFromMic);
+      refreshMicStatus();
+    }
+    if (!S.micSyncTimer) {
+      S.micSyncTimer = setInterval(function () {
+        if (document.hidden) return;
+        refreshMicStatus();
+      }, 5000);
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initMicButton);
+  else initMicButton();
+
+  window.BroccoliVoice = {
+    render: render,
+    reload: function () { loadStatus(true); },
+    openEnableModal: function () { openModeModal(); },
+    toggleFromMic: toggleFromMic,
+    highlightMic: highlightMic,
+    syncButton: syncMicButton,
+    refreshStatus: refreshMicStatus
+  };
 })();

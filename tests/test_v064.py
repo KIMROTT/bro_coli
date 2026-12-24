@@ -310,12 +310,12 @@ def test_v064_composer_order_model_then_reasoning_then_send():
     form = index[index.index('id="composer"'):index.index("</form>")]
     order = [form.index(tag) for tag in ('id="composer-input"', 'id="btn-send"')]
     assert order == sorted(order), "입력창 순서: [입력] [↑]"
-    # v0.8.0: 모델 선택·생각 깊이는 설정 > 고급으로 옮기고 순서·id 는 그대로 유지한다.
+    # v0.8.2: 모델 선택·생각 깊이는 채팅 화면 우측 상단으로 복귀(순서·id 유지).
     assert 'id="model-picker"' not in form and 'id="composer-reasoning"' not in form
-    dock = index[index.index('id="advanced-dock"'):]
-    assert 'id="composer-model"' in dock and 'id="composer-reasoning"' in dock
-    assert dock[dock.index('id="composer-model"'):].index('id="composer-reasoning"')
-    assert dock[dock.index('id="model-picker"'):].index('id="btn-reasoning"')
+    topbar = index[index.index('class="topbar"'):index.index("</header>")]
+    assert 'id="composer-model"' in topbar and 'id="composer-reasoning"' in topbar
+    assert topbar[topbar.index('id="composer-model"'):].index('id="composer-reasoning"')
+    assert topbar[topbar.index('id="model-picker"'):].index('id="btn-reasoning"')
     # 좁은 창에서 모델 버튼이 부모 폭을 넘어 옆 버튼 위로 겹치지 않게 부모 폭에 맞춘다
     css = (ROOT / "src" / "broccoli" / "web" / "style.css").read_text(encoding="utf-8")
     assert ".composer-model { position: relative; flex: 0 1 auto; align-self: center; min-width: 0; max-width: 188px; display: flex; }" in css

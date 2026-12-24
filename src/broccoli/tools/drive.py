@@ -54,6 +54,10 @@ def _drive_screenshot(args: dict, ctx: ToolContext) -> dict:
         shot = ctl.take_screenshot(target=target, max_width=max_width)
     except Exception as exc:  # noqa: BLE001
         raise ToolError(f"화면을 캡처하지 못했어요: {exc}", "transient") from None
+    if shot.get("unchanged"):
+        return {"ok": True, "unchanged": True, "target": shot["target"],
+                "width": shot["width"], "height": shot["height"], "caption": "화면 그대로",
+                "note": "방금 본 화면과 같아요. 화면을 다시 찍지 않아도 바로 조작할 수 있어요."}
     out = {"kind": "image", "image_path": "", "target": shot["target"],
            "width": shot["width"], "height": shot["height"], "bytes": len(shot["png"]),
            "caption": "화면 캡처", "badge": True,
@@ -170,9 +174,9 @@ def register_tools() -> None:
     ))
     register(ToolSpec(
         name="drive_keys",
-        description="키 조합을 실제 키보드로 누른다(예: 'ctrl+s', 'enter', 'alt+left'). "
-                    "가장 최근 drive_screenshot 직후에만 1회 실행할 수 있다. "
-                    "Win+L·Win+R 같은 위험 조합은 거부된다.",
+        description="키 조합을 실제 키보드로 누른다(예: 'ctrl+s', 'enter', 'alt+left', 'win+r'). "
+                    "가장 최근 drive_screenshot 직후에만 1회 실행할 수 있다. Win+L(화면 잠금)은 거부된다. "
+                    "Win+R(실행 창)은 앱 실행의 직접 수단이 없을 때만 보조로 써야 한다.",
         input_schema={"type": "object", "properties": {
             "keys": {"type": "string", "maxLength": 60},
             "repeat": {"type": "integer", "minimum": 1, "maximum": 10},

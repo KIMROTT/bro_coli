@@ -83,6 +83,14 @@ class HotkeyMatcher:
         return bool(self.valid and self.mouse == "mouse:" + str(button or "").lower())
 
 
+MOUSE_INPUT_MESSAGES = frozenset({0x0201, 0x0202, 0x0204, 0x0205, 0x0207, 0x0208, 0x020B, 0x020C})
+
+
+def mouse_msg_is_user_input(msg: int) -> bool:
+    """마우스 메시지가 사용자 개입(일시정지)인지. 단순 이동(0x0200)과 휠은 제외하고 클릭만 본다."""
+    return int(msg) in MOUSE_INPUT_MESSAGES
+
+
 class HookThread:
     """WH_KEYBOARD_LL + WH_MOUSE_LL 를 돌리는 메시지 루프 스레드."""
 
@@ -212,8 +220,11 @@ class HookThread:
                         ms = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                         injected = bool(ms.flags & 0x01)
                         if not injected:
-                            self._safe(self.on_user_input)
                             msg = int(w_param)
+                            # v0.8.2: 마우스 단순 이동(WM_MOUSEMOVE)은 사용자 개입으로 보지 않는다.
+                            # 클릭(좌/우/중/측면)과 휠만 일시정지 신호로 보낸다.
+                            if mouse_msg_is_user_input(msg):
+                                self._safe(self.on_user_input)
                             button = ""
                             if msg in (0x020B, 0x020C):  # XBUTTONDOWN / UP
                                 xbtn = (int(ms.mouseData) >> 16) & 0xFFFF
@@ -259,4 +270,4 @@ class HookThread:
             self._ready.set()
 
 
-__all__ = ["MOUSE_HOTKEYS", "validate_hotkey", "HotkeyMatcher", "HookThread"]
+__all__ = ["MOUSE_HOTKEYS", "MOUSE_INPUT_MESSAGES", "mouse_msg_is_user_input", "validate_hotkey", "HotkeyMatcher", "HookThread"]

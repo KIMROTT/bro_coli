@@ -260,9 +260,11 @@ def test_results_use_plain_korean_feedback():
 
 
 def test_open_only_allowlisted_targets():
-    for text in ("notepad 열어", "휴지통 열어", "cmd 열어", "powershell 열어"):
+    for text in ("notepad 열어", "휴지통 열어", "powershell 열어"):
         out = freefall.dispatch(text)
         assert out["route"] == "ai", text
+    # v0.8.2: 터미널·CMD 는 허용 목록에 추가됐다
+    assert freefall.dispatch("cmd 열어")["route"] == "local"
     # 허용 목록과 URL 은 로컬
     assert freefall.dispatch("메모장 열어")["route"] == "local"
     assert freefall.dispatch("www.example.com 열어")["action"]["args"]["target"] == "https://www.example.com"
@@ -275,4 +277,4 @@ def test_keynames_parse_combo_and_display():
     assert keynames.parse_combo("ctrl+banana") is None
     assert keynames.display_combo(["ctrl", "shift", "space"]) == "Ctrl+Shift+Space"
     assert keynames.vk_for("f5") == 0x74
-    assert keynames.vk_for("hanja") == 0x19
+    assert keynames.vk_for("hanja") == 0x15  # v0.8.2: VK_HANGUL

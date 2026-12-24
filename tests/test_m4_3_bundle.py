@@ -268,12 +268,12 @@ def test_m43_docs_progress_top_summary_and_numbers_updated():
     assert "v1.7" in head and "docs/00-master-spec-v1.7.md" in head
     assert "M4-3" in head and "M4-2" in head and "M4-1" in head
     assert "v13" in head
-    assert "138" in head
+    assert "139" in head
     assert "187 passed" not in head
     assert "M4-3 완료" in text
-    assert "1313" in head  # 최신 테스트 수
+    assert "1360" in head  # 최신 테스트 수
     assert "M5-1" in head and "M5-2" in head and "M5-3" in head and "43종" in head and "42종" in head
-    assert "v0.8.1" in head
+    assert "v0.8.2" in head
     assert "M4-5" in head and "M4-6" in head and "M4-7" in head and "M4-9" in head and "M4-10" in head and "M4-11" in head and "M4-12" in head and "M4-13" in head and "M4-14" in head and "M4-15" in head
 
 def test_m43_bundled_support_file_readable_via_skills_path(tmp_path, fake_llm):

@@ -42,7 +42,8 @@ _KOREAN_KEYS = {
 }
 for _i in range(1, 13):
     VK_NAMES[f"f{_i}"] = 0x6F + _i
-VK_NAMES["hanja"] = 0x19  # 한/영 전환
+VK_NAMES["hanja"] = 0x15  # 한/영 전환 (VK_HANGUL = 0x15)
+VK_NAMES["hangul"] = 0x15
 
 
 def normalize_token(raw: str) -> str | None:
@@ -95,8 +96,8 @@ def parse_combo(text: str) -> list[str] | None:
 def vk_for(name: str) -> int | None:
     """정규 키 이름 → VK. 모르면 None."""
     n = str(name or "").strip().lower()
-    if n == "hanja":
-        return 0x19
+    if n in ("hanja", "hangul"):
+        return 0x15  # VK_HANGUL
     if n in MODIFIERS:
         return {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B}[n]
     if len(n) == 1:

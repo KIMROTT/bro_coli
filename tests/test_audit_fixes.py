@@ -320,7 +320,7 @@ def test_prompt_forbids_direct_memory_file_writes():
 
 def test_asset_cache_version_and_token_redaction_filter():
     index = (ROOT / "src" / "broccoli" / "web" / "index.html").read_text(encoding="utf-8")
-    assert "chat.js?v=20261224-v081" in index
+    assert "chat.js?v=20261224-v082" in index
     assert 'id="app-version"' in index
     sjs = (ROOT / "src" / "broccoli" / "web" / "settings.js").read_text(encoding="utf-8")
     assert "S.version" in sjs and 'S.version || "0.5.4"' not in sjs

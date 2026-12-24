@@ -1943,3 +1943,108 @@ body.has-queue.has-progress .goal-status { bottom: calc(100% + var(--queue-gap) 
   .toast:hover .toast-item + .toast-item,
   .toast:focus-within .toast-item + .toast-item { margin-top: 6px; }
 }
+
+/* ── v0.8.2: 사이드바 구분선 · 우측 상단 도구 · 마이크 버튼 · 테마 물방울 ── */
+.side-sep { flex: 0 0 1px; height: 1px; min-height: 1px; margin: 8px 4px; background: var(--separator); border-radius: var(--r-pill); }
+.topbar-right .composer-model { max-width: 190px; }
+.topbar-right .composer-model[hidden], .topbar-right .composer-reasoning[hidden] { display: none !important; }
+.topbar-right .model-menu,
+.topbar-right .reasoning-pop { top: calc(100% + 8px); bottom: auto; right: 0; }
+.update-bell-btn { position: relative; }
+.update-bell-btn[hidden] { display: none !important; }
+.update-bell-dot {
+  position: absolute; top: 6px; right: 7px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--red); box-shadow: 0 0 0 2px var(--bg-cell);
+}
+.update-bell-dot[hidden] { display: none !important; }
+.update-modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: var(--sp-6); background: var(--overlay-bg); }
+.update-modal[hidden] { display: none !important; }
+.update-modal-card { width: min(460px, calc(100% - 48px)); padding: var(--sp-5); background: var(--bg-cell); border-radius: var(--r-lg); box-shadow: var(--shadow-1); display: flex; flex-direction: column; gap: 12px; }
+.update-modal-head { font-size: var(--text-headline); font-weight: 700; color: var(--label); }
+.update-modal-body { font-size: var(--text-footnote); line-height: 1.6; color: var(--label-2); white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.update-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.composer > .mic-btn { align-self: center; }
+.mic-btn {
+  position: relative; flex: 0 0 auto; width: 36px; height: 36px; padding: 0;
+  display: grid; place-items: center; overflow: hidden;
+  border: 0; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent);
+  cursor: pointer; transition: transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.mic-btn .icon { position: relative; z-index: 1; width: 19px; height: 19px; }
+.mic-btn:hover { transform: scale(1.05); }
+.mic-btn:active { transform: scale(0.96); }
+.mic-btn::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: -70%; width: 45%;
+  background: linear-gradient(90deg, transparent, var(--on-accent), transparent);
+  transform: skewX(-18deg); opacity: 0; pointer-events: none;
+}
+.mic-btn.is-active { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 14px var(--accent-soft); }
+.mic-btn.is-active::before {
+  content: ""; position: absolute; inset: -45%;
+  background: conic-gradient(from 0deg, transparent 0 50%, var(--on-accent) 68%, transparent 82% 100%);
+  opacity: 0.78; animation: mic-spin 2.4s linear infinite;
+}
+.mic-btn.is-highlight { animation: mic-highlight 1.05s ease-in-out 3; }
+.mic-btn.is-highlight::after { animation: mic-gloss 0.9s ease-in-out 3; }
+@keyframes mic-spin { to { transform: rotate(360deg); } }
+@keyframes mic-highlight {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  45% { box-shadow: 0 0 0 5px var(--accent-soft), 0 0 22px var(--accent); }
+}
+@keyframes mic-gloss {
+  0% { left: -70%; opacity: 0; }
+  25% { opacity: 0.8; }
+  65% { left: 125%; opacity: 0.65; }
+  100% { left: 125%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic-btn.is-active::before,
+  .mic-btn.is-active::after,
+  .mic-btn.is-highlight::after { animation: none; }
+  .mic-btn.is-active { box-shadow: 0 0 0 2px var(--accent); }
+  .mic-btn.is-highlight { animation: none; box-shadow: 0 0 0 3px var(--accent); }
+}
+
+/* v0.8.2: 테마 물방울 전환 — View Transitions 의 새 화면을 원형 clip-path 로 펼치고 글래스 링·프리즘을 얹는다 */
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) {
+  animation: none;
+  box-shadow: inset 0 0 0 3px var(--glass-highlight),
+              inset 0 0 90px color-mix(in srgb, var(--accent) 32%, transparent),
+              inset 0 0 160px color-mix(in srgb, var(--green) 18%, transparent);
+  -webkit-backdrop-filter: blur(1px) saturate(1.12);
+  backdrop-filter: blur(1px) saturate(1.12);
+}
+.theme-drop {
+  position: fixed; inset: 0; z-index: 9999; pointer-events: none;
+  background: radial-gradient(circle at var(--drop-x, 50%) var(--drop-y, 50%),
+              transparent 0 58%, var(--glass-highlight) 60%, transparent 63%,
+              color-mix(in srgb, var(--accent) 30%, transparent) 68%, transparent 74%);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.15);
+  backdrop-filter: blur(1.5px) saturate(1.15);
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  .theme-drop { display: none; }
+}
+
+/* v0.8.2: 음성 설정 — 마이크 선택 · 레벨 테스트 · 무료 명령어 예제 */
+.voice-mic-row { align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-mic-row select { min-width: 220px; max-width: 100%; }
+.voice-mic-test { display: flex; flex-direction: column; gap: 8px; }
+.voice-level { position: relative; height: 10px; border-radius: var(--r-pill); background: var(--fill-2); overflow: hidden; }
+.voice-level-fill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--green), var(--accent-fill)); transition: width 90ms linear; }
+.voice-level-fill.is-low { background: var(--orange); }
+.voice-mic-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-cmd-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-cmd-search { flex: 1 1 180px; min-width: 0; }
+.voice-cmd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.voice-cmd-chip { padding: 4px 10px; border: 1px solid var(--separator); border-radius: var(--r-pill); background: var(--bg-cell); color: var(--label-2); font: inherit; font-size: var(--text-caption); cursor: pointer; }
+.voice-cmd-chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
+.voice-cmd-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; margin: 8px 0; }
+.voice-cmd-item { padding: 8px 10px; border: 1px solid var(--separator); border-radius: var(--r-sm); background: var(--bg-grouped); }
+.voice-cmd-item strong { display: block; font-size: var(--text-footnote); color: var(--label); }
+.voice-cmd-item span { display: block; margin-top: 2px; font-size: var(--text-caption); color: var(--label-2); }
+.voice-cmd-empty { padding: 14px; text-align: center; font-size: var(--text-footnote); color: var(--label-2); }

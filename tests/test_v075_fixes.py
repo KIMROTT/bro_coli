@@ -41,7 +41,7 @@ def test_update_cache_from_old_app_version_is_recomputed(settings, monkeypatch):
         assert cached["app_version"] == APP_VERSION and cached["has_update"] is False
         # 현재 버전이 또 바뀐 경우에도 캐시를 재계산한다
         monkeypatch.setattr(updates, "APP_VERSION", "9.9.9")
-        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id: (_ for _ in ()).throw(AssertionError("network")))
+        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id, etag="": (_ for _ in ()).throw(AssertionError("network")))
         st2 = updates.check(conn, force=False)   # 최신 캐시 재사용, 네트워크 호출 없음
         assert st2["current"] == "9.9.9" and st2["has_update"] is False
         cached2 = repo.get_setting(conn, updates.LAST_CHECK_KEY)
@@ -53,7 +53,7 @@ def test_update_cache_from_old_app_version_is_recomputed(settings, monkeypatch):
 def test_update_check_records_current_app_version(settings, monkeypatch):
     conn = connect(settings.db_path)
     try:
-        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id: {
+        monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id, etag="": {
             "tag_name": "99.0.0", "html_url": "u", "name": "v99.0.0", "published_at": "", "body": "",
             "assets": [],
         })

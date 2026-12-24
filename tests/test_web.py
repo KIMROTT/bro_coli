@@ -111,12 +111,13 @@ def test_icons_are_phosphor_svg_use(client):
 
 
 def test_sidebar_usage_widget_and_detail(client):
-    # v0.8.0: 사용량 위젯·모델 선택은 설정 > 고급으로 옮기고 DOM id 는 그대로 유지한다.
+    # v0.8.2: 사용량 위젯은 설정 > 고급, 모델 선택·생각 깊이는 채팅 화면 우측 상단에 있다.
     index = client.get("/").text
     dock = index[index.index('id="advanced-dock"'):]
-    for needle in ['id="usage-widget"', 'id="usage-cost"', 'id="usage-fill"', "usage-bar",
-                   'id="model-picker"', 'id="model-menu"']:
+    for needle in ['id="usage-widget"', 'id="usage-cost"', 'id="usage-fill"', "usage-bar"]:
         assert needle in dock, needle
+    topbar = index[index.index('class="topbar"'):index.index("</header>")]
+    assert 'id="model-picker"' in topbar and 'id="model-menu"' in topbar
     sidebar = index[index.index('class="sidebar"'):index.index("</aside>")]
     assert 'id="usage-widget"' not in sidebar and 'id="model-picker"' not in sidebar
     assert 'id="usage-model"' not in index
@@ -265,14 +266,14 @@ def test_no_personal_folder_paths_or_old_brand_in_shipped_text(client):
 
 
 def test_model_picker_lives_in_composer(client):
-    # v0.8.0: 모델 선택기는 입력창이 아니라 설정 > 고급의 도구 자리로 옮겼다(DOM id 는 유지).
+    # v0.8.2: 모델 선택기는 채팅 화면 우측 상단으로 돌아왔다(DOM id 유지).
     index = client.get("/").text
     form = index[index.index('id="composer"') : index.index("</form>")]
     dock = index[index.index('id="advanced-dock"') :]
     assert 'id="model-picker"' not in form and 'id="model-menu"' not in form
-    assert 'id="model-picker"' in dock and 'id="model-menu"' in dock
+    assert 'id="model-picker"' not in dock and 'id="model-menu"' not in dock
     topbar = index[index.index('class="topbar"') : index.index("</header>")]
-    assert "model-picker" not in topbar
+    assert 'id="model-picker"' in topbar and 'id="model-menu"' in topbar
     sidebar = index[index.index('class="sidebar"') : index.index("</aside>")]
     assert "model-picker" not in sidebar and "usage-model" not in sidebar
     settings_js = client.get("/settings.js").text
@@ -488,7 +489,7 @@ def test_v080_friendly_copy(client):
     settings_js = client.get("/settings.js").text
     onb = client.get("/onboarding.js").text
     index = client.get("/").text
-    for label in ("영수증으로 지출결의서 만들어 줘", "다운로드 폴더 정리해 줘",
+    for label in ("음성으로 내 PC 조작하기", "다운로드 폴더 정리해 줘",
                   "메일 초안 쓰고 보내 줘", "브라우저로 로그인해서 처리해 줘"):
         assert f'>{label}</button>' in chat, label
     assert "물어봐 줘" not in chat

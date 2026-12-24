@@ -33,7 +33,9 @@ from ..db import repo
 LAST_CHECK_KEY = "updates.last_check"
 DEFAULT_REPO = "KIMROTT/bro_coli"   # 공개 저장소(MIT 소스 + 소개 페이지 GitHub Pages + 설치 파일 Releases)
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-CACHE_TTL_HOURS = 24
+CACHE_TTL_MINUTES = 10
+CACHE_TTL_HOURS = CACHE_TTL_MINUTES / 60  # 옛 이름 호환(시간 단위)
+CHECK_INTERVAL_S = 600
 API_URL = "https://api.github.com/repos/{repo}/releases/latest"
 FETCH_TIMEOUT = 8.0
 NOT_CONFIGURED_MESSAGE = ("배포 저장소가 아직 설정되지 않았어요 — 설정 › 앱 정보에서 업데이트 저장소"
@@ -73,15 +75,26 @@ def is_newer(latest, current) -> bool:
     return a > b
 
 
-def _fetch_latest(repo_id: str) -> dict:
-    """GitHub Releases latest API 호출(인증 없음). 실패하면 UpdateError."""
+def _fetch_latest(repo_id: str, etag: str = "") -> dict:
+    """GitHub Releases latest API 호출(인증 없음). ETag 가 있으면 If-None-Match 로 조건부 요청한다.
+
+    304(변경 없음)면 {"__not_modified__": True} 를 돌려준다. 실패하면 UpdateError.
+    """
     url = API_URL.format(repo=repo_id)
-    req = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json", "User-Agent": f"Broccoli/{APP_VERSION}"})
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": f"Broccoli/{APP_VERSION}"}
+    if str(etag or "").strip():
+        headers["If-None-Match"] = str(etag).strip()
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as resp:  # noqa: S310 — 고정 https 주소
-            payload = json.loads(resp.read().decode("utf-8", "replace") or "{}")
+            raw = resp.read().decode("utf-8", "replace") or "{}"
+            payload = json.loads(raw)
+            tag = str(getattr(resp, "headers", {}).get("ETag") or "")
+            if isinstance(payload, dict) and tag:
+                payload["__etag__"] = tag
     except urllib.error.HTTPError as exc:
+        if exc.code == 304:
+            return {"__not_modified__": True}
         if exc.code == 404:
             raise UpdateError("저장소를 찾을 수 없어요 — 업데이트 저장소(owner/repo) 값을 확인해 주세요.") from None
         if exc.code == 403:
@@ -106,7 +119,7 @@ def _fresh(cache: dict | None, repo_id: str, now: datetime) -> bool:
         at = datetime.fromisoformat(str(cache.get("checked_at")))
     except (TypeError, ValueError):
         return False
-    return 0 <= (now - at).total_seconds() < CACHE_TTL_HOURS * 3600
+    return 0 <= (now - at).total_seconds() < CACHE_TTL_MINUTES * 60
 
 
 def configured_repo(conn) -> str:
@@ -191,14 +204,27 @@ def check(conn, *, force: bool = False) -> dict:
     cache = _sync_cache_version(conn, cache)
     if not force and _fresh(cache, repo_id, now):
         return _status_from(conn, cache, error=str(cache.get("error") or ""))
+    etag = str((cache or {}).get("etag") or "")
     try:
-        payload = _fetch_latest(repo_id)
+        payload = _fetch_latest(repo_id, etag=etag)
     except UpdateError as exc:
         # 실패해도 마지막 성공 결과(있으면)는 남긴다 — error 만 덧붙여 저장
         kept = dict(cache) if cache else {"repo": repo_id, "checked_at": None, "latest": None}
         kept["error"] = str(exc)
         repo.set_setting(conn, LAST_CHECK_KEY, kept)
         return _status_from(conn, kept, error=str(exc))
+    if isinstance(payload, dict) and payload.get("__not_modified__"):
+        # 304: 내용은 그대로, 확인 시각만 갱신해 10분 캐시를 유지한다(본문 0, GitHub 한도 절약).
+        if cache:
+            kept = dict(cache)
+            kept["checked_at"] = now.isoformat(timespec="seconds")
+            kept["app_version"] = APP_VERSION
+            kept["error"] = ""
+            kept["etag"] = etag
+            repo.set_setting(conn, LAST_CHECK_KEY, kept)
+            return _status_from(conn, kept, error="")
+        payload = {}
+    new_etag = str(payload.pop("__etag__", "") or "") if isinstance(payload, dict) else ""
     tag = str(payload.get("tag_name") or "").strip()
     latest = tag.lstrip("vV") if parse_version(tag) else None
     record = {
@@ -208,6 +234,7 @@ def check(conn, *, force: bool = False) -> dict:
         "url": str(payload.get("html_url") or ""), "name": str(payload.get("name") or tag),
         "published_at": str(payload.get("published_at") or ""),
         "notes": str(payload.get("body") or "")[:500], "error": "",
+        "etag": new_etag or etag,
         # v0.5.3: 자동 업데이트용 설치 파일 자산(Broccoli-Setup-*.exe)과 SHA-256
         "asset": _resolve_asset(payload, latest),
     }
@@ -512,25 +539,35 @@ def install_downloaded(downloaded: dict, *, app_pid: int | None = None, install_
             "script": str(script_path), "log": str(log_path), "installer": str(installer), "install_exe": exe}
 
 
-def start_check_async(settings) -> threading.Thread | None:
-    """앱 시작 뒤 백그라운드 확인(하루 1회 캐시). repo 가 비어 있으면 아무것도 하지 않는다."""
+def start_check_async(settings, *, interval: float = CHECK_INTERVAL_S,
+                      stop_event: threading.Event | None = None) -> threading.Thread | None:
+    """앱 시작 뒤 10분마다 백그라운드 확인한다(ETag 조건부 요청, 304 면 캐시 유지).
+
+    stop_event 를 주면 set() 될 때 대기 중 즉시 끝난다(테스트·종료용).
+    """
     def run() -> None:
-        try:
-            from ..db.connection import connect
-            conn = connect(settings.db_path)
+        while True:
             try:
-                check(conn)
-            finally:
-                conn.close()
-        except Exception:  # noqa: BLE001
-            pass
+                from ..db.connection import connect
+                conn = connect(settings.db_path)
+                try:
+                    check(conn)
+                finally:
+                    conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+            if stop_event is not None:
+                if stop_event.wait(max(1.0, float(interval))):
+                    return
+            else:
+                time.sleep(max(1.0, float(interval)))
 
     thread = threading.Thread(target=run, name="update-check", daemon=True)
     thread.start()
     return thread
 
 
-__all__ = ["LAST_CHECK_KEY", "DEFAULT_REPO", "CACHE_TTL_HOURS", "API_URL", "NOT_CONFIGURED_MESSAGE", "UpdateError",
+__all__ = ["LAST_CHECK_KEY", "DEFAULT_REPO", "CACHE_TTL_MINUTES", "CACHE_TTL_HOURS", "CHECK_INTERVAL_S", "API_URL", "NOT_CONFIGURED_MESSAGE", "UpdateError",
            "INSTALLER_NAME_RE", "HEX64_RE", "MAX_INSTALLER_BYTES", "UPDATE_DIR_NAME", "HELPER_SCRIPT_NAME",
            "HELPER_LOG_NAME", "INSTALLER_ARGS",
            "configured_repo", "releases_url", "valid_repo", "parse_version", "is_newer", "status", "check", "start_check_async",

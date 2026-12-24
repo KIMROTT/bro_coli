@@ -72,5 +72,14 @@
   function unlock() { ensureCtx(); }
   document.addEventListener("pointerdown", unlock, { once: true, capture: true });
   document.addEventListener("keydown", unlock, { once: true, capture: true });
-  window.BroccoliBell = { unlock: unlock, playComplete: playComplete, preview: preview };
+  /* v0.8.2: 우측 상단 종 아이콘 배지 — 업데이트 확인 결과를 반영한다. */
+  function setUpdateBadge(visible) {
+    try {
+      var dot = document.getElementById("update-bell-dot");
+      if (dot) dot.hidden = !visible;
+      var btn = document.getElementById("btn-update-bell");
+      if (btn) btn.classList.toggle("has-update", !!visible);
+    } catch (err) { /* ignore */ }
+  }
+  window.BroccoliBell = { unlock: unlock, playComplete: playComplete, preview: preview, setUpdateBadge: setUpdateBadge };
 })();

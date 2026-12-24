@@ -179,11 +179,12 @@ def test_f4_more_menu_holds_goal_reasoning_and_export():
     assert 'id="btn-reasoning"' not in menu and 'id="reasoning-pop"' not in menu
     form = index[index.index('id="composer"'):index.index("</form>")]
     dock = index[index.index('id="advanced-dock"'):]
+    topbar = index[index.index('class="topbar"'):index.index("</header>")]
     assert 'id="composer-reasoning"' not in form and 'id="btn-reasoning"' not in form
-    assert 'id="composer-model"' in dock and 'id="composer-reasoning"' in dock
-    assert 'id="btn-goal"' in dock
-    assert 'id="model-picker"' in dock and 'id="btn-reasoning"' in dock
-    pop = dock[dock.index('id="reasoning-pop"'):]
+    assert 'id="composer-model"' in topbar and 'id="composer-reasoning"' in topbar
+    assert 'id="btn-goal"' in dock and 'id="composer-model"' not in dock
+    assert 'id="model-picker"' in topbar and 'id="btn-reasoning"' in topbar
+    pop = topbar[topbar.index('id="reasoning-pop"'):]
     assert 'id="reasoning-range"' in pop and 'id="reasoning-note"' in pop
     # 핸들러 유지
     app = _js("app.js")

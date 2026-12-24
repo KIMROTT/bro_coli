@@ -2220,7 +2220,7 @@ window.BroccoliViews = window.BroccoliViews || {};
     { id: "quick", mode: "simple", title: "자주 쓰는 프롬프트", desc: "/단축어로 불러올 문장 관리", nodes: ["#quick-commands-section"] },
     { id: "safety", mode: "simple", title: "안전·정리", desc: "다시 묻지 않기로 기억한 동작·전화번호 가리기", nodes: ["#safety-section"] },
     { id: "backup", mode: "simple", title: "백업·복원", desc: "전체 백업 저장과 복원", nodes: ["#backup-section"] },
-    { id: "advanced", mode: "simple", title: "고급", desc: "내 자료·스킬·기억·예약, 모델·생각 깊이·사용량·알아서 끝까지 모드", nodes: ["#advanced-section"] },
+    { id: "advanced", mode: "simple", title: "고급", desc: "내 자료·스킬·기억·예약, 사용량·알아서 끝까지 모드", nodes: ["#advanced-section"] },
     { id: "keys", mode: "dev", title: "외부 API 키", desc: "스킬이 쓰는 이름 있는 API 키 금고", nodes: ["#keys-section"] },
     { id: "mcp", mode: "dev", title: "MCP 서버", desc: "외부 도구 서버 등록과 도구 권한", nodes: ["#mcp-section"] },
     { id: "m34", mode: "dev", title: "모델·도구", desc: "보조 모델·폴백·폴더 지침·외부 스킬·상태 진단", nodes: ["#m34-section"] },
@@ -2404,7 +2404,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       '    <div id="safety-section"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',
 
       '    <div class="group-label">고급</div>',
-      '    <div id="advanced-section"><p class="field-hint">내 자료·스킬·기억·예약 화면과 모델 선택, 생각 깊이, 사용량, 알아서 끝까지 모드를 여기서 열 수 있어요.</p></div>',
+      '    <div id="advanced-section"><p class="field-hint">내 자료·스킬·기억·예약 화면과 사용량, 알아서 끝까지 모드를 여기서 열 수 있어요.</p></div>',
 
       '    <div class="group-label" data-mode="dev">모델·도구</div>',
       '    <div id="m34-section" data-mode="dev"><div class="panel"><p class="meta-line">불러오는 중…</p></div></div>',

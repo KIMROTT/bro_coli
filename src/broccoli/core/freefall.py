@@ -31,9 +31,28 @@ OPEN_TARGETS: dict[str, tuple[str, str]] = {
     "설정": ("shell", "ms-settings:"),
     "화상 키보드": ("app", "osk.exe"),
     "돋보기": ("app", "magnify.exe"),
+    "브라우저": ("url", "https://www.google.com"),
+    "카톡": ("app", "KakaoTalk.exe"),
+    "디스코드": ("app", "Discord.exe"),
+    "슬랙": ("app", "slack.exe"),
+    "노션": ("app", "Notion.exe"),
+    "스포티파이": ("app", "Spotify.exe"),
+    "vs코드": ("app", "Code.exe"),
+    "파워포인트": ("app", "powerpnt.exe"),
+    "한글": ("app", "Hwp.exe"),
+    "터미널": ("app", "cmd.exe"),
+    "유튜브": ("url", "https://www.youtube.com"),
+    "네이버": ("url", "https://www.naver.com"),
+    "구글": ("url", "https://www.google.com"),
+    "깃허브": ("url", "https://github.com"),
+    "지메일": ("url", "https://mail.google.com"),
+    "넷플릭스": ("url", "https://www.netflix.com"),
     "다운로드 폴더": ("folder", "downloads"),
     "바탕화면": ("folder", "desktop"),
     "문서 폴더": ("folder", "documents"),
+    "사진 폴더": ("folder", "pictures"),
+    "동영상 폴더": ("folder", "videos"),
+    "음악 폴더": ("folder", "music"),
 }
 OPEN_ALIASES = {
     "크롬 브라우저": "크롬", "구글 크롬": "크롬", "마이크로소프트 엣지": "엣지",
@@ -41,6 +60,18 @@ OPEN_ALIASES = {
     "다운로드": "다운로드 폴더", "다운로드 폴더": "다운로드 폴더",
     "바탕 화면": "바탕화면", "바탕화면 폴더": "바탕화면",
     "문서": "문서 폴더", "문서 폴더": "문서 폴더",
+    "웹 브라우저": "브라우저", "인터넷": "브라우저", "인터넷 브라우저": "브라우저",
+    "카카오톡": "카톡", "카카오 톡": "카톡",
+    "slack": "슬랙", "discord": "디스코드", "notion": "노션", "spotify": "스포티파이",
+    "vscode": "vs코드", "vs code": "vs코드", "브이에스코드": "vs코드", "비주얼 스튜디오 코드": "vs코드",
+    "ppt": "파워포인트", "피피티": "파워포인트", "powerpoint": "파워포인트",
+    "한컴": "한글", "한컴오피스": "한글", "한글과컴퓨터": "한글", "아래한글": "한글",
+    "cmd": "터미널", "명령 프롬프트": "터미널", "명령프롬프트": "터미널", "windows terminal": "터미널",
+    "youtube": "유튜브", "naver": "네이버", "google": "구글", "github": "깃허브",
+    "gmail": "지메일", "netflix": "넷플릭스",
+    "사진": "사진 폴더", "사진 폴더": "사진 폴더",
+    "동영상": "동영상 폴더", "영상": "동영상 폴더", "영상 폴더": "동영상 폴더", "동영상 폴더": "동영상 폴더",
+    "음악": "음악 폴더", "음악 폴더": "음악 폴더",
     "휴지통": None,
 }
 URL_RE = re.compile(r"^(https?://[^\s]+|www\.[^\s]+)$", re.I)
@@ -48,7 +79,15 @@ COMPOSITE_RE = re.compile(
     r"(?:,\s*|,\s*|\s+그리고\s+|\s+그\s*다음\s+|\s+한다음\s+|\s+한\s*다음\s+|\s+한\s*뒤\s+|\s+뒤에\s+|\s+후에\s+"
     r"|\s*하고\s*|\s*하고서\s*|\s*열고\s*|\s*켜고\s*|\s*해\s*놓고\s*|\s+끝나고\s+)"
 )
-TRAILING_RE = re.compile(r"[\s.!?~…]+$")
+TRAILING_RE = re.compile(r"[\s.,!?~…]+$")
+# v0.8.2: 구어체 군더더기 부사(조금/많이는 스크롤 강도라 보존). "한 번 더"는 반복 명령이라 잠시 보호한다.
+_FILLER_RE = re.compile(r"(?:^|\s)(?:좀|한번|한\s*번|바로|빨리|잠깐|살짝)(?=\s|$)")
+_ONCE_MORE_RE = re.compile(r"한\s*번\s*더")
+_ONCE_PLACEHOLDER = "__ONCE_MORE__"
+_ENDING_RE = re.compile(
+    r"(?:\s*(?:해\s*주세요|해\s*줄래요|해\s*줄래|해\s*줘요|해\s*줘|해\s*봐|해\s*라|"
+    r"해주세요|해줄래요|해줄래|해줘요|해줘|해봐|해라|주세요|줄래요|줄래|줘요|줘|봐))+$"
+)
 
 
 def _cmd(cid: str, label: str, result: str, kind: str, args: dict | None = None, *,
@@ -89,12 +128,12 @@ _EXACT_ENTRIES: list[tuple[str, dict]] = [
     (r"더블\s*클릭|두\s*번\s*클릭|두번\s*클릭", _cmd("double_click", "더블 클릭", "더블 클릭했습니다", "click", {"button": "left", "double": True})),
     (r"우클릭|오른쪽\s*클릭|오른쪽\s*버튼", _cmd("right_click", "우클릭", "우클릭했습니다", "click", {"button": "right"})),
     # 창 제어
-    (r"창\s*닫아|창\s*닫아줘|창\s*닫기|닫아|닫아줘", _keys("win_close", "창 닫기", "닫았습니다", ["alt", "f4"], danger=True)),
+    (r"창\s*닫아|창\s*닫아줘|창\s*닫아주세요|창\s*닫기", _keys("win_close", "창 닫기", "닫았습니다", ["alt", "f4"], danger=True)),
     (r"최소화|창\s*최소화|최소화해", _keys("win_min", "창 최소화", "최소화했습니다", ["win", "down"])),
     (r"최대화|창\s*최대화|최대화해", _keys("win_max", "창 최대화", "최대화했습니다", ["win", "up"])),
     (r"이전\s*창", _keys("win_prev", "이전 창", "이전 창으로 옮겼습니다", ["alt", "shift", "tab"])),
     (r"다음\s*창", _keys("win_next", "다음 창", "다음 창으로 옮겼습니다", ["alt", "tab"])),
-    (r"바탕화면\s*보여줘|바탕화면\s*보기|바탕화면\s*가려줘", _keys("show_desktop", "바탕화면 보기", "바탕화면을 보여 드렸습니다", ["win", "d"])),
+    (r"바탕화면\s*보여줘|바탕화면\s*보여|바탕화면\s*보기|바탕화면\s*가려줘|바탕화면\s*가려", _keys("show_desktop", "바탕화면 보기", "바탕화면을 보여 드렸습니다", ["win", "d"])),
     (r"왼쪽\s*분할|왼쪽으로\s*분할|왼쪽에\s*붙여", _keys("snap_left", "왼쪽 분할", "왼쪽에 붙였습니다", ["win", "left"])),
     (r"오른쪽\s*분할|오른쪽으로\s*분할|오른쪽에\s*붙여", _keys("snap_right", "오른쪽 분할", "오른쪽에 붙였습니다", ["win", "right"])),
     (r"다른\s*모니터로\s*옮겨|다른\s*모니터|모니터\s*옮겨", _keys("move_monitor", "다른 모니터로 옮기기", "옮겼습니다", ["win", "shift", "right"])),
@@ -181,7 +220,7 @@ for _p, _a in _EXACT_ENTRIES:
     _EXACT_PATTERNS.append((re.compile(r"^(?:" + _p + r")$"), _a))
 
 _TAB_INDEX_RE = re.compile(r"^([1-8])\s*번\s*탭$")
-_OPEN_RE = re.compile(r"^(?:(\S.*?)\s*)?열어(?:줘)?$")
+_OPEN_RE = re.compile(r"^(?:(\S.*?)(?:\s*))?(?:열어|켜|실행해|띄워|틀어|열기|실행)(?:줘|주세요|봐)?$")
 _TYPE_RE = re.compile(r"^(.+?)\s*입력해(?:줘)?$")
 _TYPE_RE2 = re.compile(r"^(.+?)\s*입력$")
 _HOTKEY_RE = re.compile(r"^(.+?)\s*눌러(?:줘)?$")
@@ -202,8 +241,8 @@ def _parse_scroll(text: str) -> dict | None:
         return None
     # 방향 단어가 앞에 있고 동사가 뒤에 있거나, 동사 하나만 있는 형태를 허용한다.
     if not re.fullmatch(
-        r"(?:(?:아래로|아래|밑으로|위로|위)\s+)?(?:(?:조금|많이|한\s*페이지|반\s*페이지|한\s*화면|\d+\s*칸)\s+)?"
-        r"(?:내려|내려줘|올려|올려줘)?(?:\s*(?:조금|많이|한\s*페이지|반\s*페이지|한\s*화면|\d+\s*칸))?",
+        r"(?:(?:아래로|아래|밑으로|위로|위)\s+)?(?:(?:조금|좀|쭉|많이|한\s*페이지|반\s*페이지|한\s*화면|\d+\s*칸)\s+)?"
+        r"(?:내려|내려줘|올려|올려줘)?(?:\s*(?:조금|좀|쭉|많이|한\s*페이지|반\s*페이지|한\s*화면|\d+\s*칸))?",
         t,
     ):
         return None
@@ -217,8 +256,10 @@ def _parse_scroll(text: str) -> dict | None:
         mode, amount = "page", 1
     elif "반 페이지" in t:
         mode, amount = "half", 1
-    elif "많이" in t:
+    elif "많이" in t or "쭉" in t:
         mode, amount = "notches", 5
+    elif "좀" in t:
+        mode, amount = "notches", 2
     elif "조금" in t:
         mode, amount = "notches", 1
     else:
@@ -232,8 +273,26 @@ def _parse_scroll(text: str) -> dict | None:
 
 
 def normalize(text: str) -> str:
+    """Whisper 인식문을 명령 규칙에 맞게 정리한다(v0.8.2 구어체 정규화).
+
+    - 끝 구두점(.,!?) 제거, 여러 공백 정리
+    - 군더더기 부사(좀·한번·한 번·바로·빨리·잠깐·살짝) 제거. 단 '한 번 더' 반복 명령과
+      스크롤 강도 키워드(조금·많이)는 건드리지 않는다.
+    - 끝 어미(해줘/해 주세요/줘요/줄래/해봐/해라 등)를 공통으로 떼어 낸다.
+    """
     t = str(text or "").strip()
     t = TRAILING_RE.sub("", t)
+    t = " ".join(t.split())
+    t = _ONCE_MORE_RE.sub(_ONCE_PLACEHOLDER, t)
+    prev = None
+    while prev != t:
+        prev = t
+        t = _FILLER_RE.sub("", t)
+        t = " ".join(t.split())
+    t = _ENDING_RE.sub("", t).strip()
+    t = " ".join(t.split())
+    t = TRAILING_RE.sub("", t)
+    t = t.replace(_ONCE_PLACEHOLDER, "한 번 더")
     t = " ".join(t.split())
     return t
 
@@ -295,6 +354,114 @@ def parse(text: str) -> dict | None:
         if combo:
             return _cmd("hotkey", "단축키 입력", "눌렀습니다", "keys", {"tokens": combo})
     return None
+
+
+_CATALOG_CATEGORY_RULES: list[tuple[tuple[str, ...], str]] = [
+    (("scroll_",), "스크롤"),
+    (("repeat",), "반복 (15초)"),
+    (("next_tab", "prev_tab", "close_tab", "reopen_tab", "address_bar", "incognito", "bookmarks",
+      "downloads_page", "zoom_reset", "fullscreen", "top", "bottom", "last_tab", "tab_"), "탭·브라우저"),
+    (("zoom_in", "zoom_out", "find", "back", "forward", "reload", "new_tab"), "브라우저"),
+    (("win_", "show_desktop", "snap_", "move_monitor"), "창 제어"),
+    (("copy", "paste", "clipboard", "cut", "select_all", "save", "redo", "delete", "enter", "newline",
+      "ime_toggle", "esc", "new_file", "print"), "편집·클립보드"),
+    (("vol_", "mute", "play_pause", "media_", "seek_", "captions"), "소리·미디어"),
+    (("screenshot", "bright_", "osk", "magnifier", "open_explorer", "open_settings", "task_manager",
+      "run_dialog", "lock_screen", "emoji", "notifications", "quick_settings", "task_view",
+      "new_desktop", "next_desktop", "prev_desktop"), "화면·시스템"),
+    (("new_folder", "rename", "parent_folder", "properties", "explorer_refresh"), "탐색기"),
+    (("undo",), "되돌리기"),
+    (("click", "double_click", "right_click"), "클릭"),
+    (("open_",), "앱·폴더·사이트 열기"),
+    (("type_text", "hotkey"), "입력·단축키"),
+]
+
+
+def _catalog_category(action_id: str) -> str:
+    for prefixes, cat in _CATALOG_CATEGORY_RULES:
+        if any(action_id == p or action_id.startswith(p) for p in prefixes):
+            return cat
+    return "기타"
+
+
+def _pattern_example(pattern: str) -> str:
+    s = str(pattern or "").split("|")[0]
+    s = re.sub(r"\(?:\?:[^()]*\)\?", "", s)
+    s = s.replace("\\s*", " ").replace("\\s+", " ").replace("\\", "")
+    s = s.replace("(?:", "").replace(")", "").replace("^", "").replace("$", "")
+    s = " ".join(s.split())
+    return s
+
+
+def command_catalog() -> dict:
+    """화면의 '무료 명령어 예제 보기'가 쓰는 실제 명령 목록(카테고리·예시 문구).
+
+    규칙 테이블(_EXACT_ENTRIES·OPEN_TARGETS·_parse_scroll)에서 뽑으므로 파서와 따로 놀지 않는다.
+    """
+    groups: dict[str, dict[str, dict]] = {}
+
+    def add(action: dict, phrase: str) -> None:
+        aid = str(action.get("id") or "")
+        if not aid:
+            return
+        cat = _catalog_category(aid)
+        bucket = groups.setdefault(cat, {})
+        item = bucket.setdefault(aid, {"id": aid, "label": action.get("label") or aid,
+                                       "examples": [], "result": action.get("result") or ""})
+        phrase = " ".join(str(phrase or "").split())
+        if phrase and phrase not in item["examples"] and len(item["examples"]) < 3:
+            item["examples"].append(phrase)
+
+    # 1) 정규식 표에서 대표 문구를 만든다
+    for pat, action in _EXACT_ENTRIES:
+        if action is None:
+            continue
+        example = _pattern_example(pat)
+        if not example:
+            continue
+        parsed = None
+        try:
+            parsed = parse(example)
+        except Exception:  # noqa: BLE001
+            parsed = None
+        if parsed is not None and parsed.get("id") == action.get("id"):
+            add(parsed, example)
+        else:
+            # 패턴에서 문구를 못 만들면 action 자체로 항목만 남긴다
+            add(action, "")
+
+    # 2) 동적으로 처리하는 명령(스크롤·탭·열기·입력·단축키)
+    for phrase in ("아래로 내려", "위로 올려", "조금 내려", "많이 내려", "한 페이지 내려",
+                   "반 페이지 내려", "5칸 내려", "좀 내려", "쭉 올려"):
+        act = _parse_scroll(phrase)
+        if act:
+            add(act, phrase)
+    for n in range(1, 9):
+        act = parse(f"{n}번 탭")
+        if act:
+            add(act, f"{n}번 탭")
+    add(parse("안녕하세요 입력해") or _cmd("type_text", "입력", "입력했습니다", "type"),
+        "안녕하세요 입력해")
+    add(parse("ctrl+s 눌러") or _cmd("hotkey", "단축키 입력", "눌렀습니다", "keys"),
+        "ctrl+s 눌러")
+    for name, (kind, dest) in OPEN_TARGETS.items():
+        action = {"id": "open_" + name, "label": f"{name} 열기", "result": "열었습니다"}
+        phrase = f"{name} 열어"
+        if kind == "url":
+            add(parse(phrase) or action, phrase)
+        else:
+            add(parse(phrase) or action, phrase)
+
+    categories = []
+    total = 0
+    for cat, items in groups.items():
+        rows = sorted(items.values(), key=lambda x: (x["label"], x["id"]))
+        if not rows:
+            continue
+        total += len(rows)
+        categories.append({"name": cat, "count": len(rows), "commands": rows})
+    return {"categories": categories, "total": total}
+
 
 
 def _repeat_action(mode: str, last: dict | None, now: float) -> dict | None:
@@ -384,5 +551,5 @@ def dispatch(text: str, *, foreground: str = "other", now: float | None = None,
 
 __all__ = [
     "BROWSER_GUARD", "EXPLORER_GUARD", "OPEN_TARGETS", "REPEAT_WINDOW_S",
-    "normalize", "is_composite", "parse", "dispatch",
+    "normalize", "is_composite", "parse", "dispatch", "command_catalog",
 ]

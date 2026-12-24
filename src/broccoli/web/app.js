@@ -34,7 +34,7 @@
   var VIEW_TITLES = { chat: "새 대화", kb: "내 자료", skills: "스킬", memory: "기억·성격", cron: "예약", settings: "설정" };
 
   /* v0.8.0: 첫 화면에는 설정 화면 스크립트를 내려받지 않는다. 설정에 들어갈 때 한 번만 불러온다. */
-  var ASSET_VERSION = "20261224-v081";
+  var ASSET_VERSION = "20261224-v082";
   var settingsScriptPromise = null;
   function loadSettingsScript() {
     if (window.BroccoliViews && typeof window.BroccoliViews.settings === "function") return Promise.resolve();
@@ -583,6 +583,66 @@
     });
   }
 
+  /* v0.8.2: 글래스모피즘 물방울 테마 전환 — 버튼 중심에서 원이 퍼지는 View Transition.
+     원이 화면 위쪽에 닿는 시점에 맞춰 DWM 타이틀바도 바꾼다. 미지원·모션 축소면 즉시 전환. */
+  function reduceMotion() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+    catch (err) { return false; }
+  }
+  function switchThemeWithBubble(next, originEl) {
+    var apply = function () {
+      return setTheme(next).then(function (snap) { if (snap) renderThemeToggle(); return snap; });
+    };
+    if (!document.startViewTransition || reduceMotion()) {
+      return apply();
+    }
+    var r = originEl && originEl.getBoundingClientRect ? originEl.getBoundingClientRect() : { left: 24, top: window.innerHeight - 60, width: 0, height: 0 };
+    var x = Math.round(r.left + r.width / 2);
+    var y = Math.round(r.top + r.height / 2);
+    var dx = Math.max(x, window.innerWidth - x);
+    var dy = Math.max(y, window.innerHeight - y);
+    var radius = Math.ceil(Math.sqrt(dx * dx + dy * dy));
+    var drop = null;
+    try {
+      drop = document.createElement("div");
+      drop.className = "theme-drop";
+      drop.style.setProperty("--drop-x", x + "px");
+      drop.style.setProperty("--drop-y", y + "px");
+      document.body.appendChild(drop);
+    } catch (err) { drop = null; }
+    var transition = null;
+    try {
+      transition = document.startViewTransition(function () {
+        return apply().catch(function (err) {
+          toast(errText(err, "테마를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요."));
+          return null;
+        });
+      });
+    } catch (err) {
+      if (drop && drop.parentNode) drop.parentNode.removeChild(drop);
+      return apply();
+    }
+    if (!transition || !transition.ready) {
+      if (drop && drop.parentNode) drop.parentNode.removeChild(drop);
+      return apply();
+    }
+    transition.ready.then(function () {
+      try {
+        var anim = document.documentElement.animate(
+          { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + radius + "px at " + x + "px " + y + "px)"] },
+          { duration: 620, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", pseudoElement: "::view-transition-new(root)" }
+        );
+        /* 원이 화면 위쪽에 닿는 비율(약 76%)에 DWM 타이틀바를 맞춘다 */
+        setTimeout(function () { try { syncWindowTheme(); } catch (e) { /* ignore */ } }, 620 * 0.76);
+        anim.finished.then(function () { if (drop && drop.parentNode) drop.parentNode.removeChild(drop); })
+          .catch(function () { if (drop && drop.parentNode) drop.parentNode.removeChild(drop); });
+      } catch (err) {
+        if (drop && drop.parentNode) drop.parentNode.removeChild(drop);
+      }
+    }).catch(function () { if (drop && drop.parentNode) drop.parentNode.removeChild(drop); });
+    return transition.updateCallbackDone || Promise.resolve();
+  }
+
   /* ── v0.8.1: 사이드바 바로가기(최대 4개) · 다크/라이트 테마 전환 ── */
   var SHORTCUT_DEFS = [
     { id: "usage", label: "사용량", icon: "chart-bar" },
@@ -698,9 +758,11 @@
     var themeBtn = document.getElementById("btn-theme-toggle");
     if (themeBtn) themeBtn.addEventListener("click", function () {
       var next = effectiveTheme() === "dark" ? "light" : "dark";
-      setTheme(next).then(function (snap) {
-        if (snap) renderThemeToggle();
-      }).catch(function (err) { toast(errText(err, "테마를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.")); });
+      switchThemeWithBubble(next, themeBtn);
+    });
+    var bellBtn = document.getElementById("btn-update-bell");
+    if (bellBtn) bellBtn.addEventListener("click", function () {
+      api("/api/updates").then(function (res) { openUpdateModal(res); }).catch(function () { openUpdateModal(null); });
     });
     var list = document.getElementById("shortcut-list");
     if (list) list.addEventListener("change", function (e) {
@@ -995,6 +1057,13 @@
     if (composerBlur) composerBlur.hidden = name !== "chat";   /* 하단 블러는 대화(세션) 화면에서만 — 다른 화면 옵션에는 적용하지 않는다 */
     var moreBtn = document.getElementById("btn-chat-more");
     if (moreBtn) moreBtn.hidden = name !== "chat";
+    /* v0.8.2: 모델 선택·생각 깊이는 채팅 화면 우측 상단에만 보인다 */
+    ["composer-model", "composer-reasoning"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.hidden = name !== "chat";
+    });
+    var bell = document.getElementById("btn-update-bell");
+    if (bell) bell.hidden = false;
     closeMoreMenu();
     var exportBtn = document.getElementById("btn-export-session");
     if (exportBtn) exportBtn.hidden = !(name === "chat" && state.sessionId);
@@ -1304,12 +1373,71 @@
     }).catch(function () { return 0; });
   }
 
-  /* 업데이트 확인 결과 — 새 버전이 있으면 사이드바 '설정' 메뉴에 점 배지(M3-7). 실패해도 조용히. */
+  /* 업데이트 확인 결과 — 새 버전이 있으면 사이드바 '설정' 점 + 우측 상단 종 배지(v0.8.2). 실패해도 조용히. */
+  function openUpdateModal(res) {
+    var old = document.getElementById("update-modal");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var data = res || {};
+    var latest = data.latest ? "v" + data.latest : "새 버전";
+    var fallbackRepo = (state.settings && state.settings.settings && state.settings.settings["updates.repo"]) || "";
+    var releaseUrl = data.releases_url || ("https://github.com/" + fallbackRepo + "/releases");
+    var modal = document.createElement("div");
+    modal.className = "update-modal";
+    modal.id = "update-modal";
+    modal.innerHTML =
+      '<div class="update-modal-card" role="dialog" aria-modal="true" aria-labelledby="update-modal-title">' +
+      '  <div class="update-modal-head" id="update-modal-title">새 버전 ' + esc(latest) + '이 나왔어요</div>' +
+      '  <div class="update-modal-body">' + esc(data.notes || "새 버전을 받을 수 있어요.") + '</div>' +
+      '  <div class="update-modal-actions">' +
+      '    <button class="btn ghost" type="button" id="update-modal-close">닫기</button>' +
+      (data.has_update && data.can_self_update
+        ? '<button class="btn primary" type="button" id="update-modal-install">지금 업데이트</button>'
+        : '<a class="btn primary" href="' + esc(releaseUrl) + '" target="_blank" rel="noopener noreferrer">릴리스 페이지 열기</a>') +
+      '  </div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    var close = modal.querySelector("#update-modal-close");
+    if (close) close.addEventListener("click", function () { if (modal.parentNode) modal.parentNode.removeChild(modal); });
+    modal.addEventListener("mousedown", function (e) { if (e.target === modal && modal.parentNode) modal.parentNode.removeChild(modal); });
+    var inst = modal.querySelector("#update-modal-install");
+    if (inst) inst.addEventListener("click", function () {
+      inst.disabled = true;
+      var body = modal.querySelector(".update-modal-body");
+      if (body) body.textContent = "업데이트 파일을 내려받는 중…";
+      api("/api/updates/download", { method: "POST", body: {} }).then(function () {
+        return api("/api/updates/install", { method: "POST", body: {} });
+      }).then(function () {
+        toast("새 버전으로 업데이트하는 중…");
+      }).catch(function (err) {
+        inst.disabled = false;
+        if (body) body.textContent = errText(err, "업데이트를 시작하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      });
+    });
+    var btn = modal.querySelector("#update-modal-install");
+    if (btn) btn.focus();
+  }
+
+  function noteUpdateToast(res) {
+    if (!res || !res.has_update || !res.latest) return;
+    var key = "broccoli_update_notified_v1_" + String(res.latest);
+    try { if (localStorage.getItem(key) === "1") return; localStorage.setItem(key, "1"); } catch (err) { /* ignore */ }
+    var msg = "새 버전 v" + res.latest + "이 나왔어요. 오른쪽 위 종 아이콘을 눌러 업데이트하세요.";
+    if (window.BroccoliMotion && window.BroccoliMotion.toast) window.BroccoliMotion.toast(msg, { actionLabel: "지금 보기", onAction: function () { openUpdateModal(res); } });
+    else toast(msg);
+  }
+
   function loadUpdateBadge() {
     if (!state.token) return Promise.resolve(null);
     return api("/api/updates").then(function (res) {
+      var on = !!(res && res.has_update);
       var dot = document.getElementById("nav-update-dot");
-      if (dot) dot.hidden = !(res && res.has_update);
+      if (dot) dot.hidden = !on;
+      if (window.BroccoliBell && window.BroccoliBell.setUpdateBadge) window.BroccoliBell.setUpdateBadge(on);
+      else {
+        var bdot = document.getElementById("update-bell-dot");
+        if (bdot) bdot.hidden = !on;
+      }
+      noteUpdateToast(res);
       return res;
     }).catch(function () { return null; });
   }
@@ -1335,6 +1463,8 @@
     uiMode: uiMode,
     setTheme: setTheme,
     applyTheme: applyTheme,
+    switchThemeWithBubble: switchThemeWithBubble,
+    openUpdateModal: openUpdateModal,
     loadSessions: loadSessions,
     loadCronBadge: loadCronBadge,
     loadUpdateBadge: loadUpdateBadge,
@@ -1425,7 +1555,10 @@
       setInterval(loadCronBadge, 60000);  // 예약 결과 안 읽음 배지 — 1분마다 가볍게 갱신(M3-5)
       setInterval(refreshSessionTimes, 30000);  // 대화 목록 상대 시간(방금/N분/N시간/N일/M/D) 30초마다 자동 갱신
       document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshSessionTimes(); });
-      loadUpdateBadge();                  // 새 버전 배지(M3-7) — 시작 때 한 번
+      loadUpdateBadge();                  // 새 버전 배지(M3-7) — 시작 때 + 10분마다(서버도 10분 주기로 확인)
+      setInterval(loadUpdateBadge, 600000);
+      window.addEventListener("focus", loadUpdateBadge);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) loadUpdateBadge(); });
       var parsed = parseHash();
       showView(parsed.view, parsed.param);
       pollPendingNav();

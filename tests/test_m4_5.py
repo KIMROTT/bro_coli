@@ -79,9 +79,10 @@ def test_m45_setting_key_partition_is_121(client, auth):
     v081_keys = {"ui.sidebar_shortcuts", "voice.ptt_enabled", "voice.mode", "voice.hotkey", "voice.stt_backend",
                  "voice.live_preview", "voice.confirm_danger", "voice.overlay_enabled", "voice.ai_fallback",
                  "voice.close_to_tray", "drive.enabled"}
-    assert v050_keys <= full and v054_keys <= full and v081_keys <= full
-    assert len(full) == 138 and len(full - v050_keys - v054_keys - v081_keys) == 122
-    allk = full - v050_keys - v054_keys - v081_keys
+    v082_keys = {"voice.input_device"}
+    assert v050_keys <= full and v054_keys <= full and v081_keys <= full and v082_keys <= full
+    assert len(full) == 139 and len(full - v050_keys - v054_keys - v081_keys - v082_keys) == 122
+    allk = full - v050_keys - v054_keys - v081_keys - v082_keys
     assert len(allk) == 122 and "ui.mode" in allk
     detail = allk - {"ui.mode"}
     assert len(detail) == 121

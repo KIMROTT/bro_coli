@@ -20,7 +20,10 @@ CHANNELS = 1
 SAMPLE_WIDTH = 2
 SILENCE_RMS = 420.0
 SILENCE_SECONDS = 0.8
+MIN_SPEECH_SECONDS = 0.25
+MIC_LOW_RMS = 700.0
 MAX_RECORD_SECONDS = 30.0
+WAVE_MAPPER = 0xFFFFFFFF
 
 
 class RecorderError(RuntimeError):
@@ -73,13 +76,62 @@ def is_silent(pcm: bytes, threshold: float = SILENCE_RMS) -> bool:
     return rms(pcm) < float(threshold)
 
 
+def _enumerate_wavein_devices() -> list[dict]:
+    """winmm waveIn 장치 목록. 테스트에서는 이 함수를 바꿔 끼운다."""
+    if not IS_WINDOWS:
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class WAVEINCAPSW(ctypes.Structure):
+        _fields_ = [("wMid", wintypes.WORD), ("wPid", wintypes.WORD), ("vDriverVersion", wintypes.UINT),
+                    ("szPname", wintypes.WCHAR * 32), ("dwFormats", wintypes.DWORD),
+                    ("wChannels", wintypes.WORD), ("wReserved1", wintypes.WORD)]
+
+    winmm = ctypes.windll.winmm
+    n = int(winmm.waveInGetNumDevs())
+    out: list[dict] = []
+    for i in range(max(0, n)):
+        caps = WAVEINCAPSW()
+        try:
+            res = int(winmm.waveInGetDevCapsW(ctypes.c_size_t(i), ctypes.byref(caps), ctypes.sizeof(caps)))
+        except Exception:  # noqa: BLE001
+            continue
+        if res != 0:
+            continue
+        name = str(caps.szPname or "").strip() or f"마이크 {i + 1}"
+        out.append({"index": i, "name": name})
+    return out
+
+
+def list_input_devices() -> list[dict]:
+    """연결된 마이크(녹음 입력) 장치 목록 [{index, name}]."""
+    try:
+        return _enumerate_wavein_devices()
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def resolve_device_id(device_id) -> int:
+    """설정값('' 또는 None → 기본 장치 WAVE_MAPPER). 잘못된 값도 기본 장치로 연다."""
+    raw = str(device_id if device_id is not None else "").strip()
+    if raw == "":
+        return WAVE_MAPPER
+    try:
+        idx = int(raw)
+    except (TypeError, ValueError):
+        return WAVE_MAPPER
+    return idx if 0 <= idx < 0xFFFF else WAVE_MAPPER
+
+
 class WinRecorder:
     """winmm waveIn 16kHz 모노 16비트 녹음기."""
 
     BUFFER_BYTES = 8000  # 250ms
     BUFFER_COUNT = 8
 
-    def __init__(self):
+    def __init__(self, device_id=None):
+        self.device_id = device_id
         self._hwi = None
         self._chunks: list[bytes] = []
 
@@ -135,7 +187,8 @@ class WinRecorder:
         wfx.nAvgBytesPerSec = SAMPLE_RATE * wfx.nBlockAlign
         wfx.cbSize = 0
         hwi = wintypes.HANDLE()
-        res = winmm.waveInOpen(ctypes.byref(hwi), 0xFFFFFFFF, ctypes.byref(wfx), 0, 0, 0)  # WAVE_MAPPER
+        u_device = resolve_device_id(getattr(self, "device_id", None))
+        res = winmm.waveInOpen(ctypes.byref(hwi), u_device, ctypes.byref(wfx), 0, 0, 0)
         if int(res) != 0:
             raise RecorderError("마이크를 열지 못했어요. 다른 앱이 쓰고 있거나 권한이 막혀 있을 수 있어요.")
         self._hwi = hwi
@@ -212,6 +265,8 @@ class WinRecorder:
 
 
 __all__ = [
-    "RecorderError", "SAMPLE_RATE", "SILENCE_RMS", "SILENCE_SECONDS", "MAX_RECORD_SECONDS",
+    "RecorderError", "SAMPLE_RATE", "SILENCE_RMS", "SILENCE_SECONDS", "MIN_SPEECH_SECONDS", "MIC_LOW_RMS",
+    "MAX_RECORD_SECONDS", "WAVE_MAPPER",
     "pcm_to_wav", "wav_to_pcm", "wav_duration", "rms", "is_silent", "WinRecorder",
+    "list_input_devices", "resolve_device_id", "_enumerate_wavein_devices",
 ]

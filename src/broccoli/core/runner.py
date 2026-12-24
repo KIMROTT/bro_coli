@@ -159,6 +159,9 @@ def available_tools(cfg: dict | None = None) -> list:
     # v0.8.1: 화면 조작 도구는 음성 명령 Drive 실행에서만 카탈로그에 넣는다
     if cfg is not None and not cfg.get("drive_mode"):
         tools = [t for t in tools if not t.name.startswith("drive_")]
+    # v0.8.2: Drive(음성 화면 조작) 실행에서는 사용자에게 직접 조작을 떠넘기는 도구를 막는다
+    if cfg is not None and cfg.get("drive_mode"):
+        tools = [t for t in tools if t.name not in ("browser_takeover", "browser_login_request")]
     return tools
 
 
@@ -167,8 +170,11 @@ META_TOOL_NAMES = ("tool_load", "skill_search")
 DRIVE_MODE_NOTE = (
     "지금은 음성 명령으로 시작한 화면 조작(Drive) 모드입니다. "
     "먼저 drive_screenshot 으로 지금 화면을 본 뒤, 한 번에 한 동작씩(캡처 → 클릭/입력 → 다시 캡처) 조작하세요. "
+    "방금 본 화면이 그대로면 drive_screenshot 을 다시 부르지 말고 바로 조작하세요. "
     "가장 최근 스크린샷 직후에만 클릭·입력이 되고, 화면이 바뀌었으면 다시 캡처해야 합니다. "
-    "사용자가 마우스·키보드를 건드리면 멈추고, Esc 두 번으로 즉시 정지합니다. "
+    "사용자가 마우스 클릭·키보드 입력을 하면 멈추고, Esc 두 번으로 즉시 정지합니다(마우스 단순 이동은 멈추지 않음). "
+    "앱 실행은 가능하면 화면에서 직접 클릭하거나 drive_keys 로 하고, 직접 실행할 수단이 없을 때만 win+r 을 보조로 쓰세요. "
+    "browser_takeover·browser_login_request 로 사용자에게 직접 조작을 떠넘기지 마세요(이 모드에서는 거부됩니다). "
     "비밀번호 입력, 결제·송금·삭제 같은 되돌리기 어려운 동작은 하지 말고 사용자에게 물어보세요. "
     "짧게 끝내고 마지막에는 '실행했습니다' 처럼 한 줄로 알려 주세요."
 )
@@ -2958,6 +2964,22 @@ def execute_run(settings: Settings, run_id: str) -> None:
             if spec.name in ("browser_takeover", "browser_login_request"):
                 # M5-2: 사용자 개입 요청 — 실행 후 waiting_input 으로 멈추고 카드를 띄운다
                 # v0.5.2 P1: browser_login_request — 보안 로그인 카드(아이디·비밀번호, AI 비노출)도 같은 방식으로 멈춘다
+                if cfg.get("drive_mode"):
+                    deny_error = ("화면 조작(Drive) 모드에서는 직접 조작 요청을 띄울 수 없어요. "
+                                  "앱 실행은 무료 명령이나 drive_keys(win+r은 보조로만)로 해결하고, "
+                                  "할 수 없으면 할 수 없다고 보고하세요.")
+                    call = repo.get_tool_call_by_key(conn, key) or repo.add_tool_call(
+                        conn, run_id, step, spec.name, plan.args, args_hash, status="denied")
+                    if call["status"] != "denied" or not call.get("error"):
+                        repo.update_tool_call(conn, call["id"], status="denied", error=deny_error, finished_at=repo.now_iso())
+                    observation = "실행할 수 없습니다: " + deny_error
+                    _append_step(messages, plan_json, observation, cfg)
+                    repo.upsert_run_step(conn, run_id, step, plan_json, _obs_text(observation, cfg))
+                    repo.add_event(conn, run_id, "step", {"step_no": step, "tool": spec.name, "ok": False,
+                                                          "call_id": call["id"] if call else "", "summary": spec.summary(plan.args)})
+                    step += 1
+                    repo.update_run(conn, run_id, step_no=step)
+                    continue
                 if cfg.get("cron") or cfg.get("goal_mode"):
                     if spec.name == "browser_login_request":
                         deny_error = ("예약 실행에서는 사용자가 로그인 정보를 입력하는 보안 로그인 카드를 띄울 수 없어요"

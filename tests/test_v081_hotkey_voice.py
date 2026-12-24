@@ -363,11 +363,19 @@ def test_whisper_install_verifies_hash_and_extracts(settings, monkeypatch):
     monkeypatch.setattr(stt, "WHISPER_ZIP_SIZE", len(zip_bytes))
     monkeypatch.setattr(stt, "MODEL_SHA256", hashlib.sha256(model_bytes).hexdigest())
     monkeypatch.setattr(stt, "MODEL_SIZE", len(model_bytes))
+    vad_bytes = b"VAD-BYTES"
+    monkeypatch.setattr(stt, "VAD_MODEL_SHA256", hashlib.sha256(vad_bytes).hexdigest())
+    monkeypatch.setattr(stt, "VAD_MODEL_SIZE", len(vad_bytes))
     seen_urls = []
 
     def fetch(url, dest, known_size, progress_cb):
         seen_urls.append(url)
-        dest.write_bytes(zip_bytes if url == stt.WHISPER_ZIP_URL else model_bytes)
+        if url == stt.WHISPER_ZIP_URL:
+            dest.write_bytes(zip_bytes)
+        elif url == stt.VAD_MODEL_URL:
+            dest.write_bytes(vad_bytes)
+        else:
+            dest.write_bytes(model_bytes)
         progress_cb(100.0)
 
     monkeypatch.setattr(stt, "_fetch_to_file", fetch)
@@ -378,7 +386,8 @@ def test_whisper_install_verifies_hash_and_extracts(settings, monkeypatch):
     assert (stt.whisper_bin_dir(settings) / "ggml.dll").read_bytes() == b"dll"
     assert not (stt.whisper_bin_dir(settings) / "readme.txt").exists()
     assert stt.whisper_model_path(settings).read_bytes() == model_bytes
-    assert seen_urls == [stt.WHISPER_ZIP_URL, stt.MODEL_URL]
+    assert seen_urls == [stt.WHISPER_ZIP_URL, stt.MODEL_URL, stt.VAD_MODEL_URL]
+    assert stt.whisper_vad_model_path(settings).read_bytes() == vad_bytes
     assert stt.install_status(settings)["status"] == "done"
 
 

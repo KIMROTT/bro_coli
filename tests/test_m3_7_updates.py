@@ -33,7 +33,7 @@ def test_valid_repo_format():
 
 def test_empty_repo_falls_back_to_default_repo(settings, monkeypatch):
     calls = []
-    def fake_fetch(repo_id):
+    def fake_fetch(repo_id, etag=""):
         calls.append(repo_id)
         return {"tag_name": "v0.2.0", "html_url": "https://github.com/KIMROTT/bro_coli/releases/tag/v0.2.0",
                 "name": "v0.2.0", "published_at": "2026-12-17T00:00:00Z", "body": ""}
@@ -67,7 +67,7 @@ def test_default_repo_is_public_release_repo(settings, client, auth):
 def test_check_newer_release_and_cache(settings, monkeypatch):
     calls = []
 
-    def fake_fetch(repo_id):
+    def fake_fetch(repo_id, etag=""):
         calls.append(repo_id)
         return {"tag_name": "v9.9.9", "html_url": "https://github.com/owner/broccoli/releases/tag/v9.9.9",
                 "name": "Broccoli 9.9.9", "published_at": "2026-12-01T00:00:00Z", "body": "새 기능"}
@@ -98,7 +98,7 @@ def test_check_newer_release_and_cache(settings, monkeypatch):
 
 
 def test_check_same_or_older_version_is_latest(settings, monkeypatch):
-    monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id: {"tag_name": f"v{APP_VERSION}", "html_url": "u"})
+    monkeypatch.setattr(updates, "_fetch_latest", lambda repo_id, etag="": {"tag_name": f"v{APP_VERSION}", "html_url": "u"})
     conn = _conn(settings)
     try:
         repo.set_setting(conn, "updates.repo", "owner/broccoli")
@@ -112,7 +112,7 @@ def test_check_same_or_older_version_is_latest(settings, monkeypatch):
 def test_failure_keeps_last_successful_result(settings, monkeypatch):
     state = {"fail": False}
 
-    def fake_fetch(repo_id):
+    def fake_fetch(repo_id, etag=""):
         if state["fail"]:
             raise updates.UpdateError("업데이트를 확인하지 못했어요 — 인터넷 연결을 확인해 주세요.")
         return {"tag_name": "v2.0.0", "html_url": "https://github.com/owner/broccoli/releases/tag/v2.0.0"}
@@ -133,7 +133,7 @@ def test_failure_keeps_last_successful_result(settings, monkeypatch):
 
 
 def test_failure_without_previous_result_sets_error_message(settings, monkeypatch):
-    def fail(repo_id):
+    def fail(repo_id, etag=""):
         raise updates.UpdateError("저장소를 찾을 수 없어요 — 업데이트 저장소(owner/repo) 값을 확인해 주세요.")
     monkeypatch.setattr(updates, "_fetch_latest", fail)
     conn = _conn(settings)
@@ -180,7 +180,7 @@ def test_fetch_latest_maps_http_and_network_errors(monkeypatch):
 
 def test_updates_api_and_settings_validation(client, auth, settings, monkeypatch):
     monkeypatch.setattr(updates, "_fetch_latest",
-                        lambda repo_id: {"tag_name": "v3.1.0", "html_url": "https://github.com/owner/broccoli/releases/tag/v3.1.0"})
+                        lambda repo_id, etag="": {"tag_name": "v3.1.0", "html_url": "https://github.com/owner/broccoli/releases/tag/v3.1.0"})
     assert client.put("/api/settings", headers=auth, json={"updates.repo": "not a repo"}).status_code == 422
     assert client.put("/api/settings", headers=auth, json={"updates.check": "yes"}).status_code == 422
     r = client.put("/api/settings", headers=auth, json={"updates.repo": "owner/broccoli", "updates.check": True})

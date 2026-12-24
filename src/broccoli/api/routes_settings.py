@@ -88,6 +88,8 @@ USER_SETTING_KEYS = frozenset({
     "voice.ptt_enabled", "voice.mode", "voice.hotkey", "voice.stt_backend",
     "voice.live_preview", "voice.confirm_danger", "voice.overlay_enabled",
     "voice.ai_fallback", "voice.close_to_tray", "drive.enabled",
+    # v0.8.2: PC 마이크 선택
+    "voice.input_device",
 })
 # M3-2 목록 설정 — 문자열 목록(공백 정리, 빈 항목 제거)
 LIST_SETTING_KEYS = frozenset({"approvals.deny", "command_allowlist", "skills.external_dirs", "shell_autonomy_prefixes",
@@ -146,6 +148,8 @@ BOOL_SETTING_KEYS = frozenset({
     # v0.8.1
     "voice.ptt_enabled", "voice.live_preview", "voice.confirm_danger", "voice.overlay_enabled",
     "voice.ai_fallback", "voice.close_to_tray", "drive.enabled",
+    # v0.8.2: PC 마이크 선택
+    "voice.input_device",
 })
 APPROVAL_MODES = ("smart", "ask", "yolo", "readonly", "approve", "autonomy")  # approve/autonomy=옛 별칭
 UI_MODES = ("simple", "developer")
@@ -209,6 +213,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         user.setdefault("voice.ai_fallback", True)
         user.setdefault("voice.close_to_tray", True)
         user.setdefault("drive.enabled", True)
+        user.setdefault("voice.input_device", "")
         user.setdefault("browser.default_browser", "edge")  # v0.5.4: 기본 브라우저(Edge 1순위)
         if not str(user.get("updates.repo") or "").strip():
             user["updates.repo"] = updates.DEFAULT_REPO  # 빈 값 저장분도 기본 배포 저장소로 해석
