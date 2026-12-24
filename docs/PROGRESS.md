@@ -1378,5 +1378,9 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **Drive**: `LocalExecutor`의 `open_tab`은 앞 창이 브라우저면 `Ctrl+T` → URL 입력 → `Enter`, 아니면 기본 브라우저 URL 열기. `DriveController.clear_badge()`·`reset()`이 오버레이 `clear_badge()`까지 호출하도록 수정.
 - **voice**: `VoiceEngine._preempt_previous()`가 새 PTT·새 명령 시 epoch 증가, 대기 확인 취소, 활성 Drive 취소, 배지·Esc 안내 제거. 전사 중 재발화는 `preempted`로 이전 결과를 폐기. `follow_run`에 `is_current`·`thinking_fn`을 추가해 오래된 결과가 새 말풍선을 덮지 않게 하고 단계 중에는 스피너를 유지. 0.25초 미만은 `SHORT_PRESS_MESSAGE`, 시간 충분·저음량은 `QUIET_MESSAGE`. `cancel_recording`·`VoiceRuntime.stop()`·`routes_voice` PTT 끄기가 배지를 즉시 지웁니다.
 - **overlay**: `show_thinking("콜리가 생각 중이에요")`, 회전 각도(1초 360도)와 45ms 타이머 갱신, Pillow 스피너 렌더. `BADGE_GAP=8`으로 배지를 말풍선 위 바깥 8px에 배치. `show_listening()`은 이전 답변·생각 중·배지·Esc 안내를 초기화.
-- **검증**: 전체 pytest **1398 passed, 1 skipped** (2026-12-25, 311.08초). 신규 `tests/test_v083.py` 37개. 실제 네이티브 말풍선 창에서 배지 8px 분리와 "콜리가 생각 중이에요" 스피너를 화면 캡처로 확인.
+- **검증**: 전체 pytest **1398 passed, 1 skipped** (2026-12-25, 311.75초, 로컬 최종). CI Release 워크플로 전체 테스트도 통과. 신규 `tests/test_v083.py` 37개. 실제 네이티브 말풍선 창에서 배지 8px 분리와 "콜리가 생각 중이에요" 스피너를 화면 캡처로 확인.
 - **버전**: `src/broccoli/__init__.py`·`pyproject.toml`·`packaging/installer.iss` 0.8.3. 웹 자산 변경이 없어 캐시 토큰 `20261224-v082` 유지. `uv.lock` 변경 없음.
+- **로컬 커밋**: `a347469` release(v0.8.3).
+- **Release 워크플로**: run 51656419598 성공. 전체 테스트·PyInstaller·Inno·attestation·게시 통과.
+- **GitHub Release**: https://github.com/KIMROTT/bro_coli/releases/tag/v0.8.3 (정식 게시, draft 아님). 태그·main `a347469`. 자산 `Broccoli-Setup-0.8.3.exe` **70,048,752 B(66.8 MB)**, sha256 `60f6577b8b583fd65d2efd5e00ab7608d0e2bd8155c9853ff550df0a5a7437ba`(digest·`.sha256` 91 B·내려받아 재계산 일치), `.sha256` 91 B.
+- **소개 페이지**: 루트 `index.html`과 `docs/landing/index.html` 동일하게 v0.8.3·`Broccoli-Setup-0.8.3.exe`·업데이트 안내 반영. Pages `built @ a347469`, 라이브 HTML에서 v0.8.3 링크 5곳·139개 확인, `releases/latest/download/Broccoli-Setup-0.8.3.exe` HTTP 200·Content-Length 70,048,752.
