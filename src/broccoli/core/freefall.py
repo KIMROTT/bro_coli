@@ -79,14 +79,17 @@ COMPOSITE_RE = re.compile(
     r"(?:,\s*|,\s*|\s+그리고\s+|\s+그\s*다음\s+|\s+한다음\s+|\s+한\s*다음\s+|\s+한\s*뒤\s+|\s+뒤에\s+|\s+후에\s+"
     r"|\s*하고\s*|\s*하고서\s*|\s*열고\s*|\s*켜고\s*|\s*해\s*놓고\s*|\s+끝나고\s+)"
 )
-TRAILING_RE = re.compile(r"[\s.,!?~…]+$")
+# v0.8.3: STT 말줄임표(…, ..., …)와 끝 구두점·닫는 따옴표를 먼저 걷어 낸다.
+TRAILING_RE = re.compile(r"[\s.,!?~…⋯。、\"'“”‘’)\]]+$")
+_ELLIPSIS_RE = re.compile(r"[…⋯]+|\.{2,}")
 # v0.8.2: 구어체 군더더기 부사(조금/많이는 스크롤 강도라 보존). "한 번 더"는 반복 명령이라 잠시 보호한다.
-_FILLER_RE = re.compile(r"(?:^|\s)(?:좀|한번|한\s*번|바로|빨리|잠깐|살짝)(?=\s|$)")
+_FILLER_RE = re.compile(r"(?:좀|한번|한\s*번|바로|빨리|잠깐|살짝)(?=\s|$)")  # v0.8.3: 앞 단어에 붙은 "크롬좀"도 제거
 _ONCE_MORE_RE = re.compile(r"한\s*번\s*더")
 _ONCE_PLACEHOLDER = "__ONCE_MORE__"
 _ENDING_RE = re.compile(
-    r"(?:\s*(?:해\s*주세요|해\s*줄래요|해\s*줄래|해\s*줘요|해\s*줘|해\s*봐|해\s*라|"
-    r"해주세요|해줄래요|해줄래|해줘요|해줘|해봐|해라|주세요|줄래요|줄래|줘요|줘|봐))+$"
+    r"(?:\s*(?:해\s*주세요|해\s*줄래요|해\s*줄래|해\s*줘요|해\s*줘라|해\s*주라|해\s*줘|해\s*봐라|해\s*봐|해\s*라|해\s*다오|"
+    r"해주세요|해줄래요|해줄래|해줘요|해줘라|해주라|해줘|해봐라|해봐|해라|해다오|"
+    r"주세요|줄래요|줄래|줘요|줘라|주라요|주라|줘|봐라|봐))+$"
 )
 
 
@@ -220,7 +223,14 @@ for _p, _a in _EXACT_ENTRIES:
     _EXACT_PATTERNS.append((re.compile(r"^(?:" + _p + r")$"), _a))
 
 _TAB_INDEX_RE = re.compile(r"^([1-8])\s*번\s*탭$")
-_OPEN_RE = re.compile(r"^(?:(\S.*?)(?:\s*))?(?:열어|켜|실행해|띄워|틀어|열기|실행)(?:줘|주세요|봐)?$")
+_OPEN_RE = re.compile(r"^(?:(\S.*?)(?:\s*))?(?:열어|켜|실행해|실행|띄워|틀어|열기)(?:줘|주세요|봐)?$")
+# v0.8.3: "크롬 열린 탭에서 유튜브 실행해줘" 처럼 브라우저 탭에서 사이트를 여는 말을 로컬 명령으로 받는다.
+_BROWSER_TAB_RE = re.compile(
+    r"^(?:(?P<browser>크롬|엣지|파이어폭스|웹\s*브라우저|브라우저|인터넷)\s*)?"
+    r"(?:(?:열린|새|새로운|현재|기존)\s*)?(?:(?:탭|창)\s*)?(?:에서|에)\s*"
+    r"(?P<site>.+?)(?:\s*(?:을|를))?\s*(?:열어|열기|켜|실행해|실행|띄워|틀어|틀어줘|열어줘)$"
+)
+_BROWSER_APPS = {"크롬": "chrome.exe", "엣지": "msedge.exe", "파이어폭스": "firefox.exe"}
 _TYPE_RE = re.compile(r"^(.+?)\s*입력해(?:줘)?$")
 _TYPE_RE2 = re.compile(r"^(.+?)\s*입력$")
 _HOTKEY_RE = re.compile(r"^(.+?)\s*눌러(?:줘)?$")
@@ -281,6 +291,7 @@ def normalize(text: str) -> str:
     - 끝 어미(해줘/해 주세요/줘요/줄래/해봐/해라 등)를 공통으로 떼어 낸다.
     """
     t = str(text or "").strip()
+    t = _ELLIPSIS_RE.sub("", t)  # 말줄임표(…, ..., ⋯)는 명령에 필요 없다
     t = TRAILING_RE.sub("", t)
     t = " ".join(t.split())
     t = _ONCE_MORE_RE.sub(_ONCE_PLACEHOLDER, t)
@@ -291,7 +302,13 @@ def normalize(text: str) -> str:
         t = " ".join(t.split())
     t = _ENDING_RE.sub("", t).strip()
     t = " ".join(t.split())
-    t = TRAILING_RE.sub("", t)
+    for _ in range(3):
+        t2 = TRAILING_RE.sub("", _ELLIPSIS_RE.sub("", t)).strip()
+        t2 = _ENDING_RE.sub("", t2).strip()
+        t2 = " ".join(t2.split())
+        if t2 == t:
+            break
+        t = t2
     t = t.replace(_ONCE_PLACEHOLDER, "한 번 더")
     t = " ".join(t.split())
     return t
@@ -304,6 +321,36 @@ def is_composite(text: str) -> bool:
     # 연결어 앞뒤에 말이 있어야 복합 문장으로 본다.
     pieces = [p for p in COMPOSITE_RE.split(t) if p and p.strip()]
     return len(pieces) >= 2
+
+
+def _parse_browser_tab(t: str) -> dict | None:
+    """'크롬 열린 탭에서 유튜브 실행' / '새 탭에서 네이버 열어' → 로컬 새 탭 열기 동작."""
+    m = _BROWSER_TAB_RE.match(t)
+    if not m:
+        return None
+    raw_site = (m.group("site") or "").strip()
+    raw_browser = (m.group("browser") or "").strip()
+    if not raw_site:
+        return None
+    key = raw_site.lower()
+    if key in OPEN_ALIASES:
+        key = OPEN_ALIASES[key]
+    else:
+        key = OPEN_ALIASES.get(key, key)
+    url = ""
+    label_site = ""
+    if URL_RE.match(key):
+        url = key if key.lower().startswith("http") else "https://" + key
+        label_site = "웹사이트"
+    elif key in OPEN_TARGETS and OPEN_TARGETS[key][0] == "url":
+        url = OPEN_TARGETS[key][1]
+        label_site = key
+    if not url:
+        return None
+    app = _BROWSER_APPS.get(raw_browser, "")
+    aid = "open_site_" + (label_site if label_site != "웹사이트" else "url")
+    result = f"{label_site}을 열었습니다" if label_site != "웹사이트" else "웹사이트를 열었습니다"
+    return _cmd(aid, f"{label_site} 새 탭에서 열기", result, "open_tab", {"url": url, "app": app})
 
 
 def parse(text: str) -> dict | None:
@@ -325,6 +372,10 @@ def parse(text: str) -> dict | None:
     scroll = _parse_scroll(low)
     if scroll is not None:
         return scroll
+    # v0.8.3: 브라우저 탭에서 사이트 열기 (Ctrl+T → URL → Enter 경로, 마우스 주소창 탐색 없음)
+    site_action = _parse_browser_tab(t)
+    if site_action is not None:
+        return site_action
     # 열기: "<이름> 열어"
     mo = _OPEN_RE.match(t)
     if mo:
@@ -337,6 +388,10 @@ def parse(text: str) -> dict | None:
                 target = "https://" + target
             return _cmd("open_url", "URL 열기", "열었습니다", "open", {"kind": "url", "target": target})
         key = OPEN_ALIASES.get(target, target)
+        if not key:
+            return None
+        if key not in OPEN_TARGETS and key.endswith(" 창"):
+            key = OPEN_ALIASES.get(key[:-2].strip(), key[:-2].strip())
         if key in OPEN_TARGETS:
             kind, dest = OPEN_TARGETS[key]
             return _cmd("open_" + key, f"{key} 열기", "열었습니다", "open", {"kind": kind, "target": dest})
@@ -447,10 +502,13 @@ def command_catalog() -> dict:
     for name, (kind, dest) in OPEN_TARGETS.items():
         action = {"id": "open_" + name, "label": f"{name} 열기", "result": "열었습니다"}
         phrase = f"{name} 열어"
-        if kind == "url":
-            add(parse(phrase) or action, phrase)
-        else:
-            add(parse(phrase) or action, phrase)
+        add(parse(phrase) or action, phrase)
+    site_tab = parse("크롬 열린 탭에서 유튜브 실행")
+    if site_tab:
+        add(site_tab, "크롬 열린 탭에서 유튜브 실행")
+    site_tab2 = parse("새 탭에서 네이버 열어")
+    if site_tab2:
+        add(site_tab2, "새 탭에서 네이버 열어")
 
     categories = []
     total = 0

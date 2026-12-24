@@ -30,8 +30,9 @@
 | v0.8.0 승인 카드 축소·오류 수정 · 화면 한국화 · 첫 화면 지연 로드 · 45초 소개 영상 | ✅ 완료 | `704a549` | **1091** |
 | v0.8.1 PTT 음성 제어 · 한국어 무료 즉시 명령 80종 이상 · AI 화면 조작(Drive) · 말풍선 · 사이드바 개편 · 'API 키' 문구 통일 | ✅ 완료 | 이번 커밋 | **1313** |
 | v0.8.2 UX 완성도 개선 · 업데이트 10분 알림 · 마이크 버튼/테스트 · 무료 명령 예제 · Whisper 무음·환각 차단 · 말풍선 리디자인 · Drive 안전 수정 | ✅ 완료 | 이번 커밋 | **1361** |
+| v0.8.3 핫픽스 · freefall 우선 라우팅·말줄임표 · PTT 선점 · 탭에서 사이트 열기 · 짧게/작게 문구 분리 · 생각 중 스피너 · 말풍선 초기화·배지 간격/즉시 숨김 | ✅ 완료 | 이번 커밋 | **1398** |
 
-- **현재 기준선**: 전체 테스트 **1361 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **139개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.2**.
+- **현재 기준선**: 전체 테스트 **1398 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **139개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.3**.
 - **Hermes 감사 이식**: S급 8/8 완료, A급 8/10(A5 `tool_search` 보류·A6 쉘 훅 제외), B급 6/8(B2 음성·B6 코드 커널 제외).
 - **포장 완료(2026-12-17)**: EXE 재포장 + Inno Setup 설치 파일 + 앱 `LICENSE`·`licenses/` 원문 고지 — `dist/Broccoli/` 85.2MB · `Broccoli-portable-0.1.0.zip` 43.5MB · `Broccoli-Setup-0.1.0.exe` 36.4MB(사용자 단위 설치·관리자 권한 불필요·제거 시 데이터 보존·코드 서명 없음 → SmartScreen 경고 가능). 계획서 `docs/plan-packaging.md` (D1~D10 + L1·L2·L3·C1 모두 A).
 - 아래의 M1·M2·M3·M4-1·M4-2·M4-3·M4-4·M4-5·M4-6·M4-7·M4-9·M4-10·M4-11·M4-12·M4-13·M4-14 절에 마일스톤별 상세 기록이 이어진다. M4-15 감사 수정·실전 검증 기록은 문서 끝에 추가했다. M5-2 브라우저 연동·M5-1 폴더 정리 비서 기록은 재현 방법 절 바로 앞에 있다.
@@ -1369,3 +1370,13 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **Release 워크플로**: run 51650019976 성공(약 8분 30초). 첫 시도 run 51648575952는 CI UTC 날짜 경계에서 `tests/test_m3_3.py::test_mark_skill_used_records_last_used` 1건이 실패했고, `_today()` KST 기준 수정·테스트 추가 후 태그를 옮겨 재푸시해 통과했습니다.
 - **GitHub Release**: https://github.com/KIMROTT/bro_coli/releases/tag/v0.8.2 (정식 게시, draft 아님). 태그·main `ad431b8`. 자산 `Broccoli-Setup-0.8.2.exe` **70,038,495 B(66.8 MB)**, sha256 `37b8435256f4e8436d99a747b2da95b46fabbf61c3e89a2aaa2122c777d0a4da`(digest·`.sha256` 91 B·내려받아 재계산 모두 일치), `Broccoli-Setup-0.8.2.exe.sha256` 91 B. 기존 `v0.7.3-ci-check` Draft는 그대로입니다.
 - **소개 페이지**: 루트 `index.html`과 `docs/landing/index.html` 동일하게 v0.8.2·`Broccoli-Setup-0.8.2.exe`·세부 설정 139개 반영. Pages `built @ ad431b8`, 라이브 HTML에서 v0.8.2 링크 5곳·139개 확인, `releases/latest/download/Broccoli-Setup-0.8.2.exe` HTTP 200·Content-Length 70,038,495.
+
+## v0.8.3 — 핫픽스 7건 (2026-12-25)
+
+- **범위**: ① 무료 열기 명령 우선 라우팅·말줄임표 정리, ② PTT 재발화 시 이전 작업 즉시 취소(선점), ③ 크롬·열린 탭에서 사이트 열기 안정화, ④ 짧게 누름/소리 작음 안내 문구 분리, ⑤ 실행 중 "콜리가 생각 중이에요" 스피너, ⑥ 새 PTT 시 이전 답변 초기화·배지 8px 간격, ⑦ PTT 종료·취소·Drive 종료 시 배지 즉시 숨김.
+- **freefall**: `normalize()`가 `…`, `...`, `⋯`, 끝 구두점·따옴표를 제거하고 "크롬좀"처럼 붙은 군더더기와 `줘라/주라` 어미를 처리. "크롬 창" 별칭 추가. `_BROWSER_TAB_RE`로 "크롬 열린 탭에서 유튜브 실행"을 `open_tab` 로컬 명령으로 파싱하고, 명령 목록은 128→130개가 됐습니다.
+- **Drive**: `LocalExecutor`의 `open_tab`은 앞 창이 브라우저면 `Ctrl+T` → URL 입력 → `Enter`, 아니면 기본 브라우저 URL 열기. `DriveController.clear_badge()`·`reset()`이 오버레이 `clear_badge()`까지 호출하도록 수정.
+- **voice**: `VoiceEngine._preempt_previous()`가 새 PTT·새 명령 시 epoch 증가, 대기 확인 취소, 활성 Drive 취소, 배지·Esc 안내 제거. 전사 중 재발화는 `preempted`로 이전 결과를 폐기. `follow_run`에 `is_current`·`thinking_fn`을 추가해 오래된 결과가 새 말풍선을 덮지 않게 하고 단계 중에는 스피너를 유지. 0.25초 미만은 `SHORT_PRESS_MESSAGE`, 시간 충분·저음량은 `QUIET_MESSAGE`. `cancel_recording`·`VoiceRuntime.stop()`·`routes_voice` PTT 끄기가 배지를 즉시 지웁니다.
+- **overlay**: `show_thinking("콜리가 생각 중이에요")`, 회전 각도(1초 360도)와 45ms 타이머 갱신, Pillow 스피너 렌더. `BADGE_GAP=8`으로 배지를 말풍선 위 바깥 8px에 배치. `show_listening()`은 이전 답변·생각 중·배지·Esc 안내를 초기화.
+- **검증**: 전체 pytest **1398 passed, 1 skipped** (2026-12-25, 311.08초). 신규 `tests/test_v083.py` 37개. 실제 네이티브 말풍선 창에서 배지 8px 분리와 "콜리가 생각 중이에요" 스피너를 화면 캡처로 확인.
+- **버전**: `src/broccoli/__init__.py`·`pyproject.toml`·`packaging/installer.iss` 0.8.3. 웹 자산 변경이 없어 캐시 토큰 `20261224-v082` 유지. `uv.lock` 변경 없음.

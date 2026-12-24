@@ -36,6 +36,9 @@ CHAR_REVEAL_S = 0.028       # 타자기 속도(글자당)
 USER_PARTIAL_REVEAL_S = 0.03
 FADE_S = 0.35               # 타자기 완료 후 마지막 페이드아웃
 ESC_HINT = "멈추려면 Esc 두 번"
+THINKING_TEXT = "콜리가 생각 중이에요"
+THINKING_SPINNER_S = 1.0
+BADGE_GAP = 8              # v0.8.3: 녹색 배지를 답변 말풍선 위 바깥으로 8px 띄운다
 
 
 def _font_path(bold: bool = False) -> Path:
@@ -124,11 +127,20 @@ class OverlayState:
         self.assistant_ttl = self.result_ttl
         self.assistant_expires = 0.0
         self.assistant_hold = False
+        self.thinking_visible = False
+        self.thinking_text = ""
+        self.thinking_start = 0.0
         self._fade_done = False
         self._last_sig = None
 
     def _now(self, now) -> float:
         return float(time.monotonic() if now is None else now)
+
+    def _thinking_angle(self, t: float) -> int:
+        if not self.thinking_visible:
+            return 0
+        frac = ((t - self.thinking_start) % THINKING_SPINNER_S) / THINKING_SPINNER_S
+        return int(frac * 360.0) % 360
 
     def _reveal(self, full: str, start: float, t: float, speed: float = CHAR_REVEAL_S) -> int:
         if not full:
@@ -184,7 +196,8 @@ class OverlayState:
         return False
 
     def _refresh_legacy(self, t: float) -> None:
-        any_new = self.user_visible or self.assistant_visible or bool(self.hint) or bool(self.badge) or (self.hold and bool(self.text))
+        any_new = (self.user_visible or self.assistant_visible or self.thinking_visible or bool(self.hint)
+                   or bool(self.badge) or (self.hold and bool(self.text)))
         self.visible = bool(any_new)
         if self.assistant_visible and not self.assistant_hold:
             self.expires = self.assistant_expires + FADE_S
@@ -195,6 +208,8 @@ class OverlayState:
             self.text = self.assistant_text
         elif self.user_visible:
             self.text = self.user_text
+        elif self.thinking_visible:
+            self.text = self.thinking_text
         elif self.badge and self.badge_text:
             self.text = self.badge_text
         elif self.hint:
@@ -210,6 +225,8 @@ class OverlayState:
         t = self._now(now)
         with self._lock:
             self.badge = bool(badge) if badge is not None else False
+            self.thinking_visible = False
+            self.thinking_text = ""
             if hold:
                 # 듣는 중 같은 유지 상태(옛 동작: 즉시 전체 표시, tick 은 만료 전 False)
                 self.user_visible = False
@@ -272,10 +289,11 @@ class OverlayState:
             return changed
 
     def _sig(self, t: float) -> tuple:
-        return (self.visible, self.user_visible, self.assistant_visible,
+        return (self.visible, self.user_visible, self.assistant_visible, self.thinking_visible,
                 self._user_revealed(t) if self.user_visible else 0,
                 self._assistant_revealed(t) if self.assistant_visible else 0,
-                round(self._assistant_alpha(t), 2), self.badge, bool(self.hint), self.text)
+                round(self._assistant_alpha(t), 2), self.badge, bool(self.hint), self.text,
+                self._thinking_angle(t) if self.thinking_visible else 0)
 
     def snapshot(self, now: float | None = None) -> dict:
         t = self._now(now)
@@ -286,7 +304,8 @@ class OverlayState:
             a_alpha = self._assistant_alpha(t) if a_vis else 0.0
             if a_vis and a_alpha <= 0.0 and not self.assistant_hold and t >= self.assistant_expires + FADE_S:
                 a_vis = False
-            alive = bool(u_vis or a_vis or self.hint or self.badge or (self.visible and self.hold))
+            th_vis = bool(self.thinking_visible)
+            alive = bool(u_vis or a_vis or th_vis or self.hint or self.badge or (self.visible and self.hold))
             return {
                 "text": self.text, "badge": bool(self.badge), "visible": alive, "version": self.version,
                 "badge_text": self.badge_text, "hint": self.hint,
@@ -295,6 +314,8 @@ class OverlayState:
                 "assistant": {"visible": a_vis, "text": self.assistant_text,
                               "revealed": self._assistant_revealed(t) if a_vis else 0,
                               "kind": self.assistant_kind, "alpha": a_alpha},
+                "thinking": {"visible": th_vis, "text": self.thinking_text if th_vis else "",
+                             "angle": self._thinking_angle(t) if th_vis else 0},
             }
 
     # ── v0.8.2 두 말풍선 API ────────────────────────────────
@@ -309,9 +330,13 @@ class OverlayState:
             self.assistant_text = ""
             self.assistant_full = ""
             self.assistant_hold = False
+            self.thinking_visible = False
+            self.thinking_text = ""
             self.hold = True
             self.visible = True
             self.badge = False
+            self.badge_text = ""
+            self.hint = ""
             self.text = self.user_text
             self._last_sig = self._sig(t)
             self.version += 1
@@ -348,6 +373,8 @@ class OverlayState:
             self.assistant_full = value
             self.assistant_visible = bool(value)
             self.assistant_start = t
+            self.thinking_visible = False
+            self.thinking_text = ""
             self.assistant_kind = "ai" if kind == "ai" else "quick"
             self.assistant_ttl = float(ttl) if ttl is not None else (
                 _ai_ttl(value) if self.assistant_kind == "ai" else self.result_ttl)
@@ -357,6 +384,25 @@ class OverlayState:
             self.text = value
             self.visible = bool(value) or bool(self.hint) or bool(self.badge)
             self.hold = False
+            self._last_sig = self._sig(t)
+            self.version += 1
+
+    def show_thinking(self, text: str = THINKING_TEXT, now: float | None = None) -> None:
+        """음성 인식 뒤 작업·AI 실행 중 좌측 말풍선에 '콜리가 생각 중이에요' + 스피너(v0.8.3)."""
+        t = self._now(now)
+        with self._lock:
+            self.user_visible = False
+            self.user_text = ""
+            self.assistant_visible = False
+            self.assistant_text = ""
+            self.assistant_full = ""
+            self.thinking_visible = True
+            self.thinking_text = str(text or THINKING_TEXT)
+            self.thinking_start = t
+            self.text = self.thinking_text
+            self.visible = True
+            self.hold = False
+            self.expires = 0.0
             self._last_sig = self._sig(t)
             self.version += 1
 
@@ -429,6 +475,15 @@ def show_text(text: str, *, ttl: float | None = None) -> None:
 def show_ai_text(text: str) -> None:
     """긴 AI 답변(왼쪽 말풍선, 타자기 후 글자 수에 맞춰 4~7초 유지)."""
     _state.show_assistant(str(text or ""), kind="ai")
+    _to_sink()
+    with _native_lock:
+        if _native is not None:
+            _native.notify()
+
+
+def show_thinking(text: str = THINKING_TEXT) -> None:
+    """음성 인식 완료 뒤 작업 중 스피너 말풍선(v0.8.3)."""
+    _state.show_thinking(text)
     _to_sink()
     with _native_lock:
         if _native is not None:
@@ -541,9 +596,12 @@ def _render_bubble_image(snap: dict, max_width: int = 360, scale: float = 1.0):
 
     user = snap.get("user") or {}
     assistant = snap.get("assistant") or {}
+    thinking = snap.get("thinking") or {}
     u_text = str(user.get("text") or "")[:user.get("revealed", 0)] if user.get("visible") else ""
     a_text = str(assistant.get("text") or "")[:assistant.get("revealed", 0)] if assistant.get("visible") else ""
     alpha_a = float(assistant.get("alpha", 1.0)) if assistant.get("visible") else 0.0
+    th_text = str(thinking.get("text") or "") if thinking.get("visible") else ""
+    th_angle = int(thinking.get("angle") or 0)
     badge_text = str(snap.get("badge_text") or "") if snap.get("badge") else ""
     hint_text = str(snap.get("hint") or "")
 
@@ -555,25 +613,32 @@ def _render_bubble_image(snap: dict, max_width: int = 360, scale: float = 1.0):
         font = font_bold = font_small = ImageFont.load_default()
 
     dummy = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
-    u_lines = _measure_text(dummy, u_text, font, max_width - PADDING * 2) if u_text else []
-    a_lines = _measure_text(dummy, a_text, font, max_width - PADDING * 2) if a_text else []
-    b_lines = _measure_text(dummy, badge_text, font_small, max_width - PADDING * 2) if badge_text else []
-    h_lines = _measure_text(dummy, hint_text, font_small, max_width - PADDING * 2) if hint_text else []
+    text_limit = max_width - PADDING * 2
+    u_lines = _measure_text(dummy, u_text, font, text_limit) if u_text else []
+    a_lines = _measure_text(dummy, a_text, font, text_limit) if a_text else []
+    th_lines = _measure_text(dummy, th_text, font, max(40, text_limit - 28)) if th_text else []
+    b_lines = _measure_text(dummy, badge_text, font_small, text_limit) if badge_text else []
+    h_lines = _measure_text(dummy, hint_text, font_small, text_limit) if hint_text else []
 
-    def box_width(lines, f, pad_x=PADDING):
-        best = 60
+    def text_width(lines, f):
+        best = 0
         for ln in lines:
             try:
-                best = max(best, int(dummy.textlength(ln, font=f)) + pad_x * 2)
+                best = max(best, int(dummy.textlength(ln, font=f)))
             except Exception:  # noqa: BLE001
-                best = max(best, len(ln) * 14 + pad_x * 2)
+                best = max(best, len(ln) * 14)
+        return best
+
+    def box_width(lines, f, pad_x=PADDING, extra=0):
+        best = max(60, text_width(lines, f) + pad_x * 2 + extra)
         return min(max_width, best)
 
     u_w = box_width(u_lines, font) if u_lines else 0
     a_w = box_width(a_lines, font) if a_lines else 0
+    th_w = box_width(th_lines, font, extra=28) if th_lines else 0
     b_w = box_width(b_lines, font_small) if b_lines else 0
     h_w = box_width(h_lines, font_small) if h_lines else 0
-    total_w = max([u_w, a_w, b_w, h_w, 60]) + 4
+    total_w = max([u_w, a_w, th_w, b_w, h_w, 60]) + 4
 
     line_h = 22
     pad_y = 10
@@ -581,30 +646,39 @@ def _render_bubble_image(snap: dict, max_width: int = 360, scale: float = 1.0):
     y = 0
     if b_lines:
         h = pad_y * 2 + len(b_lines) * 16
-        items.append(("badge", b_lines, b_w, y, h))
-        y += h + BUBBLE_GAP
+        items.append({"kind": "badge", "lines": b_lines, "w": b_w, "top": y, "h": h})
+        y += h + BADGE_GAP  # v0.8.3: 배지는 다음 말풍선 위 바깥으로 8px 띄운다
     if u_lines:
         h = pad_y * 2 + len(u_lines) * line_h
-        items.append(("user", u_lines, u_w, y, h))
+        items.append({"kind": "user", "lines": u_lines, "w": u_w, "top": y, "h": h})
         y += h + BUBBLE_GAP
-    if a_lines:
+    if th_lines:
+        h = max(42, pad_y * 2 + len(th_lines) * line_h)
+        items.append({"kind": "thinking", "lines": th_lines, "w": th_w, "top": y, "h": h, "angle": th_angle})
+        y += h + BUBBLE_GAP
+    elif a_lines:
         h = pad_y * 2 + len(a_lines) * line_h
-        items.append(("assistant", a_lines, a_w, y, h))
+        items.append({"kind": "assistant", "lines": a_lines, "w": a_w, "top": y, "h": h})
         y += h + BUBBLE_GAP
     if h_lines:
         h = pad_y * 2 + len(h_lines) * 16
-        items.append(("hint", h_lines, h_w, y, h))
+        items.append({"kind": "hint", "lines": h_lines, "w": h_w, "top": y, "h": h})
         y += h + BUBBLE_GAP
     total_h = max(1, y - BUBBLE_GAP)
 
     img = Image.new("RGBA", (int(total_w), int(total_h)), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img, "RGBA")
-    for kind, lines, w, top, h in items:
+    for item in items:
+        kind, lines, w, top, h = item["kind"], item["lines"], item["w"], item["top"], item["h"]
         if kind == "user":
             x0 = total_w - w
             fill, text_fill, f = (47, 123, 246, 238), (255, 255, 255, 255), font
             radius = BUBBLE_RADIUS
         elif kind == "assistant":
+            x0 = 0
+            fill, text_fill, f = (30, 30, 38, 236), (244, 245, 249, 255), font
+            radius = BUBBLE_RADIUS
+        elif kind == "thinking":
             x0 = 0
             fill, text_fill, f = (30, 30, 38, 236), (244, 245, 249, 255), font
             radius = BUBBLE_RADIUS
@@ -621,15 +695,24 @@ def _render_bubble_image(snap: dict, max_width: int = 360, scale: float = 1.0):
         for ln in lines:
             draw.text((x0 + PADDING, ty), ln, font=f, fill=text_fill)
             ty += (16 if f is font_small else line_h)
+        if kind == "thinking":
+            # 회전 로딩 원: 글자 오른쪽에 밝은 호를 각도에 맞춰 그린다.
+            d = 16
+            sx = int(min(total_w - PADDING - d - 2, x0 + PADDING + text_width(lines, font) + 10))
+            sy = int(top + (h - d) / 2)
+            draw.ellipse([sx, sy, sx + d, sy + d], outline=(255, 255, 255, 70), width=2)
+            a = int(item.get("angle") or 0)
+            draw.arc([sx, sy, sx + d, sy + d], start=a, end=a + 115, fill=(255, 255, 255, 255), width=3)
     if alpha_a < 1.0 and assistant.get("visible"):
         # 답변 말풍선 페이드아웃: 전체가 아니라 답변 영역만 투명도를 낮춘다.
         try:
             px = img.load()
-            a_top = next((it[3] for it in items if it[0] == "assistant"), None)
-            a_h = next((it[4] for it in items if it[0] == "assistant"), None)
-            if a_top is not None and a_h is not None:
+            a_item = next((it for it in items if it["kind"] == "assistant"), None)
+            if a_item is not None:
+                a_top, a_h = int(a_item["top"]), int(a_item["h"])
+                a_w_px = int(a_item["w"])
                 for yy in range(a_top, min(int(total_h), a_top + a_h)):
-                    for xx in range(0, min(total_w, box_width(a_lines, font))):
+                    for xx in range(0, min(int(total_w), a_w_px)):
                         r, g, b, al = px[xx, yy]
                         px[xx, yy] = (r, g, b, int(al * max(0.0, min(1.0, alpha_a))))
         except Exception:  # noqa: BLE001
@@ -906,7 +989,9 @@ def shutdown_native() -> None:
 
 __all__ = [
     "RESULT_TTL_S", "HOLD_TTL_S", "TOP_MARGIN", "CHAR_REVEAL_S", "FADE_S", "ESC_HINT",
+    "THINKING_TEXT", "THINKING_SPINNER_S", "BADGE_GAP",
     "OverlayState", "WinBubble", "wrap_bubble_text", "bubble_layout", "_render_bubble_image",
-    "set_sink", "show_text", "show_ai_text", "show_badge", "show_listening", "update_listening",
-    "set_hint", "clear_badge", "hide", "snapshot", "reset_for_tests", "ensure_native", "shutdown_native",
+    "set_sink", "show_text", "show_ai_text", "show_thinking", "show_badge", "show_listening",
+    "update_listening", "set_hint", "clear_badge", "hide", "snapshot", "reset_for_tests",
+    "ensure_native", "shutdown_native",
 ]

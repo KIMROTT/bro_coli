@@ -440,7 +440,7 @@ def _default_fetch(url: str, dest: Path, known_size: int, progress_cb) -> None:
     host = re.sub(r"^https?://", "", url).split("/", 1)[0].lower()
     if not url.lower().startswith("https://") or host not in ALLOWED_DOWNLOAD_HOSTS:
         raise SttError("내려받을 수 없는 주소예요.", "permanent")
-    req = urllib.request.Request(url, headers={"User-Agent": "Broccoli/0.8.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Broccoli/0.8.3"})
     done = 0
     with urllib.request.urlopen(req, timeout=30) as res, open(dest, "wb") as f:  # noqa: S310 — https+허용 호스트만
         while True:

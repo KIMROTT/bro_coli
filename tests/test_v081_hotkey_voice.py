@@ -422,7 +422,7 @@ def test_ptt_records_transcribes_and_executes_local(settings):
     assert res["ok"] and res["route"] == "local" and res["result"] == "스크롤 내렸습니다"
     assert ex.calls and ex.calls[0]["id"] == "scroll_down"
     assert any("듣는 중" in h for h in holds)
-    assert "아래로 내려" in shown and "스크롤 내렸습니다" in shown
+    assert "스크롤 내렸습니다" in shown  # v0.8.3: 인식문 대신 스피너 뒤 결과가 표시된다
 
 
 def test_ptt_guard_sends_to_ai_when_not_browser(settings):
@@ -507,7 +507,7 @@ def test_ptt_short_audio_and_stt_error(settings):
     engine.start_recording()
     res = engine.finish_recording()
     assert res["ok"] is False and res["error"] == "too_short"
-    assert any("짧게" in s for s in shown)
+    assert any("길게" in s for s in shown)  # v0.8.3: 짧게 눌렀다 뗀 경우 문구
 
     engine2, _ex2, shown2, _h2, _ = make_engine(settings, error=win_audio.RecorderError("마이크를 찾지 못했어요."))
     engine2.start_recording()

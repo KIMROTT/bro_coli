@@ -13,7 +13,7 @@ import threading
 from fastapi import FastAPI, HTTPException
 
 from ..config import Settings
-from ..core import drive, freefall, stt, voice, win_audio, win_hooks
+from ..core import drive, freefall, overlay, stt, voice, win_audio, win_hooks
 from ..db import repo
 from ..db.connection import connect
 
@@ -95,6 +95,19 @@ def register(app: FastAPI, settings: Settings) -> None:
         if settings.voice_enabled:
             try:
                 voice.runtime_for(settings).reload()
+            except Exception:  # noqa: BLE001
+                pass
+        if updates.get("voice.ptt_enabled") is False:
+            # v0.8.3: PTT를 끄는 순간 진행 중 Drive/음성 작업과 '화면 보는 중' 배지를 확실히 지운다.
+            try:
+                voice.cancel_active_drive(settings)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                drive.controller_for(settings).end_drive_run()
+                overlay.clear_badge()
+                overlay.set_hint("")
+                overlay.hide()
             except Exception:  # noqa: BLE001
                 pass
         return {"ok": True, "status": voice.voice_status(settings)}

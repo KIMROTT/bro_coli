@@ -171,6 +171,27 @@ class LocalExecutor:
             self.backend.type_text(str(args.get("text") or ""))
         elif kind == "open":
             self.opener(str(args.get("kind") or "app"), str(args.get("target") or ""))
+        elif kind == "open_tab":
+            # v0.8.3: 브라우저 탭에서 사이트 열기 — 주소창 마우스 탐색 대신 Ctrl+T → URL → Enter,
+            # 브라우저가 앞에 없으면 기본 브라우저 URL 열기로 바로 연다.
+            url = str(args.get("url") or "").strip()
+            if not url.lower().startswith(("http://", "https://")):
+                raise DriveGuardError("http 또는 https 주소만 열 수 있어요.", "args")
+            fg_fn = getattr(self.backend, "foreground_kind", None)
+            try:
+                fg = str(fg_fn() or "other") if callable(fg_fn) else "other"
+            except Exception:  # noqa: BLE001
+                fg = "other"
+            if fg == "browser":
+                self.backend.send_keys(["ctrl", "t"])
+                if hasattr(time, "sleep"):
+                    time.sleep(0.25)
+                self.backend.type_text(url)
+                if hasattr(time, "sleep"):
+                    time.sleep(0.1)
+                self.backend.send_keys(["enter"])
+            else:
+                self.opener("url", url)
         elif kind == "shell":
             self.shell_runner(str(args.get("cmd") or ""))
         else:
@@ -239,6 +260,11 @@ class DriveController:
             self.action_since_shot = True
             self._esc_times = []
             self.badge = False
+        try:
+            from . import overlay as _ov
+            _ov.clear_badge()
+        except Exception:  # noqa: BLE001
+            pass
 
     # ── 안전장치 ──
     def note_user_input(self) -> bool:
@@ -325,6 +351,12 @@ class DriveController:
             self.badge = False
         if was:
             self.log.append("badge_off")
+        # v0.8.3: 컨트롤러 상태만 지우고 끝내면 오버레이의 '화면 보는 중' 배지가 남는다.
+        try:
+            from . import overlay as _ov
+            _ov.clear_badge()
+        except Exception:  # noqa: BLE001
+            pass
 
     def require_fresh_shot(self) -> None:
         """가장 최근 스크린샷 직후의 첫 조작인지 확인한다(오래됐거나 바뀐 화면 방지)."""

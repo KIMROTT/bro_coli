@@ -25,6 +25,8 @@ ALWAYS_CHUNK_SECONDS = 4.0
 PREVIEW_INTERVAL_S = 1.0
 MIN_SPEECH_BYTES = int(win_audio.SAMPLE_RATE * 2 * win_audio.MIN_SPEECH_SECONDS)  # 0.25초
 QUIET_MESSAGE = "소리가 작아요. 조금만 더 크게 말씀해 주세요."
+SHORT_PRESS_MESSAGE = "버튼을 길게 누른 채로 말씀해 주세요."
+THINKING_MESSAGE = overlay_core.THINKING_TEXT
 
 
 class VoiceEngine:
@@ -32,7 +34,8 @@ class VoiceEngine:
 
     def __init__(self, settings, *, recorder_factory=None, transcribe_fn=None, input_kind_fn=None,
                  overlay_show=None, overlay_hold=None, overlay_hide=None, executor=None,
-                 ai_starter=None, foreground_fn=None, auto_timers: bool = False, now_fn=None):
+                 ai_starter=None, foreground_fn=None, auto_timers: bool = False, now_fn=None,
+                 overlay_thinking=None, overlay_clear_badge=None):
         self.settings = settings
         self.recorder_factory = recorder_factory or (
             lambda: win_audio.WinRecorder(device_id=self._setting("voice.input_device", "")))
@@ -42,6 +45,8 @@ class VoiceEngine:
         self.overlay_show = overlay_show or overlay_core.show_text
         self.overlay_hold = overlay_hold or overlay_core.show_listening
         self.overlay_hide = overlay_hide or overlay_core.hide
+        self.overlay_thinking = overlay_thinking or overlay_core.show_thinking
+        self.overlay_clear_badge = overlay_clear_badge or overlay_core.clear_badge
         self.executor = executor or drive.LocalExecutor()
         self.ai_starter = ai_starter or (lambda text: start_ai_drive(settings, text))
         self.auto_timers = bool(auto_timers)
@@ -64,6 +69,9 @@ class VoiceEngine:
         self._always_stop: threading.Event | None = None
         self._always_thread: threading.Thread | None = None
         self._processing = False
+        self._epoch = 0
+        self._record_epoch = 0
+        self._record_result: dict | None = None
         self.events: list[dict] = []
 
     # ── 설정 읽기 ──
@@ -97,12 +105,50 @@ class VoiceEngine:
         except Exception:  # noqa: BLE001
             pass
 
+    def _thinking(self, text: str | None = None) -> None:
+        try:
+            self.overlay_thinking(text or THINKING_MESSAGE)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _clear_badge(self) -> None:
+        try:
+            self.overlay_clear_badge()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _preempt_previous(self) -> None:
+        """v0.8.3: 새 PTT 발화·새 명령이 들어오면 이전 음성/AI/Drive 작업을 즉시 취소한다."""
+        with self._lock:
+            self._epoch += 1
+            self.pending_confirm = None
+            if self._confirm_timer is not None:
+                try:
+                    self._confirm_timer.cancel()
+                except Exception:  # noqa: BLE001
+                    pass
+                self._confirm_timer = None
+        try:
+            cancel_active_drive(self.settings)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            drive.controller_for(self.settings).end_drive_run()
+        except Exception:  # noqa: BLE001
+            pass
+        self._clear_badge()
+        try:
+            overlay_core.set_hint("")
+        except Exception:  # noqa: BLE001
+            pass
+
     # ── 즉시 명령 / AI 전달 ──
     def dispatch_transcript(self, text: str, *, foreground: str | None = None,
                             now: float | None = None, confirm_danger: bool | None = None) -> dict:
         text = str(text or "").strip()
         if not text:
             return {"route": "none", "message": "무슨 말인지 못 들었어요."}
+        self._preempt_previous()
         fg = self.foreground_fn() if foreground is None else foreground
         t = self.now_fn() if now is None else float(now)
         if confirm_danger is None:
@@ -132,15 +178,17 @@ class VoiceEngine:
         if not bool(self._setting("voice.ai_fallback", True)):
             self._say(out.get("message") or "목록에 없는 명령이에요.")
             return {"route": "ai", "reason": out.get("reason"), "message": out.get("message"), "started": False}
-        self._say("AI에게 맡길게요…")
+        self._thinking()  # v0.8.3: 실제 답변이 올 때까지 '콜리가 생각 중이에요' + 스피너
         run_id = ""
+        my_epoch = self._epoch
         try:
             run_id = str(self.ai_starter(text) or "")
             self.events.append({"kind": "ai_started", "run_id": run_id, "reason": out.get("reason")})
             if run_id and self.auto_timers:
                 threading.Thread(target=follow_run, args=(self.settings, run_id),
-                                 kwargs={"overlay_fn": self.overlay_show}, daemon=True,
-                                 name="broccoli-voice-follow").start()
+                                 kwargs={"overlay_fn": self.overlay_show, "thinking_fn": self._thinking,
+                                         "is_current": (lambda ep=my_epoch: self._epoch == ep)},
+                                 daemon=True, name="broccoli-voice-follow").start()
         except Exception as exc:  # noqa: BLE001
             self._say(f"AI 실행을 시작하지 못했어요: {exc}")
             return {"route": "ai", "reason": out.get("reason"), "started": False, "message": out.get("message")}
@@ -197,9 +245,15 @@ class VoiceEngine:
         with self._lock:
             if self.recording:
                 return False
+        # v0.8.3: 다시 PTT를 누르면 진행 중인 이전 음성/AI/Drive 작업을 즉시 취소하고 새로 듣는다.
+        self._preempt_previous()
+        with self._lock:
             self.recording = True
+            self._record_epoch = self._epoch
             self._record_pcm = None
             self._record_error = None
+            result_box = {"pcm": b"", "error": None, "epoch": self._epoch}
+            self._record_result = result_box
             self._preview_last = ""
             self._preview_busy = False
             stop_event = threading.Event()
@@ -209,17 +263,22 @@ class VoiceEngine:
             except Exception as exc:  # noqa: BLE001
                 self.recording = False
                 self._record_error = exc
+                result_box["error"] = exc
                 return False
             self._recorder = recorder
 
         def work():
             try:
                 pcm = recorder.record(stop_event)
+                result_box["pcm"] = bytes(pcm or b"")
                 with self._lock:
-                    self._record_pcm = bytes(pcm or b"")
+                    if self._record_result is result_box:
+                        self._record_pcm = result_box["pcm"]
             except Exception as exc:  # noqa: BLE001
+                result_box["error"] = exc
                 with self._lock:
-                    self._record_error = exc
+                    if self._record_result is result_box:
+                        self._record_error = exc
 
         self._record_thread = threading.Thread(target=work, daemon=True, name="broccoli-ptt-record")
         self._record_thread.start()
@@ -285,50 +344,68 @@ class VoiceEngine:
                 return {"ok": False, "message": "듣고 있지 않아요."}
             stop_event = self._stop_event
             thread = self._record_thread
+            rec_epoch = self._record_epoch
+            result_box = self._record_result
+            recorder = self._recorder
+
+        def stale() -> bool:
+            return self._epoch != rec_epoch
+
         self._stop_preview()
         if stop_event is not None:
             stop_event.set()
         try:
-            if self._recorder is not None and hasattr(self._recorder, "stop"):
-                self._recorder.stop()
+            if recorder is not None and hasattr(recorder, "stop"):
+                recorder.stop()
         except Exception:  # noqa: BLE001
             pass
         if thread is not None:
             thread.join(timeout)
+        if stale():
+            # 새 PTT 가 이미 새 녹음을 시작했으므로 공유 필드는 건드리지 않는다.
+            return {"ok": False, "error": "preempted", "canceled": True}
         with self._lock:
-            pcm = self._record_pcm or b""
-            err = self._record_error
-            self.recording = False
-            self._record_pcm = None
-            self._record_error = None
-            self._recorder = None
-            self._stop_event = None
-            self._record_thread = None
+            pcm = (result_box or {}).get("pcm") or self._record_pcm or b""
+            err = (result_box or {}).get("error") if result_box is not None else self._record_error
+            if self._record_result is result_box:
+                self.recording = False
+                self._record_pcm = None
+                self._record_error = None
+                self._recorder = None
+                self._stop_event = None
+                self._record_thread = None
+                self._record_result = None
         if err is not None:
             msg = getattr(err, "message", "") or str(err) or "마이크 녹음을 하지 못했어요."
             self._say(msg)
             return {"ok": False, "error": msg}
-        if not pcm or len(pcm) < 1600:  # 0.05초 미만
-            self._say("너무 짧게 들었어요. 다시 말해 주세요.")
+        if not pcm or len(pcm) < MIN_SPEECH_BYTES:  # 0.25초 미만: 짧게 눌렀다 뗌
+            if stale():
+                return {"ok": False, "error": "preempted", "canceled": True}
+            self._say(SHORT_PRESS_MESSAGE)
             return {"ok": False, "error": "too_short"}
         if win_audio.is_silent(pcm):
-            # v0.8.2: 무음·저음량이면 STT 를 부르지 않는다(Whisper 환각·요금 낭비 방지)
+            # 시간은 충분하지만 소리 크기(RMS)가 작음 → 별도 문구(v0.8.3)
+            if stale():
+                return {"ok": False, "error": "preempted", "canceled": True}
             self._say(QUIET_MESSAGE)
             return {"ok": False, "error": "too_quiet", "skipped": "quiet"}
-        if len(pcm) < MIN_SPEECH_BYTES:  # 0.25초 미만
-            self._say("너무 짧게 들었어요. 다시 말해 주세요.")
-            return {"ok": False, "error": "too_short"}
         wav = win_audio.pcm_to_wav(pcm)
         try:
             text = stt.drop_hallucination(str(self.transcribe_fn(wav) or "").strip())
         except Exception as exc:  # noqa: BLE001
+            if stale():
+                return {"ok": False, "error": "preempted", "canceled": True}
             msg = getattr(exc, "message", "") or "음성을 글자로 바꾸지 못했어요."
             self._say(msg)
             return {"ok": False, "error": msg}
+        if stale():
+            # v0.8.3: 전사하는 동안 새 PTT 가 눌렸으면 옛 결과로 새 말풍선을 덮지 않는다.
+            return {"ok": False, "error": "preempted", "canceled": True}
         if not text:
             self._say("무슨 말인지 못 들었어요. 다시 말해 주세요.")
             return {"ok": False, "error": "empty"}
-        self._say(text)
+        self._thinking()  # v0.8.3: 인식이 끝나면 작업·AI 실행 중 스피너 표시
         result = self.dispatch_transcript(text)
         result["text"] = text
         result["ok"] = True
@@ -381,7 +458,7 @@ class VoiceEngine:
             return {"ok": False, "error": getattr(exc, "message", "") or str(exc)}
         if not text:
             return {"ok": False, "error": "empty"}
-        self._say(text)
+        self._thinking()
         result = self.dispatch_transcript(text)
         result["text"] = text
         result["ok"] = True
@@ -412,7 +489,17 @@ class VoiceEngine:
             self._recorder = None
             self._stop_event = None
             self._record_thread = None
-        self.overlay_hide()
+            self._record_result = None
+            self._epoch += 1
+        try:
+            cancel_active_drive(self.settings)
+        except Exception:  # noqa: BLE001
+            pass
+        self._clear_badge()
+        try:
+            self.overlay_hide()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 # ── AI Drive 실행 ────────────────────────────────────────────
@@ -487,16 +574,27 @@ def cancel_active_drive(settings) -> str:
         drive.controller_for(settings).end_drive_run()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        overlay_core.clear_badge()
+        overlay_core.set_hint("")
+    except Exception:  # noqa: BLE001
+        pass
     return run_id
 
 
 def follow_run(settings, run_id: str, *, overlay_fn=None, poll_s: float = 0.3, timeout_s: float = 180.0,
-               sleep_fn=time.sleep) -> str:
-    """AI Drive 실행이 끝날 때까지 지켜보다가 마지막 결과를 말풍선에 보여 준다."""
+               sleep_fn=time.sleep, thinking_fn=None, is_current=None) -> str:
+    """AI Drive 실행이 끝날 때까지 지켜보다가 마지막 결과를 말풍선에 보여 준다.
+
+    v0.8.3: thinking_fn 이 있으면 진행 중에는 스피너를 유지하고, is_current 가 False 가 되면
+    (새 PTT 로 선점됨) 오래된 답변을 덮어쓰지 않고 조용히 끝난다.
+    """
     say = overlay_fn or overlay_core.show_ai_text
     started = time.time()
     last_step = -1
     while time.time() - started < timeout_s:
+        if is_current is not None and not is_current():
+            return ""
         conn = connect(settings.db_path)
         try:
             run = repo.get_run(conn, run_id)
@@ -508,10 +606,15 @@ def follow_run(settings, run_id: str, *, overlay_fn=None, poll_s: float = 0.3, t
             if step_no > last_step and status in ("running", "queued", "created"):
                 last_step = step_no
                 try:
-                    say(f"실행 중… {step_no}단계" if step_no > 0 else "실행 중…")
+                    if thinking_fn is not None:
+                        thinking_fn()
+                    else:
+                        say(f"실행 중… {step_no}단계" if step_no > 0 else "실행 중…")
                 except Exception:  # noqa: BLE001
                     pass
             if status in repo.TERMINAL_RUN_STATUSES:
+                if is_current is not None and not is_current():
+                    return ""
                 row = conn.execute(
                     "SELECT content FROM messages WHERE run_id = ? AND role = 'assistant' ORDER BY rowid DESC LIMIT 1",
                     (run_id,),
@@ -541,6 +644,8 @@ def follow_run(settings, run_id: str, *, overlay_fn=None, poll_s: float = 0.3, t
             except Exception:  # noqa: BLE001
                 pass
         sleep_fn(poll_s)
+    if is_current is not None and not is_current():
+        return ""
     say("시간이 오래 걸려요. 대화 화면에서 진행 상황을 확인해 주세요.")
     drive.controller_for(settings).end_drive_run()
     return ""
@@ -601,6 +706,10 @@ class VoiceRuntime:
                 self.engine.cancel_pending()
                 if self.engine.recording:
                     self.engine.cancel_recording()
+                try:
+                    overlay_core.clear_badge()
+                except Exception:  # noqa: BLE001
+                    pass
 
             self.hook = win_hooks.HookThread(hotkey, on_down=on_down, on_up=on_up,
                                              on_user_input=on_user_input, on_escape=on_escape)
@@ -629,6 +738,21 @@ class VoiceRuntime:
             self.engine.cancel_pending()
             if self.engine.recording:
                 self.engine.cancel_recording()
+            # v0.8.3: PTT를 끌 때 진행 중 Drive/음성 작업과 '화면 보는 중' 배지를 남기지 않는다.
+            try:
+                cancel_active_drive(self.settings)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                drive.controller_for(self.settings).end_drive_run()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                overlay_core.clear_badge()
+                overlay_core.set_hint("")
+                overlay_core.hide()
+            except Exception:  # noqa: BLE001
+                pass
             _notify_state(False)
 
     def status(self) -> dict:
@@ -720,6 +844,6 @@ def voice_status(settings) -> dict:
 __all__ = [
     "VoiceEngine", "VoiceRuntime", "runtime_for", "reset_runtimes", "voice_status", "add_state_listener",
     "cancel_active_drive",
-    "MIN_SPEECH_BYTES", "QUIET_MESSAGE",
+    "MIN_SPEECH_BYTES", "QUIET_MESSAGE", "SHORT_PRESS_MESSAGE", "THINKING_MESSAGE",
     "start_ai_drive", "follow_run", "VOICE_SESSION_TITLE", "DRIVE_MAX_STEPS",
 ]
