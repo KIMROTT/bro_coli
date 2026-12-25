@@ -3,7 +3,7 @@
 ; 주의: AppVersion 은 src\broccoli\__init__.py 의 __version__ 과 같게 유지한다 (tests/test_packaging.py 가드).
 #define AppName "브로, 콜리"
 #define AppExe "Broccoli.exe"
-#define AppVersion "0.8.4.1"
+#define AppVersion "0.8.5"
 #define AppPublisher "브로, 콜리"
 #define SourceDir "..\dist\Broccoli"
 
@@ -14,7 +14,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-VersionInfoVersion=0.8.4.1
+VersionInfoVersion=0.8.5
 DefaultDirName={autopf}\Broccoli
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

@@ -33,8 +33,9 @@
 | v0.8.3 핫픽스 · freefall 우선 라우팅·말줄임표 · PTT 선점 · 탭에서 사이트 열기 · 짧게/작게 문구 분리 · 생각 중 스피너 · 말풍선 초기화·배지 간격/즉시 숨김 | ✅ 완료 | 이번 커밋 | **1398** |
 | v0.8.4 음성 인식 개선 · 로컬 Whisper Small/Large(GPU)·GPU 스캔·백그라운드 워밍업 · Drive WebP·좌표 역변환 · 빠른 모델 · 테마 원형 전환 · 단축키 모달 · 연속 스크린샷 복구·Ctrl+L | ✅ 완료 | 이번 커밋 | **1470** |
 | v0.8.4.1 핫픽스 · Drive 마지막 빈 응답 실패 수정 · 완료 도구 요약 정상 종료 · 빈 응답 원인 진단 이벤트 | ✅ 완료 | 이번 커밋 | **1472** |
+| v0.8.5 v0.8.4.1과 동일 내용 3자리 버전 재릴리스 · v0.8.4 업데이트 알림 호환 | ✅ 완료 | 이번 커밋 | **1472** |
 
-- **현재 기준선**: 전체 테스트 **1472 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **141개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.4.1**.
+- **현재 기준선**: 전체 테스트 **1472 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **141개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.5**.
 - **Hermes 감사 이식**: S급 8/8 완료, A급 8/10(A5 `tool_search` 보류·A6 쉘 훅 제외), B급 6/8(B2 음성·B6 코드 커널 제외).
 - **포장 완료(2026-12-17)**: EXE 재포장 + Inno Setup 설치 파일 + 앱 `LICENSE`·`licenses/` 원문 고지 — `dist/Broccoli/` 85.2MB · `Broccoli-portable-0.1.0.zip` 43.5MB · `Broccoli-Setup-0.1.0.exe` 36.4MB(사용자 단위 설치·관리자 권한 불필요·제거 시 데이터 보존·코드 서명 없음 → SmartScreen 경고 가능). 계획서 `docs/plan-packaging.md` (D1~D10 + L1·L2·L3·C1 모두 A).
 - 아래의 M1·M2·M3·M4-1·M4-2·M4-3·M4-4·M4-5·M4-6·M4-7·M4-9·M4-10·M4-11·M4-12·M4-13·M4-14 절에 마일스톤별 상세 기록이 이어진다. M4-15 감사 수정·실전 검증 기록은 문서 끝에 추가했다. M5-2 브라우저 연동·M5-1 폴더 정리 비서 기록은 재현 방법 절 바로 앞에 있다.
@@ -1416,3 +1417,9 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **GitHub Release**: https://github.com/KIMROTT/bro_coli/releases/tag/v0.8.4.1 (정식 게시, draft 아님, 2026-12-25T02:53:42Z). 태그·main `15dd5f0`. 자산 `Broccoli-Setup-0.8.4.1.exe` **70,071,425 B(66.8 MB)**, sha256 `4348e746d871638ae211dfd0851b39e4baecab0678f28f0f9dd2c6a89fa1aa26`(digest·`.sha256` 93 B·내려받아 재계산 일치).
 - **소개 페이지**: 루트 `index.html`과 `docs/landing/index.html` 바이트 동일(sha256 `b321ede6…9aaf`), v0.8.4.1·`Broccoli-Setup-0.8.4.1.exe`·세부 설정 141개 반영. Pages `built @ 15dd5f0`(run 51711049113 성공), 라이브 HTML HTTP 200(59,157 B)이 로컬과 동일, v0.8.4.1 3곳·Setup 링크 href 3곳(파일명 5곳)·141개 2곳·구 0.8.4 0곳 확인. `releases/latest` → v0.8.4.1, `releases/latest/download/Broccoli-Setup-0.8.4.1.exe` HTTP 200·Content-Length 70,071,425·`.sha256` HTTP 200.
 
+
+## v0.8.5 — v0.8.4.1 동일 내용 3자리 버전 재릴리스 (2026-12-25)
+
+- **이유**: 기존 `v0.8.4` 앱의 `core/updates.py` `parse_version()`은 3자리 버전(`X.Y.Z`)만 해석해 `v0.8.4.1` 업데이트 알림이 뜨지 않았습니다. 기능 코드는 그대로 두고 같은 내용을 3자리 버전 `v0.8.5`로 재릴리스해 v0.8.4 사용자도 인앱 업데이트 알림을 받게 했습니다.
+- **변경**: 버전 표기만 갱신 — `src/broccoli/__init__.py`·`pyproject.toml` 0.8.5, `packaging/installer.iss` AppVersion·VersionInfoVersion 0.8.5. `README.md`·`docs/PROGRESS.md`·`docs/RELEASE-0.8.5.md`·루트 `index.html`·`docs/landing/index.html`(바이트 동일) v0.8.5·`Broccoli-Setup-0.8.5.exe`. 기능 코드·`uv.lock` 변경 없음. `docs/RELEASE-0.8.4.1.md`는 이력으로 유지.
+- **테스트**: 현재 버전 가드 `tests/test_m4_3_bundle.py`의 `v0.8.4.1` → `v0.8.5`만 갱신(과거 이력 테스트 `test_m3_7_updates.py`·`test_v0841_drive_summary.py` 유지). 전체 **1472 passed, 1 skipped**.
