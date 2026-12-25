@@ -23,6 +23,7 @@ class FakeLLM:
         self.valid_keys: set[str] = set()            # v0.5.8: VALID_KEY 외에 인증을 통과시킬 키(AQ. 키 테스트용)
         self.vertex_keys: set[str] = set()           # v0.5.8: aiplatform :generateContent 프로브에서 200 을 줄 키
         self.models = ["fake/model-a", "fake/model-b"]
+        self.finish_reason = "stop"
         self.chat_calls = 0
         self.delay = 0.0                      # 응답 전 지연(초) — 시간 예산 테스트용
         self.cache_read_tokens = 0            # v0.5.5: Anthropic usage 캐시 계측 테스트용
@@ -127,6 +128,7 @@ class FakeLLM:
                         else:
                             pieces = list(fake.reply_chunks)
                         chunks += [{"choices": [{"delta": {"content": c}}], "model": model} for c in pieces]
+                        chunks.append({"choices": [{"delta": {}, "finish_reason": fake.finish_reason}], "model": model})
                         chunks.append({"choices": [], "model": model, "usage": {
                             "prompt_tokens": 11, "completion_tokens": 7,
                             "prompt_tokens_details": {"cached_tokens": fake.openai_cache_read}}})
@@ -136,7 +138,8 @@ class FakeLLM:
                         return
                     return self._send(200, {
                         "model": model,
-                        "choices": [{"message": {"role": "assistant", "content": fake.next_reply()}}],
+                        "choices": [{"message": {"role": "assistant", "content": fake.next_reply()},
+                                     "finish_reason": fake.finish_reason}],
                         "usage": {"prompt_tokens": 11, "completion_tokens": 7,
                                   "prompt_tokens_details": {"cached_tokens": fake.openai_cache_read}},
                     })

@@ -60,18 +60,23 @@ def valid_repo(value) -> bool:
     return isinstance(value, str) and bool(REPO_RE.fullmatch(value.strip()))
 
 
-def parse_version(text) -> tuple[int, int, int] | None:
+def parse_version(text) -> tuple[int, ...] | None:
     raw = str(text or "").strip().lstrip("vV")
-    match = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$", raw)
+    match = re.match(r"^(\d+(?:\.\d+)*)(?:[-+].*)?$", raw)
     if not match:
         return None
-    return tuple(int(part or 0) for part in match.groups())  # type: ignore[return-value]
+    parts = tuple(int(part) for part in match.group(1).split("."))
+    # v0.8.4.1 같은 4단계 핫픽스 버전을 지원한다. 기존 3단계 비교 결과는 그대로 유지한다.
+    return parts if len(parts) >= 3 else parts + (0,) * (3 - len(parts))
 
 
 def is_newer(latest, current) -> bool:
     a, b = parse_version(latest), parse_version(current)
     if a is None or b is None:
         return False
+    size = max(len(a), len(b))
+    a = a + (0,) * (size - len(a))
+    b = b + (0,) * (size - len(b))
     return a > b
 
 

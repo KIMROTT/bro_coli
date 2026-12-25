@@ -18,10 +18,15 @@ def test_parse_version_and_is_newer():
     assert updates.parse_version("v0.2.0") == (0, 2, 0)
     assert updates.parse_version("1.2.3-beta") == (1, 2, 3)
     assert updates.parse_version("2") == (2, 0, 0)
+    assert updates.parse_version("v0.8.4.1") == (0, 8, 4, 1)
     assert updates.parse_version("abc") is None
     assert updates.is_newer("v0.2.0", "0.1.0") is True
     assert updates.is_newer("0.1.0", "0.1.0") is False
     assert updates.is_newer("v0.0.9", "0.1.0") is False
+    assert updates.is_newer("v0.8.4.1", "0.8.4") is True
+    assert updates.is_newer("v0.8.4", "0.8.4.1") is False
+    assert updates.is_newer("v0.8.4.1", "0.8.4.1") is False
+    assert updates.is_newer("v0.8.4.2", "0.8.4.1") is True
     assert updates.is_newer("garbage", "0.1.0") is False
 
 

@@ -2563,6 +2563,8 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 return raw[:4000].strip()
 
         def _final_summary_messages() -> list[dict]:
+            # v0.8.4.1: 이미지 파트를 절대 넣지 않는다. 멀티모달 빈 응답이 반복되는 모델에서도
+            # 텍스트-only 요약 요청으로 완료된 도구 단계를 정상 보고한다.
             facts = _completed_work_context(conn, run_id)
             sys_msg = ("너는 '브로콜리'의 도우미 '콜리'다. 지금은 추가 도구 호출 없이 최종 보고만 한다. "
                        "도구 실행은 이미 끝났다. 설명이나 코드펜스 없이 JSON 객체 하나만 출력한다: "
@@ -2580,6 +2582,9 @@ def execute_run(settings: Settings, run_id: str) -> None:
             try:
                 res = call_llm("chat", summary_msgs, tools=[])
                 text = _summary_text_from_result(getattr(res, "text", ""))
+                if not text:
+                    logger.warning("최종 요약 응답도 비어 있음: %s",
+                                   json.dumps(_empty_response_diag(res), ensure_ascii=False))
             except _RunCanceled:
                 raise
             except Exception:  # noqa: BLE001 — 1차 실패는 2차로 넘어간다
@@ -2760,6 +2765,12 @@ def execute_run(settings: Settings, run_id: str) -> None:
                     if empty_text:
                         last_empty_diag = _empty_response_diag(result)
                         logger.warning("빈 응답 감지: %s", json.dumps(last_empty_diag, ensure_ascii=False))
+                        try:
+                            # v0.8.4.1: 일반 창 모드에서도 원인을 진단할 수 있게 실행 이벤트에 남긴다.
+                            repo.add_event(conn, run_id, "empty_response",
+                                           {"step": step, "attempt": empty_count + 1, **last_empty_diag})
+                        except Exception:  # noqa: BLE001
+                            pass
                         if tool_ctx and cfg["empty_guard"] and not last_has_img and not drive_ctx:
                             # 이미지 없는 일반 도구 결과 뒤 빈 응답 — 기존 3단계 최종 요약 복구 유지
                             recover_empty_final_summary()
@@ -2809,9 +2820,17 @@ def execute_run(settings: Settings, run_id: str) -> None:
                             except (PlannerError, ProviderError) as fb_exc:
                                 if isinstance(fb_exc, PlannerError):
                                     err = fb_exc
-                        if tool_ctx and cfg["empty_guard"] and not last_has_img and not drive_ctx:
-                            # 도구는 정상 완료됐는데 최종 정리 턴이 계속 비어짐 → 3단계 요약 복구
+                        if tool_ctx and cfg["empty_guard"] and (empty_text or (not last_has_img and not drive_ctx)):
+                            # v0.8.4.1: Drive·스크린샷 직후 빈 응답 재시도가 소진돼도 실패로 끝내지 않고
+                            # 이미지 없는 최종 요약 요청으로 정상 완료 처리한다.
                             _stream_reset()
+                            logger.warning("빈 응답 재시도 소진 → 최종 요약 복구: run=%s step=%s diag=%s",
+                                           run_id, step, json.dumps(last_empty_diag, ensure_ascii=False))
+                            try:
+                                repo.add_event(conn, run_id, "empty_response_recovery",
+                                               {"mode": "final_summary", "step": step, **last_empty_diag})
+                            except Exception:  # noqa: BLE001
+                                pass
                             recover_empty_final_summary()
                             return
                         if empty_text:

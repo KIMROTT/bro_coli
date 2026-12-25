@@ -32,8 +32,9 @@
 | v0.8.2 UX 완성도 개선 · 업데이트 10분 알림 · 마이크 버튼/테스트 · 무료 명령 예제 · Whisper 무음·환각 차단 · 말풍선 리디자인 · Drive 안전 수정 | ✅ 완료 | 이번 커밋 | **1361** |
 | v0.8.3 핫픽스 · freefall 우선 라우팅·말줄임표 · PTT 선점 · 탭에서 사이트 열기 · 짧게/작게 문구 분리 · 생각 중 스피너 · 말풍선 초기화·배지 간격/즉시 숨김 | ✅ 완료 | 이번 커밋 | **1398** |
 | v0.8.4 음성 인식 개선 · 로컬 Whisper Small/Large(GPU)·GPU 스캔·백그라운드 워밍업 · Drive WebP·좌표 역변환 · 빠른 모델 · 테마 원형 전환 · 단축키 모달 · 연속 스크린샷 복구·Ctrl+L | ✅ 완료 | 이번 커밋 | **1470** |
+| v0.8.4.1 핫픽스 · Drive 마지막 빈 응답 실패 수정 · 완료 도구 요약 정상 종료 · 빈 응답 원인 진단 이벤트 | ✅ 완료 | 이번 커밋 | **1472** |
 
-- **현재 기준선**: 전체 테스트 **1470 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **141개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.4**.
+- **현재 기준선**: 전체 테스트 **1472 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **141개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.4.1**.
 - **Hermes 감사 이식**: S급 8/8 완료, A급 8/10(A5 `tool_search` 보류·A6 쉘 훅 제외), B급 6/8(B2 음성·B6 코드 커널 제외).
 - **포장 완료(2026-12-17)**: EXE 재포장 + Inno Setup 설치 파일 + 앱 `LICENSE`·`licenses/` 원문 고지 — `dist/Broccoli/` 85.2MB · `Broccoli-portable-0.1.0.zip` 43.5MB · `Broccoli-Setup-0.1.0.exe` 36.4MB(사용자 단위 설치·관리자 권한 불필요·제거 시 데이터 보존·코드 서명 없음 → SmartScreen 경고 가능). 계획서 `docs/plan-packaging.md` (D1~D10 + L1·L2·L3·C1 모두 A).
 - 아래의 M1·M2·M3·M4-1·M4-2·M4-3·M4-4·M4-5·M4-6·M4-7·M4-9·M4-10·M4-11·M4-12·M4-13·M4-14 절에 마일스톤별 상세 기록이 이어진다. M4-15 감사 수정·실전 검증 기록은 문서 끝에 추가했다. M5-2 브라우저 연동·M5-1 폴더 정리 비서 기록은 재현 방법 절 바로 앞에 있다.
@@ -1401,3 +1402,12 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **Release 워크플로**: run 51703157938 성공(약 8분 40초). 전체 테스트·PyInstaller·Inno·attestation·게시 통과.
 - **GitHub Release**: https://github.com/KIMROTT/bro_coli/releases/tag/v0.8.4 (정식 게시, draft 아님). 태그·main `78bcc74`. 자산 `Broccoli-Setup-0.8.4.exe` **70,078,719 B(66.8 MB)**, sha256 `a86ebc462aa12d94bc360dbfa9b81b452870664a3b4bb90167f841ef2f09f49f`(digest·`.sha256` 91 B·내려받아 재계산 일치), `.sha256` 91 B.
 - **소개 페이지**: 루트 `index.html`과 `docs/landing/index.html` 바이트 동일(sha256 `3286949b…3fa6`), v0.8.4·`Broccoli-Setup-0.8.4.exe`·세부 설정 141개 반영. Pages `built @ 78bcc74`, 라이브 HTML 200(59,207 B)이 로컬과 동일, v0.8.4 3곳·Setup 링크 href 3곳(파일명 5곳)·141개 2곳·구 0.8.3 0곳 확인. `releases/latest` → v0.8.4, `releases/latest/download/Broccoli-Setup-0.8.4.exe` HTTP 200·Content-Length 70,078,719.
+
+## v0.8.4.1 — Drive 마지막 빈 응답 실패 핫픽스 (2026-12-25)
+
+- **원인**: `src/broccoli/core/runner.py`의 빈 응답 복구 분기가 `not last_has_img and not drive_ctx` 조건 때문에 Drive/스크린샷 직후에는 `recover_empty_final_summary()`를 타지 않고 `empty_response_guard` 실패 배너로 끝났습니다. 실제 실패 2건(`r_673decb8dc2b` 7단계·`r_14e64b9c2ab6` 3단계) 모두 도구 단계는 `succeeded`였고 마지막이 `drive_screenshot`이었습니다.
+- **수정**: 도구 결과 뒤 빈 응답 재시도가 소진되면 Drive/이미지 여부와 관계없이 이미지 없는 최종 요약 요청으로 정상 완료합니다. 최종 요약 요청도 비어 있으면 완료된 도구 목록 기반 텍스트로 마무리합니다.
+- **진단**: 빈 응답마다 `empty_response` 실행 이벤트에 `finish_reason`·`response_chars`·`http_status`·`model`·`completion_tokens`를 저장하고, 재시도 소진 시 `empty_response_recovery` 이벤트와 warning 로그를 남깁니다. 기존 0.8.4 일반 창 모드에서는 warning 로그 파일이 생성되지 않아 과거 실패 실행의 `finish_reason`·`http_status`는 복구할 수 없었고, DB `llm_usage`의 실제 기록은 provider `opengateway`, model `deepseek/deepseek-v4.1-flash-ultrafast`, 마지막 3회 `completion_tokens` 43/87/241(화면 내용 0자)이었습니다.
+- **테스트**: `tests/test_v0841_drive_summary.py` 2개 추가(Drive 7단계 뒤 빈 응답 3회 정상 완료, 최종 요약까지 비어도 완료 도구 텍스트로 정상 완료). 기존 빈 응답 3회 테스트를 새 동작에 맞게 갱신. 전체 **1472 passed, 1 skipped** (2026-12-25, 337.52초, 네트워크 없이). 가짜 공급자에 `finish_reason` 응답 필드 추가.
+- **추가 수정**: 4단계 버전(`0.8.4.1`)을 업데이트 확인이 `None`으로 해석해 새 버전을 놓치던 문제를 `src/broccoli/core/updates.py`의 `parse_version`·`is_newer`에서 고쳤습니다. `tests/test_m3_7_updates.py`에 4단계 버전 비교 검증을 추가했습니다.
+- **버전**: `src/broccoli/__init__.py`·`pyproject.toml` 0.8.4.1, `packaging/installer.iss` AppVersion 0.8.4.1·VersionInfoVersion 0.8.4.1. `uv.lock` 변경 없음.

@@ -183,27 +183,38 @@ def test_empty_response_after_image_recovers_with_converted_image_and_hint(
     assert st["status"] == "completed"
 
 
-def test_empty_response_repeated_logs_diag_and_does_not_retry_identical_requests(
+def test_empty_response_repeated_recovers_with_final_summary(
         settings, fake_llm, monkeypatch, caplog):
     _setup(settings, fake_llm)
     _install_fake_drive(monkeypatch)
     run_id = _make_run(settings)
+    fake_llm.finish_reason = "length"
     fake_llm.script = [
         _plan("tool", tool="drive_screenshot", args={"max_width": 480}),
         "", "", "",
+        _plan("respond", text="화면을 확인하고 실행했어요."),
     ]
     with caplog.at_level(logging.WARNING, logger="broccoli.runner"):
         runner.execute_run(settings, run_id)
     bodies = _chat_bodies(fake_llm)
-    assert len(bodies) == 4
-    # 재시도마다 이미지 변환/복구 힌트가 달라져 동일 요청 반복이 아니다
-    assert bodies[2] != bodies[3]
+    assert len(bodies) == 5
+    # 첫 재시도는 원래 요청과 달라야 한다(복구 힌트·이미지 변환 추가)
+    assert bodies[1] != bodies[2]
+    # 이미지가 실려 있으면 두 번째 재시도도 이미지 변환으로 달라져 동일 요청을 반복하지 않는다
+    if _count_images_and_text(bodies[2])[0] and _count_images_and_text(bodies[3])[0]:
+        assert bodies[2] != bodies[3]
+    # 마지막 최종 요약 요청에는 이미지가 없어야 한다
+    n_summary, summary_text = _count_images_and_text(bodies[4])
+    assert n_summary == 0 and "완료된 도구" in summary_text
     logs = "\n".join(r.getMessage() for r in caplog.records)
-    assert "빈 응답으로 실행 중단" in logs and "finish_reason" in logs
+    assert "빈 응답으로 실행 중단" not in logs
+    assert "최종 요약 복구" in logs and "finish_reason" in logs
     conn = connect(settings.db_path)
     try:
         st = runner.repo.get_run(conn, run_id)
-        assert st["status"] == "failed" and st["stop_reason"] == "empty_response_guard"
+        assert st["status"] == "completed" and st["stop_reason"] is None
+        msgs = repo.list_messages(conn, st["session_id"])
+        assert msgs[-1]["role"] == "assistant" and "실행했어요" in msgs[-1]["content"]
     finally:
         conn.close()
 
