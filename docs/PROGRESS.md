@@ -1411,3 +1411,8 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **테스트**: `tests/test_v0841_drive_summary.py` 2개 추가(Drive 7단계 뒤 빈 응답 3회 정상 완료, 최종 요약까지 비어도 완료 도구 텍스트로 정상 완료). 기존 빈 응답 3회 테스트를 새 동작에 맞게 갱신. 전체 **1472 passed, 1 skipped** (2026-12-25, 337.52초, 네트워크 없이). 가짜 공급자에 `finish_reason` 응답 필드 추가.
 - **추가 수정**: 4단계 버전(`0.8.4.1`)을 업데이트 확인이 `None`으로 해석해 새 버전을 놓치던 문제를 `src/broccoli/core/updates.py`의 `parse_version`·`is_newer`에서 고쳤습니다. `tests/test_m3_7_updates.py`에 4단계 버전 비교 검증을 추가했습니다.
 - **버전**: `src/broccoli/__init__.py`·`pyproject.toml` 0.8.4.1, `packaging/installer.iss` AppVersion 0.8.4.1·VersionInfoVersion 0.8.4.1. `uv.lock` 변경 없음.
+- **로컬 커밋**: `15dd5f0` release(v0.8.4.1).
+- **Release 워크플로**: run 51711053813 성공(약 13분, 대기 포함). 전체 테스트·PyInstaller·Inno·attestation·게시 통과.
+- **GitHub Release**: https://github.com/KIMROTT/bro_coli/releases/tag/v0.8.4.1 (정식 게시, draft 아님, 2026-12-25T02:53:42Z). 태그·main `15dd5f0`. 자산 `Broccoli-Setup-0.8.4.1.exe` **70,071,425 B(66.8 MB)**, sha256 `4348e746d871638ae211dfd0851b39e4baecab0678f28f0f9dd2c6a89fa1aa26`(digest·`.sha256` 93 B·내려받아 재계산 일치).
+- **소개 페이지**: 루트 `index.html`과 `docs/landing/index.html` 바이트 동일(sha256 `b321ede6…9aaf`), v0.8.4.1·`Broccoli-Setup-0.8.4.1.exe`·세부 설정 141개 반영. Pages `built @ 15dd5f0`(run 51711049113 성공), 라이브 HTML HTTP 200(59,157 B)이 로컬과 동일, v0.8.4.1 3곳·Setup 링크 href 3곳(파일명 5곳)·141개 2곳·구 0.8.4 0곳 확인. `releases/latest` → v0.8.4.1, `releases/latest/download/Broccoli-Setup-0.8.4.1.exe` HTTP 200·Content-Length 70,071,425·`.sha256` HTTP 200.
+
