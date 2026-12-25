@@ -187,7 +187,9 @@ def test_screenshot_downscale_and_badge():
     ctl, backend, cap, clock = make_controller()
     shot = ctl.take_screenshot("screen", max_width=160)
     assert shot["width"] == 160 and shot["height"] == 100
-    assert shot["png"][:8] == b"\x89PNG\r\n\x1a\n"
+    # v0.8.4: 기본 전송은 WebP(축소), PNG 는 format="png" 또는 폴백에서만 쓴다
+    assert shot["format"] == "webp" and shot["mime"] == "image/webp"
+    assert shot["png"][:4] == b"RIFF" and shot["png"][8:12] == b"WEBP"
     assert ctl.badge is True
     ctl.clear_badge()
     assert ctl.badge is False

@@ -234,6 +234,13 @@ _BROWSER_APPS = {"크롬": "chrome.exe", "엣지": "msedge.exe", "파이어폭�
 _TYPE_RE = re.compile(r"^(.+?)\s*입력해(?:줘)?$")
 _TYPE_RE2 = re.compile(r"^(.+?)\s*입력$")
 _HOTKEY_RE = re.compile(r"^(.+?)\s*눌러(?:줘)?$")
+# v0.8.4: "현재 브라우저 검색창에 ~ 검색해줘" / "주소창에 ~ 쳐줘" — 마우스 클릭 없이 Ctrl+L → 입력 → Enter.
+_ADDRESS_INPUT_RE = re.compile(
+    r"^(?:(?:현재|지금|열려\s*있는|열린)\s*)?"
+    r"(?:(?:브라우저|크롬|엣지|파이어폭스)\s*)?"
+    r"(?:검색창|검색\s*창|주소창|주소\s*창|검색\s*바|주소\s*바)에\s+"
+    r"(?P<text>.+?)\s*(?:검색|검색해|쳐|쳐\s*줘|입력|입력해|찾아|찾아\s*줘)$"
+)
 
 _SCROLL_DIR_RE = re.compile(r"내려|내려줘|올려|올려줘")
 _SCROLL_HEAD_RE = re.compile(r"^(?:스크롤\s*)?(.*)$")
@@ -353,6 +360,17 @@ def _parse_browser_tab(t: str) -> dict | None:
     return _cmd(aid, f"{label_site} 새 탭에서 열기", result, "open_tab", {"url": url, "app": app})
 
 
+def _parse_address_input(t: str) -> dict | None:
+    m = _ADDRESS_INPUT_RE.match(t)
+    if not m:
+        return None
+    value = (m.group("text") or "").strip()
+    if not value:
+        return None
+    return _cmd("address_input", "주소창에 입력", f"주소창에 '{value}'를 입력했습니다",
+                "address_input", {"text": value}, guard=BROWSER_GUARD)
+
+
 def parse(text: str) -> dict | None:
     """문장 하나를 즉시 명령(동작 dict)으로 바꾼다. 모르면 None."""
     t = normalize(text)
@@ -369,6 +387,9 @@ def parse(text: str) -> dict | None:
     for pattern, action in _EXACT_PATTERNS:
         if pattern.match(low):
             return dict(action)
+    addr = _parse_address_input(t)
+    if addr is not None:
+        return addr
     scroll = _parse_scroll(low)
     if scroll is not None:
         return scroll
@@ -414,7 +435,7 @@ def parse(text: str) -> dict | None:
 _CATALOG_CATEGORY_RULES: list[tuple[tuple[str, ...], str]] = [
     (("scroll_",), "스크롤"),
     (("repeat",), "반복 (15초)"),
-    (("next_tab", "prev_tab", "close_tab", "reopen_tab", "address_bar", "incognito", "bookmarks",
+    (("next_tab", "prev_tab", "close_tab", "reopen_tab", "address_bar", "address_input", "incognito", "bookmarks",
       "downloads_page", "zoom_reset", "fullscreen", "top", "bottom", "last_tab", "tab_"), "탭·브라우저"),
     (("zoom_in", "zoom_out", "find", "back", "forward", "reload", "new_tab"), "브라우저"),
     (("win_", "show_desktop", "snap_", "move_monitor"), "창 제어"),

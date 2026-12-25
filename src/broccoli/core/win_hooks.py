@@ -36,16 +36,16 @@ def validate_hotkey(raw: str) -> dict:
     if text in MOUSE_HOTKEYS:
         return {"ok": True, "hotkey": text, "display": MOUSE_HOTKEYS[text], "tokens": []}
     if text.startswith("mouse:"):
-        return {"ok": False, "message": "마우스 왼쪽·오른쪽 버튼은 일상 동작과 겹쳐서 쓸 수 없어요. 측면이나 가운데 버튼을 눌러 주세요."}
+        return {"ok": False, "message": "마우스 왼쪽·오른쪽 버튼은 일상 동작과 겹쳐서 쓸 수 없어요. 마우스 측면 버튼이나 가운데 버튼을 눌러 주세요."}
     tokens = keynames.parse_combo(text)
     if not tokens:
-        return {"ok": False, "message": "Ctrl 또는 Shift와 키 하나를 함께 눌러 주세요. 예: Ctrl+Shift+Space"}
+        return {"ok": False, "message": "Ctrl 또는 Shift와 키 하나를 함께 눌러 주세요. 예: Ctrl+Space, Shift+F9, 마우스 측면 버튼"}
     if "alt" in tokens or "win" in tokens:
-        return {"ok": False, "message": "Ctrl 또는 Shift 조합만 쓸 수 있어요."}
+        return {"ok": False, "message": "Ctrl 또는 Shift 조합만 쓸 수 있어요. 예: Ctrl+Space, Shift+F9"}
     mods = [t for t in tokens if t in ("ctrl", "shift")]
     main = [t for t in tokens if t not in ("ctrl", "shift", "alt", "win")]
     if not (("ctrl" in mods) or ("shift" in mods)) or not main:
-        return {"ok": False, "message": "알파벳 단독 같은 키는 일상에서 잘 눌려서 쓸 수 없어요. Ctrl이나 Shift를 함께 눌러 주세요."}
+        return {"ok": False, "message": "알파벳 단독 같은 키는 일상에서 잘 눌려서 쓸 수 없어요. Ctrl이나 Shift를 함께 눌러 주세요. 예: Ctrl+Space, Shift+F9"}
     if len(main) != 1:
         return {"ok": False, "message": "키 하나와 Ctrl/Shift 조합만 정할 수 있어요."}
     main_key = main[0]

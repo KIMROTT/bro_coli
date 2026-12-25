@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from ..core import attachments, drive
 from ..db import repo
+from ..llm import registry
 from .base import ToolContext, ToolError, ToolSpec, register
 
 TOOL_NAMES = ("drive_screenshot", "drive_mouse", "drive_keys", "drive_type", "drive_wait")
@@ -41,6 +42,20 @@ def _guard(exc: drive.DriveGuardError) -> ToolError:
     return ToolError(exc.message, "permanent")
 
 
+def _screenshot_model(ctx: ToolContext) -> tuple[str, str]:
+    """이번 실행에 쓰는 공급자/모델(Drive WebP 지원 판별용). ToolContext 우선, 없으면 설정의 1순위 모델."""
+    provider = str(getattr(ctx, "provider", "") or "")
+    model = str(getattr(ctx, "model", "") or "")
+    if (not provider or not model) and getattr(ctx, "conn", None) is not None:
+        try:
+            target = registry.default_target(ctx.conn) or {}
+            provider = provider or str(target.get("provider") or "")
+            model = model or str(target.get("model") or "")
+        except Exception:  # noqa: BLE001
+            pass
+    return provider, model
+
+
 def _drive_screenshot(args: dict, ctx: ToolContext) -> dict:
     _ensure_enabled(ctx)
     ctl = _ctl(ctx)
@@ -50,18 +65,37 @@ def _drive_screenshot(args: dict, ctx: ToolContext) -> dict:
     except (TypeError, ValueError):
         max_width = 1600
     max_width = max(480, min(max_width, 2560))
+    fmt = str(args.get("format") or "auto").strip().lower()
+    if fmt not in drive.IMAGE_FORMATS:
+        fmt = "auto"
+    provider, model = _screenshot_model(ctx)
+    allow_webp = registry.supports_webp(provider, model)
     try:
-        shot = ctl.take_screenshot(target=target, max_width=max_width)
+        shot = ctl.take_screenshot(target=target, max_width=max_width, fmt=fmt, allow_webp=allow_webp)
     except Exception as exc:  # noqa: BLE001
         raise ToolError(f"화면을 캡처하지 못했어요: {exc}", "transient") from None
     if shot.get("unchanged"):
         return {"ok": True, "unchanged": True, "target": shot["target"],
-                "width": shot["width"], "height": shot["height"], "caption": "화면 그대로",
+                "width": shot["width"], "height": shot["height"],
+                "format": shot.get("format") or "png", "caption": "화면 그대로",
                 "note": "방금 본 화면과 같아요. 화면을 다시 찍지 않아도 바로 조작할 수 있어요."}
+    image = shot.get("image") or shot.get("png") or b""
+    out_fmt = shot.get("format") or "png"
+    mime = shot.get("mime") or ("image/webp" if out_fmt == "webp" else "image/png")
+    note = "이 화면을 본 직후 한 번만 클릭·입력할 수 있어요. 조작 뒤에는 다시 캡처하세요. 좌표는 이 스크린샷 픽셀 기준이며 서버가 원본 화면 좌표로 변환합니다."
+    if fmt == "png":
+        note += " 정밀 재시도를 위해 원본 해상도 PNG로 보냈어요."
+    elif fmt == "auto" and shot.get("full_resolution"):
+        note += " 연속으로 화면이 바뀌지 않아 원본 PNG로 다시 보냈어요."
+    elif fmt == "auto" and not allow_webp:
+        note += " 지금 모델은 WebP를 지원하지 않아 PNG로 보냈어요."
     out = {"kind": "image", "image_path": "", "target": shot["target"],
-           "width": shot["width"], "height": shot["height"], "bytes": len(shot["png"]),
-           "caption": "화면 캡처", "badge": True,
-           "note": "이 화면을 본 직후 한 번만 클릭·입력할 수 있어요. 조작 뒤에는 다시 캡처하세요."}
+           "width": shot["width"], "height": shot["height"], "bytes": len(image),
+           "format": out_fmt, "mime": mime,
+           "original_width": int(shot.get("original_width") or shot["width"]),
+           "original_height": int(shot.get("original_height") or shot["height"]),
+           "full_resolution": bool(shot.get("full_resolution")),
+           "caption": "화면 캡처", "badge": True, "note": note}
     rect = None
     try:
         rect = ctl.screen_size_fn() if ctl.screen_size_fn else None
@@ -71,7 +105,8 @@ def _drive_screenshot(args: dict, ctx: ToolContext) -> dict:
         out["screen"] = {"left": int(rect[0]), "top": int(rect[1]), "width": int(rect[2]), "height": int(rect[3])}
     if getattr(ctx, "conn", None) is not None and getattr(ctx, "settings", None) is not None:
         try:
-            att = attachments.save_upload(ctx.settings, ctx.conn, shot["png"], "화면 캡처.png")
+            fname = "화면 캡처.webp" if out_fmt == "webp" else "화면 캡처.png"
+            att = attachments.save_upload(ctx.settings, ctx.conn, image, fname)
             att_id = str(att.get("id") or "")
             path = attachments.file_path(ctx.settings, att)
             out["att_id"] = att_id
@@ -80,7 +115,8 @@ def _drive_screenshot(args: dict, ctx: ToolContext) -> dict:
             if getattr(ctx, "run_id", ""):
                 try:
                     repo.add_event(ctx.conn, ctx.run_id, "drive_shot",
-                                   {"att_id": att_id, "width": shot["width"], "height": shot["height"]})
+                                   {"att_id": att_id, "width": shot["width"], "height": shot["height"],
+                                    "format": out_fmt})
                 except Exception:  # noqa: BLE001
                     pass
         except Exception as exc:  # noqa: BLE001
@@ -146,11 +182,15 @@ def register_tools() -> None:
     register(ToolSpec(
         name="drive_screenshot",
         description="지금 PC 화면을 캡처해 모델이 직접 본다. 화면 좌표(screen)와 이미지가 함께 온다. "
+                    "기본은 용량을 줄인 WebP이며 모델이 지원하지 않으면 PNG로 자동 전환된다. "
                     "이 직후 한 번만 drive_mouse(클릭)·drive_keys·drive_type 을 실행할 수 있고, "
-                    "다음 조작 전에는 반드시 다시 캡처한다. 화면이 모델로 가는 동안 말풍선에 표시가 뜬다.",
+                    "다음 조작 전에는 반드시 다시 캡처한다. 좌표는 이 스크린샷 픽셀 기준이며 서버가 원본 화면 좌표로 변환한다. "
+                    "정밀 클릭이 필요하거나 연속 실패하면 format='png'로 원본 해상도 PNG를 요청한다. "
+                    "화면이 모델로 가는 동안 말풍선에 표시가 뜬다.",
         input_schema={"type": "object", "properties": {
             "target": {"type": "string", "enum": ["screen", "window"]},
             "max_width": {"type": "integer", "minimum": 480, "maximum": 2560},
+            "format": {"type": "string", "enum": ["auto", "webp", "png"]},
         }, "required": []},
         side_effect="read", handler=_drive_screenshot,
         summarize=lambda a: "화면 캡처" + (" (앞 창)" if a.get("target") == "window" else ""),

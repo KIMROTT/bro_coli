@@ -177,10 +177,15 @@ def test_v082_static_ui_contract():
         assert needle not in dock, needle
     assert "composer-model" in app and 'name !== "chat"' in app
 
-    # 6) 테마 물방울 전환
-    assert "startViewTransition" in app and "clipPath" in app and "theme-drop" in css
+    # 6) 테마 물방울 전환 (v0.8.4: 빛줄기/스윕 오버레이 제거, 클릭 지점 원형 clip-path, 0.5초 ease-in-out)
+    assert "startViewTransition" in app and "clipPath" in app
+    assert ".theme-drop" not in css and ".theme-drop" not in app
+    assert "box-shadow: inset 0 0 0 3px" not in css and "backdrop-filter" not in css.split("/* v0.8.4: 테마 원형")[1][:600]
+    assert "THEME_TRANSITION_MS = 500" in app and "ease-in-out" in app
+    assert "theme-fade-layer" in css and "THEME_FALLBACK_FADE_MS = 260" in app
     assert "view-transition-new(root)" in css and "prefers-reduced-motion: reduce" in css
-    assert "syncWindowTheme" in app
+    assert "syncWindowTheme" in app and "getBoundingClientRect" in app
+    assert "_themeSwitching" in app
 
     # 8) 첫 카드 교체 + 마이크 하이라이트
     assert "음성으로 내 PC 조작하기" in chat and 'data-voice-highlight="1"' in chat

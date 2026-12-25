@@ -523,12 +523,13 @@
   try { window.addEventListener("pywebviewready", _flushWebviewApiQueue); } catch (err) { /* ignore */ }
 
   /* ── 테마 ─────────────────────────────────────────────── */
-  function applyTheme(theme) {
+  function applyTheme(theme, opts) {
+    opts = opts || {};
     state.theme = theme || "system";
     var root = document.documentElement;
     if (state.theme === "light" || state.theme === "dark") root.setAttribute("data-theme", state.theme);
     else root.removeAttribute("data-theme");
-    syncWindowTheme();
+    if (!opts.deferWindowTheme) syncWindowTheme();
     renderThemeToggle();
   }
 
@@ -575,72 +576,132 @@
     }).catch(function () { return null; });
   }
 
-  function setTheme(theme) {
-    applyTheme(theme);
+  function setTheme(theme, opts) {
+    applyTheme(theme, opts);
     return api("/api/settings", { method: "PUT", body: { theme: theme } }).then(function (snap) {
       state.settings = snap;
       return snap;
     });
   }
 
-  /* v0.8.2: 글래스모피즘 물방울 테마 전환 — 버튼 중심에서 원이 퍼지는 View Transition.
-     원이 화면 위쪽에 닿는 시점에 맞춰 DWM 타이틀바도 바꾼다. 미지원·모션 축소면 즉시 전환. */
+  /* v0.8.2 → v0.8.4: 글래스모피즘 물방울 테마 전환.
+     - 기존 파란 빛줄기/스윕 오버레이와 유리 링·프리즘 효과 제거.
+     - 클릭한 버튼 중심(getBoundingClientRect)에서 화면 끝까지 원형 clip-path 로 펼친다(View Transition).
+     - 0.5초 ease-in-out, 끝나면 즉시 정리하고, 연속 클릭은 busy 가드로 무시한다.
+     - 타이틀바(DWM)는 전환 시작과 같은 시점에 새 테마로 맞춘다.
+     - View Transition 미지원·모션 축소면 0.26초 페이드 폴백. */
+  var THEME_TRANSITION_MS = 500;
+  var THEME_FALLBACK_FADE_MS = 260;
+  var _themeSwitching = false;
   function reduceMotion() {
     try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
     catch (err) { return false; }
   }
+  function _cleanupThemeLayers() {
+    try {
+      var nodes = document.querySelectorAll(".theme-fade-layer");
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+      }
+      document.documentElement.classList.remove("theme-transitioning");
+    } catch (err) { /* ignore */ }
+  }
   function switchThemeWithBubble(next, originEl) {
+    if (_themeSwitching) return Promise.resolve(null);
+    _themeSwitching = true;
+    var finished = false;
+    var animRef = null;
+    var finish = function () {
+      if (finished) return;
+      finished = true;
+      try { if (animRef) animRef.cancel(); } catch (err) { /* ignore */ }
+      animRef = null;
+      _themeSwitching = false;
+      _cleanupThemeLayers();
+    };
     var apply = function () {
       return setTheme(next).then(function (snap) { if (snap) renderThemeToggle(); return snap; });
     };
+    var applyDeferred = function () {
+      return setTheme(next, { deferWindowTheme: true }).then(function (snap) {
+        if (snap) renderThemeToggle();
+        return snap;
+      });
+    };
+    var failToast = function (err) {
+      toast(errText(err, "테마를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요."));
+      return null;
+    };
+    /* View Transition 미지원·모션 축소: 깔끔한 페이드 폴백 */
     if (!document.startViewTransition || reduceMotion()) {
-      return apply();
+      var oldBg = "";
+      try { oldBg = getComputedStyle(document.documentElement).getPropertyValue("--bg-grouped").trim(); } catch (err2) { oldBg = ""; }
+      var layer = null;
+      if (!reduceMotion()) {
+        try {
+          layer = document.createElement("div");
+          layer.className = "theme-fade-layer";
+          if (oldBg) layer.style.background = oldBg;
+          document.body.appendChild(layer);
+        } catch (err3) { layer = null; }
+      }
+      var p = apply().catch(failToast);
+      if (layer) {
+        try {
+          var fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: THEME_FALLBACK_FADE_MS, easing: "ease-out" });
+          fade.finished.then(finish).catch(finish);
+          setTimeout(finish, THEME_FALLBACK_FADE_MS + 120);
+        } catch (err4) { finish(); }
+      } else {
+        finish();
+      }
+      return p;
     }
-    var r = originEl && originEl.getBoundingClientRect ? originEl.getBoundingClientRect() : { left: 24, top: window.innerHeight - 60, width: 0, height: 0 };
-    var x = Math.round(r.left + r.width / 2);
-    var y = Math.round(r.top + r.height / 2);
+    var r = originEl && originEl.getBoundingClientRect
+      ? originEl.getBoundingClientRect()
+      : { left: 24, top: window.innerHeight - 60, width: 0, height: 0 };
+    var x = r.left + r.width / 2;
+    var y = r.top + r.height / 2;
     var dx = Math.max(x, window.innerWidth - x);
     var dy = Math.max(y, window.innerHeight - y);
     var radius = Math.ceil(Math.sqrt(dx * dx + dy * dy));
-    var drop = null;
-    try {
-      drop = document.createElement("div");
-      drop.className = "theme-drop";
-      drop.style.setProperty("--drop-x", x + "px");
-      drop.style.setProperty("--drop-y", y + "px");
-      document.body.appendChild(drop);
-    } catch (err) { drop = null; }
     var transition = null;
     try {
       transition = document.startViewTransition(function () {
-        return apply().catch(function (err) {
-          toast(errText(err, "테마를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요."));
-          return null;
-        });
+        return applyDeferred().catch(failToast);
       });
-    } catch (err) {
-      if (drop && drop.parentNode) drop.parentNode.removeChild(drop);
-      return apply();
+    } catch (err5) {
+      finish();
+      return setTheme(next).catch(failToast);
     }
     if (!transition || !transition.ready) {
-      if (drop && drop.parentNode) drop.parentNode.removeChild(drop);
-      return apply();
+      finish();
+      return setTheme(next).catch(failToast);
     }
     transition.ready.then(function () {
       try {
         var anim = document.documentElement.animate(
           { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + radius + "px at " + x + "px " + y + "px)"] },
-          { duration: 620, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", pseudoElement: "::view-transition-new(root)" }
+          { duration: THEME_TRANSITION_MS, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }
         );
-        /* 원이 화면 위쪽에 닿는 비율(약 76%)에 DWM 타이틀바를 맞춘다 */
-        setTimeout(function () { try { syncWindowTheme(); } catch (e) { /* ignore */ } }, 620 * 0.76);
-        anim.finished.then(function () { if (drop && drop.parentNode) drop.parentNode.removeChild(drop); })
-          .catch(function () { if (drop && drop.parentNode) drop.parentNode.removeChild(drop); });
-      } catch (err) {
-        if (drop && drop.parentNode) drop.parentNode.removeChild(drop);
+        animRef = anim;
+        /* 전환 시작과 같은 순간에 타이틀바(DWM)도 새 테마로 맞춘다 */
+        try { syncWindowTheme(); } catch (err6) { /* ignore */ }
+        anim.finished.then(finish).catch(finish);
+      } catch (err7) {
+        try { syncWindowTheme(); } catch (err8) { /* ignore */ }
+        finish();
       }
-    }).catch(function () { if (drop && drop.parentNode) drop.parentNode.removeChild(drop); });
-    return transition.updateCallbackDone || Promise.resolve();
+    }).catch(function () {
+      try { syncWindowTheme(); } catch (err9) { /* ignore */ }
+      finish();
+    });
+    if (transition.finished && transition.finished.then) {
+      transition.finished.then(finish).catch(finish);
+    }
+    /* 안전장치: 어떤 이유로 이벤트가 끝나지 않아도 busy 가드와 잔상 레이어를 해제한다 */
+    setTimeout(function () { if (!finished) finish(); }, THEME_TRANSITION_MS + 400);
+    return (transition.updateCallbackDone || Promise.resolve()).catch(function () { return null; });
   }
 
   /* ── v0.8.1: 사이드바 바로가기(최대 4개) · 다크/라이트 테마 전환 ── */
@@ -756,9 +817,11 @@
       if (item) openShortcut(item.getAttribute("data-shortcut"));
     });
     var themeBtn = document.getElementById("btn-theme-toggle");
-    if (themeBtn) themeBtn.addEventListener("click", function () {
+    if (themeBtn) themeBtn.addEventListener("click", function (e) {
       var next = effectiveTheme() === "dark" ? "light" : "dark";
       switchThemeWithBubble(next, themeBtn);
+      /* 마우스 클릭 뒤 파란 포커스 테두리가 남지 않게 정리(키보드 포커스는 유지) */
+      if (e && e.detail > 0) { try { themeBtn.blur(); } catch (err) { /* ignore */ } }
     });
     var bellBtn = document.getElementById("btn-update-bell");
     if (bellBtn) bellBtn.addEventListener("click", function () {

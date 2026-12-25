@@ -31,8 +31,9 @@
 | v0.8.1 PTT 음성 제어 · 한국어 무료 즉시 명령 80종 이상 · AI 화면 조작(Drive) · 말풍선 · 사이드바 개편 · 'API 키' 문구 통일 | ✅ 완료 | 이번 커밋 | **1313** |
 | v0.8.2 UX 완성도 개선 · 업데이트 10분 알림 · 마이크 버튼/테스트 · 무료 명령 예제 · Whisper 무음·환각 차단 · 말풍선 리디자인 · Drive 안전 수정 | ✅ 완료 | 이번 커밋 | **1361** |
 | v0.8.3 핫픽스 · freefall 우선 라우팅·말줄임표 · PTT 선점 · 탭에서 사이트 열기 · 짧게/작게 문구 분리 · 생각 중 스피너 · 말풍선 초기화·배지 간격/즉시 숨김 | ✅ 완료 | 이번 커밋 | **1398** |
+| v0.8.4 음성 인식 개선 · 로컬 Whisper Small/Large(GPU)·GPU 스캔·백그라운드 워밍업 · Drive WebP·좌표 역변환 · 빠른 모델 · 테마 원형 전환 · 단축키 모달 · 연속 스크린샷 복구·Ctrl+L | ✅ 완료 | 이번 커밋 | **1470** |
 
-- **현재 기준선**: 전체 테스트 **1398 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **139개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.3**.
+- **현재 기준선**: 전체 테스트 **1470 passed** (1 skipped, 가짜 공급자·가짜 CDP 서버·네트워크 없음) · DB 스키마 **v13** · 사용자 설정 키 **141개** · 기본 스킬 **43종** · 도구 **42종**(Drive 5종 포함) · 스펙 **v1.7** · 최신 버전 **v0.8.4**.
 - **Hermes 감사 이식**: S급 8/8 완료, A급 8/10(A5 `tool_search` 보류·A6 쉘 훅 제외), B급 6/8(B2 음성·B6 코드 커널 제외).
 - **포장 완료(2026-12-17)**: EXE 재포장 + Inno Setup 설치 파일 + 앱 `LICENSE`·`licenses/` 원문 고지 — `dist/Broccoli/` 85.2MB · `Broccoli-portable-0.1.0.zip` 43.5MB · `Broccoli-Setup-0.1.0.exe` 36.4MB(사용자 단위 설치·관리자 권한 불필요·제거 시 데이터 보존·코드 서명 없음 → SmartScreen 경고 가능). 계획서 `docs/plan-packaging.md` (D1~D10 + L1·L2·L3·C1 모두 A).
 - 아래의 M1·M2·M3·M4-1·M4-2·M4-3·M4-4·M4-5·M4-6·M4-7·M4-9·M4-10·M4-11·M4-12·M4-13·M4-14 절에 마일스톤별 상세 기록이 이어진다. M4-15 감사 수정·실전 검증 기록은 문서 끝에 추가했다. M5-2 브라우저 연동·M5-1 폴더 정리 비서 기록은 재현 방법 절 바로 앞에 있다.
@@ -1384,3 +1385,15 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **Release 워크플로**: run 51656419598 성공. 전체 테스트·PyInstaller·Inno·attestation·게시 통과.
 - **GitHub Release**: https://github.com/KIMROTT/bro_coli/releases/tag/v0.8.3 (정식 게시, draft 아님). 태그·main `a347469`. 자산 `Broccoli-Setup-0.8.3.exe` **70,048,752 B(66.8 MB)**, sha256 `60f6577b8b583fd65d2efd5e00ab7608d0e2bd8155c9853ff550df0a5a7437ba`(digest·`.sha256` 91 B·내려받아 재계산 일치), `.sha256` 91 B.
 - **소개 페이지**: 루트 `index.html`과 `docs/landing/index.html` 동일하게 v0.8.3·`Broccoli-Setup-0.8.3.exe`·업데이트 안내 반영. Pages `built @ a347469`, 라이브 HTML에서 v0.8.3 링크 5곳·139개 확인, `releases/latest/download/Broccoli-Setup-0.8.3.exe` HTTP 200·Content-Length 70,048,752.
+
+## v0.8.4 — 음성 인식률 개선 · Drive 응답 속도 · 테마/단축키/복구 (2026-12-25)
+
+- **범위**: ① 로컬 Whisper Small(CPU 전용) / Large-v3-turbo-q5_0(GPU 전용·CUDA) 선택과 NVIDIA 그래픽 카드 스캔·설치, ② 한·영 혼합 `initial_prompt` 힌트(서버 `--language auto`), ③ Large(GPU) 백그라운드 무음 워밍업, ④ Drive 스크린샷 WebP·좌표 역변환·원본 PNG 안전장치, ⑤ 음성·Drive 전용 빠른 모델 분리와 키 없음 폴백, ⑥ Drive 연속 스크린샷 최신 1장 예산·빈 응답 복구·브라우저 검색창 Ctrl+L 우선, ⑦ 테마 원형 전환 애니메이션 수정, ⑧ 전역 단축키 모달 클릭 후 대기·문구 수정.
+- **Whisper 모델·GPU**: `voice.local_model`(기본 small)과 `drive.fast_model` 설정 키 추가(139→141개). 공식 Large 모델(574,041,195 B, SHA-256 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`)과 CUDA b5907 zip(735,571,214 B, SHA-256 `34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039`)을 코드에 고정하고 실제 전체 다운로드 해시 일치를 확인했습니다. `nvidia-smi`·`nvcuda.dll` 확인, 설치 전 스캔 강제, CUDA zip `Release/` 안전 압축 해제, small·large 매니페스트 병합·캐시 분리. Large 설치 진행률이 100을 넘던 버그를 `55 + p*0.44` 로 고쳤습니다.
+- **프롬프트·인식**: 로컬 전사 요청은 `language` 필드 없이 `prompt`(한국어 명령·영문 앱/기능 용어) 힌트를 싣고, whisper-server 기본 언어가 `en`이라 한국어가 영어로 번역되던 문제를 서버 시작 인자 `--language auto`로 보정했습니다. Silero VAD·`no_speech_thold`·환각 필터·freefall 정규화 회귀 테스트 유지.
+- **워밍업**: Large 서버 준비 직후 백그라운드 스레드에서 0.5초 무음 WAV를 `vad=false`로 1회 전송하고, 시작·추론 락으로 동시 발화를 안전하게 대기시킵니다. 예열 결과는 채팅·말풍선에 표시하지 않고 실패 시 warning 로그만 남깁니다. RTX 5060 Ti 실측: 예열 4.855초(서버 기동 포함, 드라이버 캐시 데워진 상태), 예열 후 첫 실제 요청 0.197·0.205·0.193초(예열 전 첫 요청 29.43초).
+- **Drive WebP·좌표**: WebP quality 80 method 6, 미지원 공급자/모델은 PNG 폴백, 축소 캡처 좌표 역변환과 `format="png"` 원본 재시도·연속 2회 실패 시 자동 PNG. 실제 화면 캡처 1920x1080→1600x900에서 WebP 69,998 B vs PNG 1,158,485 B(94.0% 절감), PSNR 39.18 dB.
+- **Drive 복구·Ctrl+L**: Drive 컨텍스트의 이전 `drive_screenshot` 이미지는 `[이전 화면 캡처 생략됨]` 텍스트로 바꿔 최신 1장만 유지합니다. 이미지 포함 빈 응답은 PNG↔WebP 변환·축소와 복구 힌트로 재시도하고 `chat_result`의 `finish_reason`·`response_chars`·`http_status`를 로그에 남깁니다. "현재 브라우저 검색창에 ~ 검색해줘"·"주소창에 ~ 쳐줘"는 freefall `address_input`으로 브라우저 포커스 확인 후 `Ctrl+L` → 입력 → `Enter` 처리하며 Drive 프롬프트에도 명시했습니다.
+- **UI**: 테마 전환은 `.theme-drop`·유리 링을 제거하고 클릭 버튼 중심 `clip-path: circle()` 500ms ease-in-out으로 교체, DWM 타이틀바 동기화·잔상 정리·연속 클릭 가드·`focus-visible`만 유지. 단축키 모달은 박스를 클릭한 뒤 대기 시작, 왼쪽 클릭 오류 제거, 예시를 `Ctrl+Space, Shift+F9, 마우스 측면 버튼`으로 통일.
+- **검증**: 전체 pytest **1470 passed, 1 skipped** (2026-12-25, 321.28초, 네트워크 없이). 기준선 1398개에서 신규 72개(`tests/test_v084_*.py` 7개 파일) 추가. 실제 브라우저 실화면에서 모델 선택·GPU 스캔(RTX 5060 Ti)·최초 설정 모달·단축키 세 흐름·테마 양방향 프레임·PTT 0.2초대 응답을 확인했습니다.
+- **버전**: `src/broccoli/__init__.py`·`pyproject.toml`·`packaging/installer.iss` 0.8.4, 웹 자산 캐시 토큰 `20261225-v084`. `uv.lock` 변경 없음.

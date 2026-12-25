@@ -21,6 +21,10 @@ SHOT_MAX_AGE_S = 20.0
 SHOT_DIFF_LIMIT = 18.0   # 0~255 평균 차이. 이보다 크면 화면이 바뀐 것으로 본다
 SHOT_DEDUPE_S = 2.5      # 조작 없는 같은 화면 재캡처를 새 이미지 없이 안내하는 시간
 FP_SIZE = (32, 18)
+WEBP_QUALITY = 80
+WEBP_METHOD = 6
+FULL_PNG_FAILURE_STREAK = 2   # v0.8.4: 조작 뒤 화면이 이만큼 연속 그대로면 원본 PNG 로 재시도
+IMAGE_FORMATS = ("auto", "webp", "png")
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 _overlay_sink = None
@@ -192,6 +196,25 @@ class LocalExecutor:
                 self.backend.send_keys(["enter"])
             else:
                 self.opener("url", url)
+        elif kind == "address_input":
+            # v0.8.4: 브라우저 포커스를 확인한 뒤 Ctrl+L → 텍스트 입력 → Enter (좌표 클릭 없음).
+            text = str(args.get("text") or "").strip()
+            if not text:
+                raise DriveGuardError("주소창에 입력할 내용이 없어요.", "args")
+            fg_fn = getattr(self.backend, "foreground_kind", None)
+            try:
+                fg = str(fg_fn() or "other") if callable(fg_fn) else "other"
+            except Exception:  # noqa: BLE001
+                fg = "other"
+            if fg != "browser":
+                raise DriveGuardError("브라우저 창이 앞에 있을 때만 주소창에 입력할 수 있어요.", "guard")
+            self.backend.send_keys(["ctrl", "l"])
+            if hasattr(time, "sleep"):
+                time.sleep(0.15)
+            self.backend.type_text(text)
+            if hasattr(time, "sleep"):
+                time.sleep(0.05)
+            self.backend.send_keys(["enter"])
         elif kind == "shell":
             self.shell_runner(str(args.get("cmd") or ""))
         else:
@@ -215,6 +238,7 @@ class DriveController:
         self.badge = False
         self.last_shot: dict | None = None
         self.action_since_shot = False
+        self.failure_streak = 0
         self.log: list[str] = []
         self._esc_times: list[float] = []
         self._lock = threading.Lock()
@@ -232,6 +256,7 @@ class DriveController:
             self.stopped = False
             self.last_shot = None
             self.action_since_shot = True
+            self.failure_streak = 0
             self._esc_times = []
 
     def end_drive_run(self) -> None:
@@ -258,6 +283,7 @@ class DriveController:
             self.stopped = False
             self.last_shot = None
             self.action_since_shot = True
+            self.failure_streak = 0
             self._esc_times = []
             self.badge = False
         try:
@@ -310,40 +336,97 @@ class DriveController:
     def _grab_fp(self, target: str) -> list[float]:
         return _fingerprint(self._grab(target))
 
-    def take_screenshot(self, target: str = "screen", max_width: int = 1600) -> dict:
-        """화면을 캡처해 PNG 바이트와 지문을 돌려준다. 이 직후 한 번만 조작할 수 있다."""
+    def _capture_origin(self, target: str, orig_w: int, orig_h: int) -> tuple[int, int]:
+        """캡처 이미지의 왼쪽 위가 화면 어디인지 구한다(창 캡처는 앞 창 사각형 원점)."""
+        if target == "window":
+            try:
+                wr = win_input.foreground_rect()
+                if wr and int(wr[2]) == int(orig_w) and int(wr[3]) == int(orig_h):
+                    return int(wr[0]), int(wr[1])
+            except Exception:  # noqa: BLE001
+                pass
+        rect = None
+        if self.screen_size_fn is not None:
+            try:
+                rect = self.screen_size_fn()
+            except Exception:  # noqa: BLE001
+                rect = None
+        if rect and len(rect) == 4 and int(rect[2]) == int(orig_w) and int(rect[3]) == int(orig_h):
+            return int(rect[0]), int(rect[1])
+        return 0, 0
+
+    def take_screenshot(self, target: str = "screen", max_width: int = 1600, *,
+                        fmt: str = "auto", allow_webp: bool = True) -> dict:
+        """화면을 캡처해 WebP(또는 PNG) 바이트와 지문을 돌려준다. 이 직후 한 번만 조작할 수 있다.
+
+        v0.8.4: 기본은 WebP(축소) 전송. 모델이 WebP 미지원이면 PNG 로 폴백하고,
+        format="png" 또는 조작 뒤 화면이 연속 그대로면 원본 해상도 PNG 로 다시 보낸다.
+        """
         target = "window" if target == "window" else "screen"
+        fmt = str(fmt or "auto").strip().lower()
+        if fmt not in IMAGE_FORMATS:
+            fmt = "auto"
         img = self._grab(target)
         fp = _fingerprint(img)
         now = self.now()
         with self._lock:
             prev = dict(self.last_shot) if self.last_shot else None
             prev_used = self.action_since_shot
+            prev_image = (prev or {}).get("image") or (prev or {}).get("png")
             if (prev and not prev_used and prev.get("target") == target
                     and now - float(prev.get("time") or 0.0) <= SHOT_DEDUPE_S
                     and _fp_diff(prev.get("fingerprint") or [], fp) <= SHOT_DIFF_LIMIT
-                    and prev.get("png")):
+                    and prev_image and not (fmt == "png" and prev.get("format") != "png")):
                 # 방금 본 화면과 같으면 새 이미지·첨부 없이 기존 캡처를 유지한다.
-                return {"png": prev.get("png"), "width": int(prev.get("width") or img.size[0]),
-                        "height": int(prev.get("height") or img.size[1]), "target": target,
+                return {"png": prev_image, "image": prev_image,
+                        "format": prev.get("format") or "png", "mime": prev.get("mime") or "image/png",
+                        "width": int(prev.get("width") or img.size[0]),
+                        "height": int(prev.get("height") or img.size[1]),
+                        "original_width": int(prev.get("original_width") or img.size[0]),
+                        "original_height": int(prev.get("original_height") or img.size[1]),
+                        "coord": prev.get("coord"), "target": target,
                         "fingerprint": prev.get("fingerprint") or fp, "unchanged": True}
+            if prev:
+                # 화면이 바뀌면 누적 초기화, 조작 뒤 화면이 그대로면 실패 누적(연속 실패 시 원본 PNG 재시도).
+                if _fp_diff(prev.get("fingerprint") or [], fp) > SHOT_DIFF_LIMIT:
+                    self.failure_streak = 0
+                elif prev_used:
+                    self.failure_streak = int(self.failure_streak or 0) + 1
+            force_full_png = fmt == "png" or (fmt == "auto" and self.failure_streak >= FULL_PNG_FAILURE_STREAK)
+            use_webp = (not force_full_png) and bool(allow_webp) and fmt != "png"
             self.last_shot = {"time": now, "fingerprint": fp, "target": target}
             self.action_since_shot = False
             self.badge = True
         width, height = img.size
         out_img = img
-        if width > int(max_width or 1600) > 0:
+        if not force_full_png and width > int(max_width or 1600) > 0:
             ratio = int(max_width) / float(width)
             out_img = img.resize((int(max_width), max(1, int(height * ratio))))
         buf = io.BytesIO()
-        out_img.convert("RGB").save(buf, format="PNG")
+        if use_webp:
+            out_img.convert("RGB").save(buf, format="WEBP", quality=WEBP_QUALITY, method=WEBP_METHOD)
+            out_format, mime = "webp", "image/webp"
+        else:
+            out_img.convert("RGB").save(buf, format="PNG")
+            out_format, mime = "png", "image/png"
         _overlay("화면 보는 중", badge=True)
-        png = buf.getvalue()
+        data = buf.getvalue()
         out_w, out_h = int(out_img.size[0]), int(out_img.size[1])
+        origin_x, origin_y = self._capture_origin(target, int(width), int(height))
+        coord = {"orig_w": int(width), "orig_h": int(height), "out_w": out_w, "out_h": out_h,
+                 "origin_x": origin_x, "origin_y": origin_y}
         with self._lock:
+            streak = int(self.failure_streak or 0)
             if self.last_shot is not None:
-                self.last_shot.update({"png": png, "width": out_w, "height": out_h})
-        return {"png": png, "width": out_w, "height": out_h, "target": target, "fingerprint": fp}
+                self.last_shot.update({"png": data, "image": data, "format": out_format, "mime": mime,
+                                       "width": out_w, "height": out_h,
+                                       "original_width": int(width), "original_height": int(height),
+                                       "coord": coord, "failure_streak": streak})
+        return {"png": data, "image": data, "format": out_format, "mime": mime,
+                "width": out_w, "height": out_h,
+                "original_width": int(width), "original_height": int(height),
+                "coord": coord, "full_resolution": bool(force_full_png),
+                "failure_streak": streak, "target": target, "fingerprint": fp}
 
     def clear_badge(self) -> None:
         with self._lock:
@@ -399,6 +482,38 @@ class DriveController:
                 raise DriveGuardError("화면 밖 좌표는 누를 수 없어요.", "args")
         return xi, yi
 
+    def _shot_coord(self) -> dict:
+        with self._lock:
+            shot = dict(self.last_shot or {})
+        coord = shot.get("coord")
+        return dict(coord) if isinstance(coord, dict) else {}
+
+    def _map_shot_point(self, x, y) -> tuple[int, int]:
+        """스크린샷 픽셀 좌표를 원본 화면 좌표로 되돌린다(축소·창 캡처 원점 보정)."""
+        try:
+            fx, fy = float(x), float(y)
+        except (TypeError, ValueError):
+            raise DriveGuardError("좌표가 숫자가 아니에요.", "args") from None
+        coord = self._shot_coord()
+        if coord:
+            try:
+                out_w = float(coord.get("out_w") or 0)
+                out_h = float(coord.get("out_h") or 0)
+                orig_w = float(coord.get("orig_w") or out_w)
+                orig_h = float(coord.get("orig_h") or out_h)
+                if out_w > 0 and out_h > 0:
+                    if fx < 0 or fy < 0 or fx >= out_w or fy >= out_h:
+                        raise DriveGuardError(
+                            "스크린샷 범위 밖 좌표예요. drive_screenshot(format='png')로 다시 캡처한 뒤 눌러 주세요.",
+                            "args")
+                    fx = float(coord.get("origin_x") or 0) + fx * (orig_w / out_w)
+                    fy = float(coord.get("origin_y") or 0) + fy * (orig_h / out_h)
+            except DriveGuardError:
+                raise
+            except (TypeError, ValueError, ZeroDivisionError):
+                pass
+        return self._check_point(fx, fy)
+
     # ── 조작 ──
     def mouse_action(self, action: str, *, x=None, y=None, to_x=None, to_y=None,
                      button: str = "left", amount: int | None = None) -> str:
@@ -410,7 +525,7 @@ class DriveController:
             return "마우스를 옮겼습니다"
         self.require_fresh_shot()
         if action in ("click", "double", "right"):
-            xi, yi = self._check_point(x, y)
+            xi, yi = self._map_shot_point(x, y)
             btn = "right" if action == "right" else (button or "left")
             self.backend.mouse_click(button=btn, double=(action == "double"), x=xi, y=yi)
             self._mark_action()
@@ -424,8 +539,8 @@ class DriveController:
             self._mark_action()
             return "스크롤했습니다"
         if action == "drag":
-            x1, y1 = self._check_point(x, y)
-            x2, y2 = self._check_point(to_x, to_y)
+            x1, y1 = self._map_shot_point(x, y)
+            x2, y2 = self._map_shot_point(to_x, to_y)
             self.backend.mouse_drag(x1, y1, x2, y2, button=button or "left")
             self._mark_action()
             return "끌었습니다"

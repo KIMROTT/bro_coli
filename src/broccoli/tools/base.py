@@ -32,6 +32,8 @@ class ToolContext:
     blocked_domains: tuple[str, ...] = ()   # 사이트 차단 목록(security.website_blocklist, 켜져 있을 때만 채워진다)
     extra_read_roots: tuple[str, ...] = ()  # M3-4 D6: 외부 스킬 폴더 — 읽기만 허용(쓰기·삭제 불가)
     cancel_event: Any = None      # v0.3: [중지] 즉시 취소 신호(threading.Event)
+    provider: str = ""            # v0.8.4: 이 실행에 쓰는 AI 공급자(Drive WebP 지원 판별용)
+    model: str = ""               # v0.8.4: 이 실행에 쓰는 모델 ID
 
 
 @dataclass

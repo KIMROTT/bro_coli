@@ -69,6 +69,14 @@ class ChatResult:
     # v0.5.5: 프롬프트 캐시 계측(Anthropic usage 의 cache_read_input_tokens / cache_creation_input_tokens)
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    # v0.8.4: 빈 응답 원인 진단용 — 공급자가 준 종료 사유·응답 길이·HTTP 상태
+    finish_reason: str = ""
+    response_chars: int = 0
+    http_status: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.response_chars:
+            self.response_chars = len(self.text or "")
 
 
 @dataclass

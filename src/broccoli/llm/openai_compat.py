@@ -244,15 +244,19 @@ class OpenAICompatProvider(Provider):
                         except Exception:  # noqa: BLE001
                             pass
                         self._active_resp = None
-                    result = self._parse_completion(payload, model, masked_messages)
+                    result = self._parse_completion(payload, model, masked_messages,
+                                                     status=int(getattr(resp, "status_code", 200) or 200))
                     result.text = restore_text(result.text, pii_map)
+                    result.response_chars = len(result.text or "")
                 else:
                     resp = self._post_stream(body, timeout)
                     self._active_resp = resp
                     parts: list[str] = []
                     usage: dict = {}
                     final_model = model
+                    finish_reason = ""
                     restorer = StreamRestorer(pii_map)
+                    status_code = int(getattr(resp, "status_code", 200) or 200)
                     try:
                         for raw_line in resp.iter_lines():
                             if cancel_event is not None and cancel_event.is_set():
@@ -272,6 +276,8 @@ class OpenAICompatProvider(Provider):
                             if isinstance(chunk.get("usage"), dict):
                                 usage = chunk["usage"]
                             for choice in chunk.get("choices") or []:
+                                if choice.get("finish_reason"):
+                                    finish_reason = str(choice.get("finish_reason"))
                                 delta = choice.get("delta") or {}
                                 piece = delta.get("content")
                                 if isinstance(piece, str) and piece:
@@ -302,6 +308,9 @@ class OpenAICompatProvider(Provider):
                         model=final_model,
                         cache_read_tokens=cache_read,
                         cache_write_tokens=cache_write,
+                        finish_reason=finish_reason,
+                        response_chars=len(text or ""),
+                        http_status=status_code,
                     )
                 if index > 0:
                     # 요청한 레벨이 거부되어 낮췄거나(level) 아예 생략했거나(level None)
@@ -322,10 +331,12 @@ class OpenAICompatProvider(Provider):
         raise last_err or ProviderError("AI 호출에 실패했어요.", "permanent")
 
     @staticmethod
-    def _parse_completion(payload: dict, model: str, messages: list[dict]) -> ChatResult:
+    def _parse_completion(payload: dict, model: str, messages: list[dict], status: int = 200) -> ChatResult:
         choices = payload.get("choices") or []
         text = ""
+        finish_reason = ""
         if choices:
+            finish_reason = str(choices[0].get("finish_reason") or "")
             message = choices[0].get("message") or {}
             content = message.get("content")
             if isinstance(content, list):  # 일부 공급자는 조각 리스트로 준다
@@ -341,4 +352,7 @@ class OpenAICompatProvider(Provider):
             model=str(payload.get("model") or model),
             cache_read_tokens=cache_read,
             cache_write_tokens=cache_write,
+            finish_reason=finish_reason,
+            response_chars=len(text or ""),
+            http_status=int(status or 0),
         )

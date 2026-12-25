@@ -101,7 +101,7 @@ def test_voice_ui_static_contract():
     html = _text("index.html")
     settings = _text("settings.js")
     css = _text("style.css")
-    assert "/voice.js?v=20261224-v082" in html
+    assert "/voice.js?v=20261225-v084" in html
     # 설정 카테고리
     assert '{ id: "voice", mode: "simple", title: "음성 · PTT"' in settings
     assert 'id="voice-section"' in settings

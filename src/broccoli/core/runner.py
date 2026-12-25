@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import math
 import mimetypes
 import os
@@ -40,6 +41,8 @@ from pathlib import Path
 from . import (attachments, carryover, compression, cron, goals, guardrails, instructions, kb, memory, planner, policy,
                prompts, reflection, skills, soul, web_policy)
 from .planner import PlannerError
+
+logger = logging.getLogger("broccoli.runner")
 
 DEFAULT_TTL_S = 300
 MAX_OBSERVATION = 4000
@@ -175,11 +178,120 @@ DRIVE_MODE_NOTE = (
     "사용자가 마우스 클릭·키보드 입력을 하면 멈추고, Esc 두 번으로 즉시 정지합니다(마우스 단순 이동은 멈추지 않음). "
     "앱 실행은 가능하면 화면에서 직접 클릭하거나 drive_keys 로 하고, 직접 실행할 수단이 없을 때만 win+r 을 보조로 쓰세요. "
     "browser_takeover·browser_login_request 로 사용자에게 직접 조작을 떠넘기지 마세요(이 모드에서는 거부됩니다). "
+    "브라우저 검색창·주소창에 검색어나 주소를 쳐 달라는 요청은 마우스로 주소창을 클릭하지 말고, "
+    "drive_keys 로 Ctrl+L → drive_type 으로 입력 → drive_keys 로 Enter 순서를 먼저 사용하세요. "
     "비밀번호 입력, 결제·송금·삭제 같은 되돌리기 어려운 동작은 하지 말고 사용자에게 물어보세요. "
     "짧게 끝내고 마지막에는 '실행했습니다' 처럼 한 줄로 알려 주세요."
 )
 
-# ── v0.7.1: 단순 텍스트 요청 가드 · 내부 도구 이름 순화 ─────────────────────────
+DRIVE_OLD_SHOT_TEXT = "[이전 화면 캡처 생략됨]"
+EMPTY_DRIVE_RECOVERY_HINT = (
+    "방금 모델 응답이 비어 있었어요. 같은 요청을 그대로 반복하지 말고, "
+    "좌표 클릭 대신 단축키(drive_keys)나 텍스트(drive_type) 안내를 사용하세요. "
+    "설명이나 코드펜스 없이 JSON 계획 하나만 출력하세요."
+)
+EMPTY_IMAGE_RECOVERY_HINT = (
+    "직전 이미지가 너무 크거나 형식 문제로 빈 응답이 나왔을 수 있어요. 이미지를 축소·변환해 다시 보냅니다. "
+    "좌표 클릭 대신 단축키(drive_keys)나 텍스트(drive_type) 안내를 사용하세요. "
+    "설명이나 코드펜스 없이 JSON 계획 하나만 출력하세요."
+)
+
+
+def _message_text(msg: dict) -> str:
+    content = msg.get("content") if isinstance(msg, dict) else ""
+    if isinstance(content, list):
+        return "".join(str(p.get("text") or "") for p in content
+                       if isinstance(p, dict) and p.get("type") == "text")
+    return str(content or "")
+
+
+def _last_is_tool_result(messages: list[dict]) -> bool:
+    return (bool(messages) and messages[-1].get("role") == "user"
+            and _message_text(messages[-1]).startswith("[도구 결과]"))
+
+
+def _message_has_images(msg: dict) -> bool:
+    content = msg.get("content") if isinstance(msg, dict) else None
+    return isinstance(content, list) and any(
+        isinstance(p, dict) and p.get("type") == "image" for p in content)
+
+
+def _strip_old_drive_images(messages: list[dict]) -> None:
+    """v0.8.4: Drive 컨텍스트에는 최신 drive_screenshot 이미지 1장만 남기고 이전 이미지는 짧은 텍스트로 바꾼다."""
+    for msg in messages:
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        has_drive = any(isinstance(p, dict) and p.get("type") == "image" and p.get("_src") == "drive_screenshot"
+                        for p in content)
+        if not has_drive:
+            continue
+        new_parts: list[dict] = []
+        replaced = False
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "image" and part.get("_src") == "drive_screenshot":
+                if not replaced:
+                    new_parts.append({"type": "text", "text": DRIVE_OLD_SHOT_TEXT})
+                    replaced = True
+            else:
+                new_parts.append(part)
+        if all(isinstance(p, dict) and p.get("type") == "text" for p in new_parts):
+            msg["content"] = "\n".join(str(p.get("text") or "") for p in new_parts if str(p.get("text") or ""))
+        else:
+            msg["content"] = new_parts
+
+
+def _shrink_last_image(messages: list[dict]) -> dict | None:
+    """v0.8.4: 빈 응답 복구용 — 마지막 사용자 메시지의 이미지를 축소하고 PNG↔WebP 로 전환한다."""
+    if not messages:
+        return None
+    last = messages[-1]
+    content = last.get("content")
+    if not isinstance(content, list):
+        return None
+    changed: list[dict] = []
+    for part in content:
+        if not (isinstance(part, dict) and part.get("type") == "image"):
+            continue
+        try:
+            import io
+            from PIL import Image
+            raw = base64.b64decode(str(part.get("data") or ""))
+            im = Image.open(io.BytesIO(raw))
+            im.load()
+            orig_w, orig_h = im.size
+            if orig_w > 1024:
+                scale = 1024.0 / float(orig_w)
+                im = im.resize((1024, max(1, int(round(orig_h * scale)))))
+            old_mime = str(part.get("mime") or "image/png").lower()
+            buf = io.BytesIO()
+            if old_mime == "image/webp":
+                new_mime = "image/png"
+                im.save(buf, format="PNG", optimize=True)
+            else:
+                new_mime = "image/webp"
+                im.convert("RGB").save(buf, format="WEBP", quality=70, method=4)
+            new_raw = buf.getvalue()
+            part["mime"] = new_mime
+            part["data"] = base64.b64encode(new_raw).decode("ascii")
+            changed.append({"from_mime": old_mime, "to_mime": new_mime,
+                            "from_bytes": len(raw), "to_bytes": len(new_raw),
+                            "from_size": [orig_w, orig_h], "to_size": list(im.size)})
+        except Exception:  # noqa: BLE001 — 이미지 복구 실패는 힌트 재시도로 이어 간다
+            continue
+    return changed[0] if changed else None
+
+
+def _empty_response_diag(result: object) -> dict:
+    return {
+        "finish_reason": str(getattr(result, "finish_reason", "") or ""),
+        "response_chars": len(str(getattr(result, "text", "") or "")),
+        "http_status": int(getattr(result, "http_status", 0) or 0),
+        "model": str(getattr(result, "model", "") or ""),
+        "completion_tokens": int(getattr(result, "completion_tokens", 0) or 0),
+    }
+# v0.8.4: Drive·음성 명령 전용 빠른 모델의 키가 없을 때 일반 대화 모델로 폴백하며 남기는 안내.
+DRIVE_FAST_FALLBACK_NOTICE = "음성·화면 조작 전용 빠른 모델의 API 키가 없어 일반 대화 모델로 진행해요."
 # 파일 경로·저장·첨부가 없는 "텍스트만 정리/요약" 요청에서는 파일·스킬 탐색을 건너뛰고 바로 답하게 한다.
 PLAIN_TEXT_BLOCKED_TOOLS = ("fs_list", "fs_search", "fs_read", "fs_large_files", "fs_disk_usage",
                             "tool_load", "skill_search")
@@ -772,11 +884,19 @@ def _compact_step_observations(messages: list[dict], keep_recent: int = STEP_OBS
 
 
 def _append_step(messages: list[dict], plan_json: str, observation: str, cfg: dict | None = None,
-                 images: list[dict] | None = None) -> None:
+                 images: list[dict] | None = None, image_source: str = "") -> None:
     messages.append({"role": "assistant", "content": _summarize_plan_for_context(plan_json)})
     text = f"[도구 결과]\n{_obs_text(observation, cfg)}"
     if images:
-        content: str | list[dict] = [{"type": "text", "text": text}, *images]
+        if image_source == "drive_screenshot":
+            _strip_old_drive_images(messages)
+        tagged: list[dict] = []
+        for img in images:
+            part = dict(img)
+            if image_source:
+                part["_src"] = image_source
+            tagged.append(part)
+        content: str | list[dict] = [{"type": "text", "text": text}, *tagged]
     else:
         content = text
     messages.append({"role": "user", "content": content})
@@ -938,6 +1058,7 @@ def _refresh_login_scopes(settings: Settings, run: dict) -> None:
 def _tool_context(settings: Settings, conn, run, cfg: dict, *, tool_call_id: str = "") -> ToolContext:
     wp = cfg.get("web_policy") or {}
     blocked = tuple(wp.get("domains") or ()) if wp.get("enabled") else ()
+    model_target = cfg.get("model_target") or {}
     return ToolContext(
         settings=settings, conn=conn, run_id=run["id"], session_id=run["session_id"],
         allowed_folders=cfg["allowed_folders"], autonomy=cfg["mode"] == "autonomy",
@@ -945,6 +1066,8 @@ def _tool_context(settings: Settings, conn, run, cfg: dict, *, tool_call_id: str
         tool_call_id=tool_call_id, blocked_domains=blocked,
         extra_read_roots=tuple(cfg.get("external_skill_dirs") or ()),
         cancel_event=cancel_event_for(run["id"]),
+        provider=str(model_target.get("provider") or ""),
+        model=str(model_target.get("model") or ""),
     )
 
 
@@ -2065,6 +2188,22 @@ def execute_run(settings: Settings, run_id: str) -> None:
             return
         cfg = _config(conn, settings)
         cfg["drive_mode"] = _run_has_drive_mode(conn, run_id)  # v0.8.1: 음성 명령 Drive 실행
+        if cfg["drive_mode"]:
+            # v0.8.4: 음성 명령·Drive 조작 전용 초고속 모델(있고 키가 있으면 1순위로, 없으면 안내 후 일반 모델 유지)
+            fast = registry.drive_fast_target(conn)
+            if fast:
+                if fallback.target_registered(conn, vault, fast):
+                    head = {"provider": fast["provider"], "model": fast["model"], "source": "drive_fast"}
+                    targets = [head] + [t for t in targets
+                                        if (t.get("provider"), t.get("model")) != (fast["provider"], fast["model"])]
+                else:
+                    try:
+                        repo.add_event(conn, run_id, "notice", {"text": DRIVE_FAST_FALLBACK_NOTICE})
+                    except Exception:  # noqa: BLE001
+                        pass
+                    cfg["drive_fast_fallback"] = True
+        if targets:
+            cfg["model_target"] = {"provider": targets[0]["provider"], "model": targets[0]["model"]}
         cron_info = cron.for_run(conn, run_id)  # M3-5: 예약 실행이면 job 의 실행 모드·시간 예산 주입
         if cron_info:
             cfg["mode"] = policy.normalize_mode(cron_info["mode"] if cron_info["mode"] in cron.MODES else "readonly")
@@ -2473,6 +2612,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
         started_mono = time.perf_counter()
         last_hint = ""
         invalid_count = 0  # 이번 실행에서 빈/해석 불가 플래너 응답이 나온 누적 횟수(empty_response_guard)
+        empty_count = 0    # v0.8.4: 완전히 빈 응답에 대해 이미지 변환·복구 힌트를 붙여 재시도한 횟수
         fallback_tried = False  # 빈 응답 반복 시 폴백 모델 재시도 여부
         defer_nudges = 0  # "이어서 하겠습니다" 식 중간 종료를 막는 넛지 횟수(무한 방지 상한 2)
         login_nudges = 0  # v0.6.4: 로그인 버튼 클릭 전 종료를 막는 넛지 횟수(무한 방지 상한 1)
@@ -2611,22 +2751,52 @@ def execute_run(settings: Settings, run_id: str) -> None:
                     plan = planner.parse_plan(result.text)
                 except PlannerError as err:
                     _stream_reset()  # 흘려보낸 반쪽 텍스트는 잘못된 계획이었다 → 지운다
-                    invalid_count += 1
-                    tool_ctx = bool(messages) and messages[-1].get("role") == "user" and \
-                        str(messages[-1].get("content") or "").startswith("[도구 결과]")
-                    if tool_ctx and cfg["empty_guard"] and not str(getattr(result, "text", "") or "").strip():
-                        _stream_reset()
-                        recover_empty_final_summary()
-                        return
+                    raw_text = str(getattr(result, "text", "") or "")
+                    empty_text = not raw_text.strip()
+                    tool_ctx = _last_is_tool_result(messages)
+                    last_has_img = bool(messages) and _message_has_images(messages[-1])
+                    drive_ctx = bool(cfg.get("drive_mode"))
+                    last_empty_diag: dict = {}
+                    if empty_text:
+                        last_empty_diag = _empty_response_diag(result)
+                        logger.warning("빈 응답 감지: %s", json.dumps(last_empty_diag, ensure_ascii=False))
+                        if tool_ctx and cfg["empty_guard"] and not last_has_img and not drive_ctx:
+                            # 이미지 없는 일반 도구 결과 뒤 빈 응답 — 기존 3단계 최종 요약 복구 유지
+                            recover_empty_final_summary()
+                            return
+                        empty_count += 1
+                        empty_limit = 3 if cfg["empty_guard"] else 2
+                        if empty_count < empty_limit:
+                            img_fix = _shrink_last_image(messages) if last_has_img else None
+                            if img_fix:
+                                logger.info("빈 응답 복구 — 직전 이미지 변환: %s",
+                                            json.dumps(img_fix, ensure_ascii=False))
+                            if last_has_img:
+                                fix_note = EMPTY_IMAGE_RECOVERY_HINT
+                            elif drive_ctx:
+                                fix_note = EMPTY_DRIVE_RECOVERY_HINT
+                            else:
+                                fix_note = ("방금 응답이 비어 있었어요. 설명이나 코드펜스 없이 "
+                                            "JSON 객체 하나만 다시 출력하세요.")
+                            continue
+                        invalid_count = invalid_limit
+                    else:
+                        invalid_count += 1
                     if invalid_count >= invalid_limit:
                         # 폴백 모델이 설정돼 있으면 한 번은 폴백 모델로 재시도한다(빈 응답 반복 탈출).
                         fb_targets = fallback.filter_registered(conn, vault, registry.fallback_targets(conn)) if conn is not None else []
                         if not fallback_tried and fb_targets:
                             fallback_tried = True
                             invalid_count = 0
-                            fix_note = ("방금 완료한 도구 결과를 바탕으로 사용자에게 최종 답변을 작성해 줘. "
-                                "설명이나 코드펜스 없이 JSON 객체 하나만 다시 출력하세요.") if tool_ctx else \
-                                "이전 출력이 올바른 JSON 계획이 아니었어요. 설명이나 코드펜스 없이 JSON 객체 하나만 다시 출력하세요."
+                            if last_has_img:
+                                fix_note = EMPTY_IMAGE_RECOVERY_HINT
+                            elif drive_ctx:
+                                fix_note = EMPTY_DRIVE_RECOVERY_HINT
+                            elif tool_ctx:
+                                fix_note = ("방금 완료한 도구 결과를 바탕으로 사용자에게 최종 답변을 작성해 줘. "
+                                    "설명이나 코드펜스 없이 JSON 객체 하나만 다시 출력하세요.")
+                            else:
+                                fix_note = "이전 출력이 올바른 JSON 계획이 아니었어요. 설명이나 코드펜스 없이 JSON 객체 하나만 다시 출력하세요."
                             fb_messages = messages + [{"role": "user", "content": fix_note}]
                             try:
                                 if stream_cfg["enabled"]:
@@ -2639,18 +2809,25 @@ def execute_run(settings: Settings, run_id: str) -> None:
                             except (PlannerError, ProviderError) as fb_exc:
                                 if isinstance(fb_exc, PlannerError):
                                     err = fb_exc
-                        if tool_ctx and cfg["empty_guard"]:
+                        if tool_ctx and cfg["empty_guard"] and not last_has_img and not drive_ctx:
                             # 도구는 정상 완료됐는데 최종 정리 턴이 계속 비어짐 → 3단계 요약 복구
                             _stream_reset()
                             recover_empty_final_summary()
                             return
+                        if empty_text:
+                            logger.warning("빈 응답으로 실행 중단: run=%s step=%s diag=%s",
+                                           run_id, step, json.dumps(last_empty_diag, ensure_ascii=False))
                         if cfg["empty_guard"]:
                             _finish(conn, run_id, "failed", "empty_response_guard",
                                     error="모델이 빈 응답을 3번 보내서 멈췄어요. 모델을 바꾸거나 다시 시도해 주세요.")
                         else:
                             _finish(conn, run_id, "failed", "planner_output_invalid", error=str(err))
                         return
-                    if tool_ctx:
+                    if last_has_img:
+                        fix_note = EMPTY_IMAGE_RECOVERY_HINT
+                    elif drive_ctx:
+                        fix_note = EMPTY_DRIVE_RECOVERY_HINT
+                    elif tool_ctx:
                         fix_note = ("방금 완료한 도구 결과를 바탕으로 사용자에게 최종 답변을 작성해 줘. "
                                     "도구 결과를 전부 되풀이하지 말고 핵심만 요약해, 설명이나 코드펜스 없이 JSON 객체 하나만 출력하세요.")
                     else:
@@ -2663,8 +2840,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
 
             # 도구 완료 뒤 respond.text 가 비어 있는 경우(빈 content)도 빈 응답으로 보고 복구한다
             if (plan.action == "respond" and not str(plan.text or "").strip()
-                    and bool(messages) and messages[-1].get("role") == "user"
-                    and str(messages[-1].get("content") or "").startswith("[도구 결과]")
+                    and _last_is_tool_result(messages)
                     and cfg["empty_guard"]):
                 _stream_reset()
                 recover_empty_final_summary()
@@ -3249,7 +3425,8 @@ def execute_run(settings: Settings, run_id: str) -> None:
             step += 1
             repo.update_run(conn, run_id, step_no=step)
             obs_images = _observation_images(observation) if spec.name in ("fs_read", "drive_screenshot") else []
-            _append_step(messages, plan_json, observation, cfg, images=obs_images or None)
+            _append_step(messages, plan_json, observation, cfg, images=obs_images or None,
+                         image_source=(spec.name if obs_images else ""))
 
         if cfg.get("goal_mode"):
             _finish(conn, run_id, "failed", "max_steps_exceeded",

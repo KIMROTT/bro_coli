@@ -90,6 +90,8 @@ USER_SETTING_KEYS = frozenset({
     "voice.ai_fallback", "voice.close_to_tray", "drive.enabled",
     # v0.8.2: PC 마이크 선택
     "voice.input_device",
+    # v0.8.4: 로컬 Whisper 모델 선택(Small/Large) · Drive·음성 명령 전용 빠른 모델
+    "voice.local_model", "drive.fast_model",
 })
 # M3-2 목록 설정 — 문자열 목록(공백 정리, 빈 항목 제거)
 LIST_SETTING_KEYS = frozenset({"approvals.deny", "command_allowlist", "skills.external_dirs", "shell_autonomy_prefixes",
@@ -214,6 +216,8 @@ def register(app: FastAPI, settings: Settings) -> None:
         user.setdefault("voice.close_to_tray", True)
         user.setdefault("drive.enabled", True)
         user.setdefault("voice.input_device", "")
+        user.setdefault("voice.local_model", "small")  # v0.8.4: small | large
+        user.setdefault("drive.fast_model", None)      # v0.8.4: null 또는 {provider, model}
         user.setdefault("browser.default_browser", "edge")  # v0.5.4: 기본 브라우저(Edge 1순위)
         if not str(user.get("updates.repo") or "").strip():
             user["updates.repo"] = updates.DEFAULT_REPO  # 빈 값 저장분도 기본 배포 저장소로 해석
@@ -248,6 +252,10 @@ def register(app: FastAPI, settings: Settings) -> None:
                 if key in AUX_SETTING_KEYS and value is not None:
                     if not isinstance(value, dict) or value.get("provider") not in registry.PROVIDERS or not str(value.get("model") or "").strip():
                         raise HTTPException(422, f"{key} 는 null 이거나 {{provider, model}} 형식이어야 합니다.")
+                    value = {"provider": str(value["provider"]), "model": str(value["model"]).strip()}
+                if key == "drive.fast_model" and value is not None:
+                    if not isinstance(value, dict) or value.get("provider") not in registry.PROVIDERS or not str(value.get("model") or "").strip():
+                        raise HTTPException(422, "drive.fast_model 은 null 이거나 {provider, model} 형식이어야 합니다.")
                     value = {"provider": str(value["provider"]), "model": str(value["model"]).strip()}
                 if key == "llm.fallback_models":
                     if value is None:
@@ -396,6 +404,8 @@ def register(app: FastAPI, settings: Settings) -> None:
                     value = value or "▉"
                 if key == "voice.mode" and value not in ("ptt", "always"):
                     raise HTTPException(422, "음성 모드는 ptt(누르고 말하기) 또는 always(상시 듣기) 중 하나여야 합니다.")
+                if key == "voice.local_model" and value not in ("small", "large"):
+                    raise HTTPException(422, "로컬 음성 모델은 small 또는 large 중 하나여야 합니다.")
                 if key == "voice.stt_backend" and value not in ("openai", "local"):
                     raise HTTPException(422, "음성 인식 방식은 openai 또는 local 중 하나여야 합니다.")
                 if key == "voice.hotkey":

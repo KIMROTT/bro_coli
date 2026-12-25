@@ -10,8 +10,10 @@
     root: null, H: null, status: null, poll: null,
     captureHandler: null, captureMouseHandler: null,
     hotkeyCandidate: "", hotkeyForEnable: false, pendingMode: "",
+    hotkeyArmed: false, captureKeyHandler: null,
     testHighlight: "", installTimer: null,
-    micLoaded: false, micTimer: null, micTesting: false, cmdData: null, micSyncTimer: null
+    micLoaded: false, micTimer: null, micTesting: false, cmdData: null, micSyncTimer: null,
+    gpuScan: null, gpuBusy: false, setupPoll: null, fastLoaded: false, providers: []
   };
 
   function H() { return S.H || window.Broccoli || {}; }
@@ -83,6 +85,17 @@
       '        <div class="voice-stt-head"><strong>로컬 whisper.cpp</strong><span class="badge" id="voice-local-badge">확인 중</span></div>',
       '        <p class="field-hint" id="voice-local-desc"></p>',
       '        <label class="card-check"><input type="radio" name="voice-stt" id="voice-stt-local" value="local" /> 로컬 whisper.cpp 사용</label>',
+      '        <div class="voice-model-pick" role="radiogroup" aria-label="로컬 음성 모델 선택">',
+      '          <label class="card-check voice-model-opt"><input type="radio" name="voice-local-model" id="voice-model-small" value="small" /> <span><strong>Small</strong> <span class="field-soft">CPU 전용 · 약 466MB</span></span></label>',
+      '          <label class="card-check voice-model-opt"><input type="radio" name="voice-local-model" id="voice-model-large" value="large" /> <span><strong>Large-v3-turbo-q5_0</strong> <span class="field-soft">GPU 전용 · 약 574MB</span></span></label>',
+      '        </div>',
+      '        <div class="voice-gpu-box" id="voice-large-gpu-box" hidden>',
+      '          <p class="field-hint voice-gpu-notice" id="voice-large-notice">Large 모델은 NVIDIA 그래픽 카드(CUDA)가 필요해요</p>',
+      '          <div class="field-row voice-gpu-row">',
+      '            <button class="btn small" type="button" id="voice-gpu-scan">그래픽 카드 스캔하기</button>',
+      '            <span class="field-hint" id="voice-gpu-result" role="status"></span>',
+      '          </div>',
+      '        </div>',
       '        <button class="btn small" type="button" id="voice-local-install">로컬 whisper.cpp 설치</button>',
       '        <div class="voice-progress" id="voice-install-progress" hidden><span class="voice-progress-fill" id="voice-install-fill"></span></div>',
       '        <p class="field-hint" id="voice-install-msg"></p>',
@@ -90,6 +103,15 @@
       '    </div>',
       '    <div class="field-row voice-test-row"><button class="btn small primary" type="button" id="voice-stt-test">테스트</button>',
       '      <span class="field-hint" id="voice-test-msg">누르면 지금 쓸 수 있는 음성 인식을 찾아서 알려 줘요.</span></div>',
+      '  </div>',
+      '  <div class="voice-block" id="voice-fast-model-block">',
+      '    <h3 class="voice-h">음성·화면 조작 전용 빠른 모델</h3>',
+      '    <div class="field-row voice-fast-row">',
+      '      <select class="input" id="voice-fast-provider" aria-label="빠른 모델 AI 회사"></select>',
+      '      <input class="input mono" id="voice-fast-model" type="text" spellcheck="false" placeholder="모델 ID (비우면 일반 대화 모델)" aria-label="빠른 모델 ID" />',
+      '      <button class="btn small" type="button" id="voice-fast-save">저장</button>',
+      '    </div>',
+      '    <p class="field-hint" id="voice-fast-msg">일반 대화용 모델과 별도로 음성 명령과 화면 조작(Drive)에만 쓸 초고속 경량 모델을 정할 수 있어요. 비워 두면 지금 대화 모델을 그대로 써요. 지정한 모델의 API 키가 없으면 자동으로 일반 대화 모델로 돌아가요.</p>',
       '  </div>',
       '  <div class="voice-block">',
       '    <h3 class="voice-h">동작 세부 설정</h3>',
@@ -108,6 +130,7 @@
     box.innerHTML = sectionHtml();
     bindEvents();
     loadStatus(true);
+    loadFastModelConfig();
     if (S.poll) clearInterval(S.poll);
     S.poll = setInterval(function () {
       if (!byId("voice-section")) { clearInterval(S.poll); S.poll = null; return; }
@@ -134,6 +157,13 @@
     });
     var installBtn = byId("voice-local-install");
     if (installBtn) installBtn.addEventListener("click", onInstallClick);
+    document.querySelectorAll('input[name="voice-local-model"]').forEach(function (r) {
+      r.addEventListener("change", onLocalModelChange);
+    });
+    var gpuBtn = byId("voice-gpu-scan");
+    if (gpuBtn) gpuBtn.addEventListener("click", function () { runGpuScan("voice"); });
+    var fastSave = byId("voice-fast-save");
+    if (fastSave) fastSave.addEventListener("click", saveFastModel);
     var testBtn = byId("voice-stt-test");
     if (testBtn) testBtn.addEventListener("click", onTestClick);
     var micSel = byId("voice-mic-device");
@@ -215,26 +245,46 @@
     var oaKeyRow = byId("voice-openai-key-row");
     if (oaKeyRow) oaKeyRow.hidden = !!st.openai_ready;
 
-    // 로컬 박스
+    // 로컬 박스 (v0.8.4: Small/Large 선택 + Large GPU 스캔)
+    var localModel = st.local_model === "large" ? "large" : "small";
+    var rSmall = byId("voice-model-small");
+    var rLarge = byId("voice-model-large");
+    if (rSmall) rSmall.checked = localModel === "small";
+    if (rLarge) rLarge.checked = localModel === "large";
+    var gpuBox = byId("voice-large-gpu-box");
+    if (gpuBox) gpuBox.hidden = localModel !== "large";
+    var selectedInstalled = localModel === "large" ? !!st.large_installed : !!st.small_installed;
     var locBadge = byId("voice-local-badge");
     if (locBadge) {
-      locBadge.textContent = st.local_installed ? "설치됨" : "설치 안 됨";
-      locBadge.className = "badge" + (st.local_installed ? " on" : "");
+      locBadge.textContent = selectedInstalled ? "설치됨" : "설치 안 됨";
+      locBadge.className = "badge" + (selectedInstalled ? " on" : "");
     }
     var locDesc = byId("voice-local-desc");
-    if (locDesc) locDesc.textContent = st.local_installed
-      ? "이 PC 안에서만 음성을 글자로 바꿔요. 127.0.0.1 로만 연결하고 외부로 보내지 않아요."
-      : "한국어 품질을 위해 약 466MB 모델을 내려받아요. 앱 기본 용량에는 들어가지 않아요.";
+    if (locDesc) {
+      if (localModel === "large") {
+        locDesc.textContent = selectedInstalled
+          ? "Large 모델을 GPU(CUDA)로 실행해요. 이 PC 안에서만 음성을 글자로 바꾸고 외부로 보내지 않아요."
+          : "GPU 품질이 더 좋은 Large-v3-turbo-q5_0 모델이에요. NVIDIA 그래픽 카드(CUDA)와 약 574MB 모델이 필요해요.";
+      } else {
+        locDesc.textContent = selectedInstalled
+          ? "이 PC 안에서만 음성을 글자로 바꿔요. CPU로 동작하고 127.0.0.1 로만 연결해 외부로 보내지 않아요."
+          : "CPU에서 동작하는 Small 모델이에요. 약 466MB 모델을 내려받으며 앱 기본 용량에는 들어가지 않아요.";
+      }
+    }
     var rLoc = byId("voice-stt-local");
     if (rLoc) {
-      rLoc.checked = st.stt_backend === "local" && !!st.local_installed;
-      rLoc.disabled = !st.local_installed;
+      rLoc.checked = st.stt_backend === "local" && !!selectedInstalled;
+      rLoc.disabled = !selectedInstalled;
     }
     var installBtn = byId("voice-local-install");
     if (installBtn) {
-      installBtn.hidden = !!st.local_installed;
-      installBtn.disabled = !!(st.install && st.install.status === "downloading");
+      var downloading = !!(st.install && st.install.status === "downloading");
+      var needsScan = localModel === "large" && !(S.gpuScan && S.gpuScan.ok);
+      installBtn.hidden = !!selectedInstalled;
+      installBtn.disabled = downloading || needsScan;
+      installBtn.textContent = localModel === "large" ? "Large 모델 설치" : "로컬 whisper.cpp 설치";
     }
+    paintGpuState("voice");
     paintInstall(st.install || {});
 
     // 세부 토글
@@ -244,6 +294,7 @@
       if (item[0] === "drive_enabled") chk.checked = !!st.drive_enabled;
       else chk.checked = !!st[item[0]];
     });
+    paintFastModelStatus(st);
     // 테스트 강조 유지
     applyHighlight(S.testHighlight);
     if (first || !S.micLoaded) loadMicDevices();
@@ -270,14 +321,20 @@
     if (S.installTimer) clearInterval(S.installTimer);
     S.installTimer = setInterval(function () {
       var sec = byId("voice-section");
-      if (!sec || sec.offsetParent === null) return;
+      var modal = byId("voice-setup-modal");
+      var visible = (sec && sec.offsetParent !== null) || !!modal;
+      if (!visible) return;
       var st = S.status;
       if (!st || !st.install || st.install.status !== "downloading") return;
       H().api("/api/voice/stt/install/status").then(function (res) {
         if (S.status) S.status.install = res;
         paintInstall(res);
+        paintSetupInstall(res);
         if (res.status === "done" || res.status === "error") {
-          if (res.status === "done") toast("로컬 whisper.cpp 를 설치했어요.");
+          if (res.status === "done") {
+            var doneModel = res.model === "large" ? "Large 모델" : "로컬 whisper.cpp";
+            toast(doneModel + "를 설치했어요.");
+          }
           loadStatus(false);
         }
       }).catch(function () {});
@@ -292,6 +349,11 @@
         paint(false);
       }
       if (opts.toast && res && res.status && res.status.hotkey_display) toast(opts.toast);
+      /* v0.8.4: 음성 제어를 처음 켤 때 한 번만 음성 인식 준비(모델 선택) 모달을 띄운다. */
+      if (body && body.enabled === true && res && res.status && res.status.enabled && !setupSeen()) {
+        markSetupSeen();
+        openVoiceSetupModal();
+      }
       return res;
     }).catch(function (err) {
       toast((err && err.message) || "음성 설정을 저장하지 못했어요.");
@@ -386,6 +448,22 @@
     S.captureHandler = null;
     S.captureMouseHandler = null;
     S.hotkeyCandidate = "";
+    S.hotkeyArmed = false;
+  }
+
+  function armHotkeyCapture() {
+    if (S.hotkeyArmed) return;
+    S.hotkeyArmed = true;
+    S.hotkeyCandidate = "";
+    var box = byId("voice-hotkey-capture");
+    if (box) {
+      box.classList.add("is-recording");
+      box.textContent = "지금 바로 단축키나 마우스 측면·가운데 버튼을 눌러 주세요";
+      try { box.focus(); } catch (err) { /* ignore */ }
+    }
+    setHotkeyMessage("", true);
+    var btn = byId("voice-hotkey-save");
+    if (btn) btn.disabled = true;
   }
 
   function comboFromEvent(e) {
@@ -446,8 +524,8 @@
     wrap.innerHTML = [
       '<div class="goal-box" role="dialog" aria-modal="true" aria-labelledby="voice-hotkey-title">',
       '  <div class="goal-head"><span id="voice-hotkey-title">전역 단축키 지정 (최초 1회)</span></div>',
-      '  <p class="field-hint">Ctrl이나 Shift와 키 하나를 누르거나, 마우스 측면·가운데 버튼을 눌러 주세요.</p>',
-      '  <div class="voice-hotkey-capture" id="voice-hotkey-capture" tabindex="0">여기를 누르고 단축키를 눌러 주세요</div>',
+      '  <p class="field-hint">Ctrl이나 Shift와 키 하나를 누르거나, 마우스 측면·가운데 버튼을 눌러 주세요. 예: Ctrl+Space, Shift+F9, 마우스 측면 버튼</p>',
+      '  <div class="voice-hotkey-capture" id="voice-hotkey-capture" tabindex="0">박스를 클릭한 뒤 단축키를 눌러 주세요</div>',
       '  <p class="voice-hotkey-msg" id="voice-hotkey-msg"></p>',
       '  <div class="goal-actions"><button class="btn ghost" type="button" id="voice-hotkey-cancel">취소</button>',
       '    <button class="btn primary" type="button" id="voice-hotkey-save" disabled>이 단축키로 저장</button></div>',
@@ -455,7 +533,6 @@
     ].join("\n");
     document.body.appendChild(wrap);
     var capture = byId("voice-hotkey-capture");
-    if (capture) capture.focus();
 
     S.captureHandler = function (e) {
       if (e.key === "Escape") {
@@ -463,6 +540,14 @@
         var m = byId("voice-hotkey-modal");
         if (m) closeHotkeyModal();
         if (S.hotkeyForEnable) { S.pendingMode = ""; revertToggle(); }
+        return;
+      }
+      /* v0.8.4: 모달을 열자마자 녹음 대기하지 않는다. 박스를 클릭(또는 Enter/Space)한 뒤부터 단축키를 받는다. */
+      if (!S.hotkeyArmed) {
+        if ((e.key === "Enter" || e.key === " ") && document.activeElement === capture) {
+          e.preventDefault(); e.stopPropagation();
+          armHotkeyCapture();
+        }
         return;
       }
       var raw = comboFromEvent(e);
@@ -473,8 +558,18 @@
     S.captureMouseHandler = function (e) {
       var target = e.target;
       if (!target || !target.closest || !target.closest("#voice-hotkey-capture")) return;
+      var btn = typeof e.button === "number" ? e.button : -1;
+      if (btn === 0) {
+        /* 안내 박스 왼쪽 클릭: 녹음 시작(대기 전환)만 한다. 왼쪽 버튼 사용 불가 오류를 내지 않는다. */
+        e.preventDefault(); e.stopPropagation();
+        if (!S.hotkeyArmed) armHotkeyCapture();
+        return;
+      }
+      if (btn === 2) { e.preventDefault(); e.stopPropagation(); return; }  // 오른쪽 클릭도 조용히 무시
+      var name = btn === 1 ? "mouse:middle" : (btn === 3 ? "mouse:x1" : (btn === 4 ? "mouse:x2" : ""));
+      if (!name) return;
       e.preventDefault(); e.stopPropagation();
-      var name = e.button === 1 ? "mouse:middle" : (e.button === 3 ? "mouse:x1" : (e.button === 4 ? "mouse:x2" : (e.button === 0 ? "mouse:left" : "mouse:right")));
+      if (!S.hotkeyArmed) armHotkeyCapture();
       validateCandidate(name);
     };
     window.addEventListener("keydown", S.captureHandler, true);
@@ -543,17 +638,274 @@
   }
 
   function onInstallClick() {
-    var btn = byId("voice-local-install");
-    if (btn) btn.disabled = true;
-    H().api("/api/voice/stt/install", { method: "POST", body: {} }).then(function (res) {
+    startInstallFlow(currentLocalModel(), function () {
+      var btn = byId("voice-local-install");
+      if (btn) { btn.disabled = true; }
+    });
+  }
+
+  function currentLocalModel() {
+    var rLarge = byId("voice-model-large");
+    if (rLarge && rLarge.checked) return "large";
+    var rSmall = byId("voice-model-small");
+    if (rSmall && rSmall.checked) return "small";
+    return (S.status && S.status.local_model === "large") ? "large" : "small";
+  }
+
+  function startInstallFlow(model, before) {
+    model = model === "large" ? "large" : "small";
+    if (model === "large" && !(S.gpuScan && S.gpuScan.ok)) {
+      toast("Large 모델은 NVIDIA 그래픽 카드(CUDA)가 필요해요. 먼저 그래픽 카드 스캔을 해 주세요.");
+      return;
+    }
+    if (before) before();
+    H().api("/api/voice/stt/install", { method: "POST", body: { model: model } }).then(function (res) {
       if (S.status) S.status.install = res;
       paintInstall(res);
+      paintSetupInstall(res);
       loadInstallPolling();
       if (res && res.status === "done") loadStatus(false);
     }).catch(function (err) {
-      if (btn) btn.disabled = false;
       toast((err && err.message) || "설치를 시작하지 못했어요.");
+      loadStatus(false);
     });
+  }
+
+  /* ── v0.8.4: 로컬 모델 선택 · GPU 스캔 · 최초 설정 모달 · 빠른 모델 ── */
+  function setupSeen() {
+    try { return localStorage.getItem("broccoli.voice.setupSeen") === "1"; }
+    catch (err) { return false; }
+  }
+  function markSetupSeen() {
+    try { localStorage.setItem("broccoli.voice.setupSeen", "1"); } catch (err) { /* ignore */ }
+  }
+
+  function onLocalModelChange() {
+    var model = currentLocalModel();
+    if (S.status) S.status.local_model = model;
+    S.gpuScan = null;  // 모델을 새로 고르면 GPU 스캔을 다시 확인한다
+    saveConfig({ local_model: model }).then(function (res) {
+      if (!res) loadStatus(false);
+      paint(false);
+    });
+  }
+
+  function gpuResultEl(scope) {
+    return byId(scope === "setup" ? "setup-gpu-result" : "voice-gpu-result");
+  }
+
+  function runGpuScan(scope) {
+    if (S.gpuBusy) return;
+    S.gpuBusy = true;
+    var btn = byId(scope === "setup" ? "setup-gpu-scan" : "voice-gpu-scan");
+    var resEl = gpuResultEl(scope);
+    if (resEl) resEl.textContent = "그래픽 카드를 확인하는 중…";
+    if (btn) btn.disabled = true;
+    H().api("/api/voice/stt/gpu-scan", { method: "POST", body: {} }).then(function (res) {
+      S.gpuBusy = false;
+      S.gpuScan = res || { ok: false, message: "NVIDIA 그래픽 카드(CUDA)를 찾지 못했어요. Small 모델을 사용해 주세요." };
+      paintGpuState("voice");
+      paintGpuState("setup");
+      if (S.gpuScan && S.gpuScan.ok) toast(S.gpuScan.message || "NVIDIA 그래픽 카드(CUDA)를 찾았어요.");
+      else toast((S.gpuScan && S.gpuScan.message) || "NVIDIA 그래픽 카드(CUDA)를 찾지 못했어요.");
+    }).catch(function (err) {
+      S.gpuBusy = false;
+      var msg = (err && err.message) || "그래픽 카드를 확인하지 못했어요.";
+      if (resEl) resEl.textContent = msg;
+      paintGpuState("voice");
+      paintGpuState("setup");
+      if (scope === "voice") toast(msg);
+    });
+  }
+
+  function paintGpuState(scope) {
+    var resEl = gpuResultEl(scope);
+    var btn = byId(scope === "setup" ? "setup-gpu-scan" : "voice-gpu-scan");
+    if (btn) btn.disabled = !!S.gpuBusy;
+    if (resEl) {
+      if (S.gpuScan) resEl.textContent = S.gpuScan.message || (S.gpuScan.ok ? "NVIDIA 그래픽 카드(CUDA)를 찾았어요." : "NVIDIA 그래픽 카드(CUDA)를 찾지 못했어요. Small 모델을 사용해 주세요.");
+      else resEl.textContent = "그래픽 카드를 스캔하면 설치 버튼이 열려요.";
+    }
+    if (scope === "setup") {
+      paintSetupInstall((S.status && S.status.install) || {});
+    } else {
+      var rLarge = byId("voice-model-large");
+      var localModel = (rLarge && rLarge.checked) ? "large" : ((S.status && S.status.local_model === "large") ? "large" : "small");
+      var instBtn = byId("voice-local-install");
+      if (instBtn) {
+        var downloading = !!(S.status && S.status.install && S.status.install.status === "downloading");
+        var installed = localModel === "large" ? !!(S.status && S.status.large_installed) : !!(S.status && S.status.small_installed);
+        instBtn.disabled = downloading || (localModel === "large" && !(S.gpuScan && S.gpuScan.ok));
+        instBtn.hidden = !!installed;
+      }
+    }
+  }
+
+  function providerOptionsHtml(providers, selectedId) {
+    var list = (providers || []).filter(function (p) { return p && p.id; });
+    if (!list.length) {
+      list = [{ id: "gemini", name: "Google Gemini" }, { id: "openai", name: "OpenAI" },
+              { id: "anthropic", name: "Anthropic" }, { id: "custom", name: "직접 입력(OpenAI 호환)" },
+              { id: "local", name: "내 PC (Ollama · LM Studio)" }];
+    }
+    return list.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === selectedId ? " selected" : "") + '>' + esc(p.name || p.id) + '</option>';
+    }).join("");
+  }
+
+  function defaultFastHint() {
+    return "일반 대화용 모델과 별도로 음성 명령과 화면 조작(Drive)에만 쓸 초고속 경량 모델을 정할 수 있어요. 비워 두면 지금 대화 모델을 그대로 써요. 지정한 모델의 API 키가 없으면 자동으로 일반 대화 모델로 돌아가요.";
+  }
+
+  function paintFastModelStatus(st) {
+    var msg = byId("voice-fast-msg");
+    if (!msg) return;
+    msg.textContent = (st && st.fast_model_note) ? st.fast_model_note : defaultFastHint();
+  }
+
+  function loadFastModelConfig() {
+    if (typeof H().api !== "function") return;
+    H().api("/api/settings").then(function (snap) {
+      S.providers = (snap && snap.providers) || [];
+      var settings = (snap && snap.settings) || {};
+      var cur = settings["drive.fast_model"];
+      var primary = settings["llm.primary_model"];
+      var primaryProvider = primary && typeof primary === "object" ? primary.provider : "";
+      var sel = byId("voice-fast-provider");
+      if (sel) sel.innerHTML = providerOptionsHtml(S.providers, (cur && cur.provider) || primaryProvider || "gemini");
+      var input = byId("voice-fast-model");
+      if (input) input.value = (cur && cur.model) || "";
+      S.fastLoaded = true;
+      var msg = byId("voice-fast-msg");
+      if (msg && S.status && S.status.fast_model_note) msg.textContent = S.status.fast_model_note;
+    }).catch(function () {
+      var sel = byId("voice-fast-provider");
+      if (sel && !sel.options.length) sel.innerHTML = providerOptionsHtml([], "gemini");
+    });
+  }
+
+  function saveFastModel() {
+    var sel = byId("voice-fast-provider");
+    var input = byId("voice-fast-model");
+    var provider = sel ? String(sel.value || "") : "";
+    var model = input ? String(input.value || "").trim() : "";
+    if (model && !provider) { toast("빠른 모델의 AI 회사를 골라 주세요."); return; }
+    var value = model ? { provider: provider, model: model } : null;
+    H().api("/api/settings", { method: "PUT", body: { "drive.fast_model": value } }).then(function (snap) {
+      if (H().state) H().state.settings = snap;
+      toast(model ? "음성·화면 조작 전용 빠른 모델을 저장했어요." : "빠른 모델을 비웠어요. 일반 대화 모델을 써요.");
+      loadStatus(false);
+    }).catch(function (err) {
+      toast((err && err.message) || "빠른 모델 설정을 저장하지 못했어요.");
+    });
+  }
+
+  function closeVoiceSetupModal() {
+    var m = byId("voice-setup-modal");
+    if (m) m.remove();
+  }
+
+  function currentSetupModel() {
+    var rLarge = byId("setup-model-large");
+    if (rLarge && rLarge.checked) return "large";
+    return "small";
+  }
+
+  function paintSetupInstall(inst) {
+    var modal = byId("voice-setup-modal");
+    if (!modal) return;
+    inst = inst || {};
+    var model = currentSetupModel();
+    var st = S.status || {};
+    var installed = model === "large" ? !!st.large_installed : !!st.small_installed;
+    var prog = byId("setup-progress");
+    var fill = byId("setup-fill");
+    var msg = byId("setup-msg");
+    var downloading = inst.status === "downloading";
+    if (prog) prog.hidden = !downloading;
+    if (fill) fill.style.width = Math.max(0, Math.min(100, Number(inst.progress) || 0)) + "%";
+    if (msg) {
+      if (downloading) msg.textContent = (inst.message || "내려받는 중…") + " (" + Math.round(Number(inst.progress) || 0) + "%)";
+      else if (inst.status === "error") msg.textContent = inst.message || "설치하지 못했어요.";
+      else if (inst.status === "done") msg.textContent = inst.message || "설치를 마쳤어요.";
+      else if (installed) msg.textContent = model === "large" ? "Large 모델이 준비됐어요." : "Small 모델이 준비됐어요.";
+      else msg.textContent = "설치를 누르면 모델을 내려받아요.";
+    }
+    var btn = byId("setup-install");
+    if (btn) {
+      btn.hidden = !!installed;
+      btn.disabled = downloading || (model === "large" && !(S.gpuScan && S.gpuScan.ok));
+      btn.textContent = model === "large" ? "Large 모델 설치" : "Small 모델 설치";
+    }
+    var gpuBox = byId("setup-gpu-box");
+    if (gpuBox) gpuBox.hidden = model !== "large";
+    var resultEl = gpuResultEl("setup");
+    if (resultEl) {
+      if (S.gpuScan) resultEl.textContent = S.gpuScan.message || "";
+      else resultEl.textContent = "그래픽 카드를 스캔하면 설치 버튼이 열려요.";
+    }
+    var scanBtn = byId("setup-gpu-scan");
+    if (scanBtn) scanBtn.disabled = !!S.gpuBusy;
+  }
+
+  function openVoiceSetupModal() {
+    closeVoiceSetupModal();
+    var st = S.status || {};
+    var model = (S.status && S.status.local_model === "large") ? "large" : "small";
+    var wrap = document.createElement("div");
+    wrap.className = "voice-modal";
+    wrap.id = "voice-setup-modal";
+    wrap.innerHTML = [
+      '<div class="goal-box voice-setup-box" role="dialog" aria-modal="true" aria-labelledby="voice-setup-title">',
+      '  <div class="goal-head"><span id="voice-setup-title">음성 인식 준비</span></div>',
+      '  <p class="field-hint">로컬 Whisper 모델을 고를 수 있어요. 나중에 설정 › 음성 · PTT에서 언제든 바꿀 수 있어요.</p>',
+      '  <div class="voice-model-pick" role="radiogroup" aria-label="로컬 음성 모델 선택">',
+      '    <label class="card-check voice-model-opt"><input type="radio" name="setup-local-model" id="setup-model-small" value="small" /> <span><strong>Small</strong> <span class="field-soft">CPU 전용 · 약 466MB</span></span></label>',
+      '    <label class="card-check voice-model-opt"><input type="radio" name="setup-local-model" id="setup-model-large" value="large" /> <span><strong>Large-v3-turbo-q5_0</strong> <span class="field-soft">GPU 전용 · 약 574MB</span></span></label>',
+      '  </div>',
+      '  <div class="voice-gpu-box" id="setup-gpu-box" hidden>',
+      '    <p class="field-hint voice-gpu-notice" id="setup-gpu-notice">Large 모델은 NVIDIA 그래픽 카드(CUDA)가 필요해요</p>',
+      '    <div class="field-row voice-gpu-row">',
+      '      <button class="btn small" type="button" id="setup-gpu-scan">그래픽 카드 스캔하기</button>',
+      '      <span class="field-hint" id="setup-gpu-result" role="status"></span>',
+      '    </div>',
+      '  </div>',
+      '  <div class="voice-progress" id="setup-progress" hidden><span class="voice-progress-fill" id="setup-fill"></span></div>',
+      '  <p class="field-hint" id="setup-msg"></p>',
+      '  <div class="goal-actions">',
+      '    <button class="btn ghost" type="button" id="setup-later">나중에</button>',
+      '    <button class="btn primary" type="button" id="setup-install">Small 모델 설치</button>',
+      '  </div>',
+      '</div>'
+    ].join("\n");
+    document.body.appendChild(wrap);
+    var rSmall = byId("setup-model-small");
+    var rLarge = byId("setup-model-large");
+    if (rSmall) rSmall.checked = model === "small";
+    if (rLarge) rLarge.checked = model === "large";
+    wrap.querySelectorAll('input[name="setup-local-model"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        var chosen = currentSetupModel();
+        if (S.status) S.status.local_model = chosen;
+        S.gpuScan = null;
+        saveConfig({ local_model: chosen }).then(function (res) {
+          if (!res) loadStatus(false);
+          paintSetupInstall((S.status && S.status.install) || {});
+        });
+      });
+    });
+    var scanBtn = byId("setup-gpu-scan");
+    if (scanBtn) scanBtn.addEventListener("click", function () { runGpuScan("setup"); });
+    var installBtn = byId("setup-install");
+    if (installBtn) installBtn.addEventListener("click", function () {
+      startInstallFlow(currentSetupModel(), function () { installBtn.disabled = true; });
+    });
+    var later = byId("setup-later");
+    if (later) later.addEventListener("click", closeVoiceSetupModal);
+    wrap.addEventListener("mousedown", function (e) {
+      if (e.target === wrap) closeVoiceSetupModal();
+    });
+    paintSetupInstall((S.status && S.status.install) || {});
   }
 
   // ── v0.8.2: PC 마이크 선택 · 레벨 테스트 · 직접 들어보기 ──

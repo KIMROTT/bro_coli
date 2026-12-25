@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import threading
 import time
+from pathlib import Path
 
 from ..db import repo
 from ..db.connection import connect
+from ..llm import fallback as llm_fallback
+from ..llm import registry
+from ..secrets.vault import Vault
 from . import drive, freefall, overlay as overlay_core, presence, stt, win_hooks, win_input
 from . import win_audio
 
@@ -720,8 +724,23 @@ class VoiceRuntime:
             self.hook_error = ""
             if self.engine.mode == "always":
                 self.engine.start_always_listening()
+            self._warm_local_large()
             _notify_state(True)
             return self.status()
+
+    def _warm_local_large(self) -> None:
+        """v0.8.4: PTT 활성·앱 시작 시 로컬 Large 가 선택돼 있으면 서버를 미리 예열한다."""
+        try:
+            backend = str(self._read("voice.stt_backend", "openai") or "openai").strip().lower()
+            if backend != "local":
+                return
+            if stt.selected_model(self.settings) != "large":
+                return
+            if not stt.whisper_model_installed(self.settings, "large"):
+                return
+            stt.warm_up_local_server(self.settings)
+        except Exception:  # noqa: BLE001 — 예열 실패가 PTT 활성화를 막지 않는다
+            pass
 
     def stop(self) -> None:
         with self._lock:
@@ -814,8 +833,18 @@ def voice_status(settings) -> dict:
         close_to_tray = bool(get("voice.close_to_tray", True))
         drive_enabled = bool(get("drive.enabled", True))
         input_device = str(get("voice.input_device", "") or "")
+        fast_cfg = registry.drive_fast_target(conn)
+        fast_ready = False
+        if fast_cfg:
+            try:
+                fast_ready = bool(llm_fallback.target_registered(
+                    conn, Vault(Path(settings.data_dir) / "vault.dat"), fast_cfg))
+            except Exception:  # noqa: BLE001
+                fast_ready = False
     finally:
         conn.close()
+    fast_note = "" if (not fast_cfg or fast_ready) else (
+        "음성·화면 조작 전용 빠른 모델의 API 키가 없어 일반 대화 모델로 진행해요.")
     check = win_hooks.validate_hotkey(hotkey) if hotkey else {"ok": False, "display": "", "message": ""}
     scan = stt.scan_stt(settings)
     ctl = drive.controller_for(settings)
@@ -831,8 +860,11 @@ def voice_status(settings) -> dict:
         "stt_backend": stt_backend, "confirm_danger": confirm_danger, "live_preview": live_preview,
         "overlay_enabled": overlay_enabled, "ai_fallback": ai_fallback, "close_to_tray": close_to_tray,
         "drive_enabled": drive_enabled, "input_device": input_device,
+        "fast_model": fast_cfg, "fast_model_ready": fast_ready, "fast_model_note": fast_note,
         "openai_ready": bool(scan["openai_key"]), "openai_last4": scan["openai_last4"],
         "local_installed": bool(scan["local_installed"]), "local_ready": bool(scan["local_ready"]),
+        "local_model": str(scan.get("local_model") or "small"),
+        "small_installed": bool(scan.get("small_installed")), "large_installed": bool(scan.get("large_installed")),
         "install": stt.install_status(settings),
         "recording": bool(rt.engine.recording) if rt else False,
         "hook_running": bool(rt and rt.hook and rt.hook.running), "hook_error": (rt.hook_error if rt else ""),

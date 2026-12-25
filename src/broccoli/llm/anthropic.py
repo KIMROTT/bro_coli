@@ -168,6 +168,7 @@ class AnthropicProvider(Provider):
         if not stream:
             resp = self._open("POST", "/v1/messages", body, timeout=timeout)
             self._active_resp = resp
+            status_code = int(getattr(resp, "status_code", 200) or 200)
             try:
                 payload = json.loads(resp.read().decode("utf-8", "replace") or "{}")
             except httpx.HTTPError:
@@ -190,6 +191,9 @@ class AnthropicProvider(Provider):
                 model=str(payload.get("model") or model),
                 cache_read_tokens=int(usage.get("cache_read_input_tokens") or 0),
                 cache_write_tokens=int(usage.get("cache_creation_input_tokens") or 0),
+                finish_reason=str(payload.get("stop_reason") or ""),
+                response_chars=len(text or ""),
+                http_status=status_code,
             )
 
         stream_body = dict(body)
@@ -200,8 +204,10 @@ class AnthropicProvider(Provider):
         final_model = model
         cache_read_tokens = 0
         cache_write_tokens = 0
+        finish_reason = ""
         resp = self._open("POST", "/v1/messages", stream_body, timeout=timeout, accept="text/event-stream", stream=True)
         self._active_resp = resp
+        status_code = int(getattr(resp, "status_code", 200) or 200)
         restorer = StreamRestorer(pii_map or {})
         try:
             for raw_line in resp.iter_lines():
@@ -232,6 +238,9 @@ class AnthropicProvider(Provider):
                             if visible:
                                 on_token(visible)
                 elif etype == "message_delta":
+                    stop_reason = event.get("delta", {}).get("stop_reason") if isinstance(event.get("delta"), dict) else None
+                    if stop_reason:
+                        finish_reason = str(stop_reason)
                     delta_usage = event.get("usage") or {}
                     completion_tokens = int(delta_usage.get("output_tokens") or completion_tokens)
                     if delta_usage.get("cache_read_input_tokens") is not None:
@@ -262,4 +271,7 @@ class AnthropicProvider(Provider):
             model=final_model,
             cache_read_tokens=cache_read_tokens,
             cache_write_tokens=cache_write_tokens,
+            finish_reason=finish_reason,
+            response_chars=len(text or ""),
+            http_status=status_code,
         )

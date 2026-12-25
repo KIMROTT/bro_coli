@@ -2006,31 +2006,32 @@ body.has-queue.has-progress .goal-status { bottom: calc(100% + var(--queue-gap) 
   .mic-btn.is-highlight { animation: none; box-shadow: 0 0 0 3px var(--accent); }
 }
 
-/* v0.8.2: 테마 물방울 전환 — View Transitions 의 새 화면을 원형 clip-path 로 펼치고 글래스 링·프리즘을 얹는다 */
-::view-transition-old(root) { animation: none; }
-::view-transition-new(root) {
-  animation: none;
-  box-shadow: inset 0 0 0 3px var(--glass-highlight),
-              inset 0 0 90px color-mix(in srgb, var(--accent) 32%, transparent),
-              inset 0 0 160px color-mix(in srgb, var(--green) 18%, transparent);
-  -webkit-backdrop-filter: blur(1px) saturate(1.12);
-  backdrop-filter: blur(1px) saturate(1.12);
-}
-.theme-drop {
+/* v0.8.4: 테마 원형 물방울 전환 — 파란 빛줄기/스윕·유리 링 오버레이를 제거하고
+   새 화면만 클릭 지점에서 원형 clip-path 로 펼친다(View Transitions API). */
+::view-transition-old(root) { animation: none; z-index: 1; }
+::view-transition-new(root) { animation: none; z-index: 2; }
+.theme-fade-layer {
   position: fixed; inset: 0; z-index: 9999; pointer-events: none;
-  background: radial-gradient(circle at var(--drop-x, 50%) var(--drop-y, 50%),
-              transparent 0 58%, var(--glass-highlight) 60%, transparent 63%,
-              color-mix(in srgb, var(--accent) 30%, transparent) 68%, transparent 74%);
-  -webkit-backdrop-filter: blur(1.5px) saturate(1.15);
-  backdrop-filter: blur(1.5px) saturate(1.15);
-  opacity: 0.55;
+  opacity: 1; will-change: opacity; background: var(--bg-grouped);
 }
+.nav-item:focus { outline: none; }
+.nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#btn-theme-toggle:focus:not(:focus-visible) { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-  .theme-drop { display: none; }
+  .theme-fade-layer { display: none; }
 }
 
 /* v0.8.2: 음성 설정 — 마이크 선택 · 레벨 테스트 · 무료 명령어 예제 */
+.voice-model-pick { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.voice-model-opt { align-items: flex-start; }
+.voice-gpu-box { margin: 4px 0 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--fill-2); }
+.voice-gpu-notice { color: var(--label); font-weight: 600; margin: 0 0 6px; }
+.voice-gpu-row { align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-fast-row { align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-fast-row select { flex: 0 1 170px; min-width: 140px; }
+.voice-fast-row input { flex: 1 1 200px; min-width: 160px; }
+.voice-hotkey-capture.is-recording { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .voice-mic-row { align-items: center; gap: 8px; flex-wrap: wrap; }
 .voice-mic-row select { min-width: 220px; max-width: 100%; }
 .voice-mic-test { display: flex; flex-direction: column; gap: 8px; }

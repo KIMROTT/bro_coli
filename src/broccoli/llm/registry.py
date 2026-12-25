@@ -785,6 +785,25 @@ def supports_vision(conn: sqlite3.Connection, provider_id: str | None, model: st
     return "image" in [str(x).lower() for x in inputs]
 
 
+# v0.8.4: Drive 스크린샷 WebP 지원 여부. 공개 API 가 WebP 입력을 공식 지원하는 곳만 True 로 본다.
+# custom·local·opengateway 는 모델/서버별 보장이 없어 PNG 로 보수적 폴백한다.
+WEBP_CAPABLE_PROVIDERS = ("openai", "gemini", "anthropic")
+
+
+def supports_webp(provider_id: str | None, model: str | None = None) -> bool:
+    """선택된 공급자/모델이 image/webp 입력을 지원하는지(모르면 False → PNG 폴백)."""
+    pid = str(provider_id or "").strip().lower()
+    return pid in WEBP_CAPABLE_PROVIDERS and bool(str(model or "").strip())
+
+
+DRIVE_FAST_MODEL_KEY = "drive.fast_model"
+
+
+def drive_fast_target(conn: sqlite3.Connection) -> dict | None:
+    """음성·화면 조작 전용 초고속 모델 설정 `drive.fast_model` = {provider, model}. 없으면 None."""
+    return _parse_target(repo.get_setting(conn, DRIVE_FAST_MODEL_KEY))
+
+
 UNSUPPORTED_REASONING_KEY = "llm.reasoning_unsupported"  # 내부 캐시(사용자 설정 키 아님)
 
 
@@ -834,6 +853,7 @@ __all__ = [
     "is_gemini_aq_key", "looks_like_truncated_gemini_key", "probe_vertex_express_key",
     "pick_gemini_models", "friendly_provider_message", "gemini_quick_setup",
     "_probe_model_for",
-    "model_extra", "supports_vision", "reasoning_support", "mark_reasoning_unsupported",
+    "model_extra", "supports_vision", "supports_webp", "WEBP_CAPABLE_PROVIDERS",
+    "DRIVE_FAST_MODEL_KEY", "drive_fast_target", "reasoning_support", "mark_reasoning_unsupported",
     "reasoning_unsupported_models", "UNSUPPORTED_REASONING_KEY",
 ]

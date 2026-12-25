@@ -22,6 +22,7 @@ _CONFIG_KEYS = {
     "mode": "voice.mode",
     "hotkey": "voice.hotkey",
     "stt_backend": "voice.stt_backend",
+    "local_model": "voice.local_model",
     "live_preview": "voice.live_preview",
     "confirm_danger": "voice.confirm_danger",
     "overlay_enabled": "voice.overlay_enabled",
@@ -64,11 +65,20 @@ def register(app: FastAPI, settings: Settings) -> None:
                 elif field == "stt_backend":
                     if value not in ("openai", "local"):
                         raise HTTPException(422, "음성 인식 방식은 openai 또는 local 중 하나여야 합니다.")
-                    if value == "local" and not stt.whisper_installed(settings):
-                        raise HTTPException(422, "로컬 whisper.cpp 가 아직 설치되지 않았어요. 먼저 설치해 주세요.")
+                    if value == "local":
+                        target_model = str(payload.get("local_model") or _read(conn, "voice.local_model", "small") or "small").strip().lower()
+                        if not stt.whisper_model_installed(settings, target_model):
+                            if target_model == "large":
+                                raise HTTPException(422, "Large 모델이 아직 설치되지 않았어요. 먼저 설치해 주세요.")
+                            raise HTTPException(422, "로컬 whisper.cpp 가 아직 설치되지 않았어요. 먼저 설치해 주세요.")
                     if value == "openai" and not stt.openai_key_state(settings)[0]:
                         raise HTTPException(422, "OpenAI API 키가 아직 없어요. 설정 › AI 연결에서 먼저 저장해 주세요.")
                     updates[key] = value
+                elif field == "local_model":
+                    model_id = str(value or "").strip().lower()
+                    if model_id not in stt.LOCAL_MODELS:
+                        raise HTTPException(422, "로컬 음성 모델은 small 또는 large 중 하나여야 합니다.")
+                    updates[key] = model_id
                 elif field == "input_device":
                     raw = str(value if value is not None else "").strip()
                     if raw and (not raw.isdigit() or len(raw) > 5):
@@ -92,6 +102,11 @@ def register(app: FastAPI, settings: Settings) -> None:
             repo.set_settings_bulk(conn, updates) if updates else None
         finally:
             conn.close()
+        if updates.get("voice.local_model") or updates.get("voice.stt_backend"):
+            try:
+                stt.stop_local_servers()
+            except Exception:  # noqa: BLE001
+                pass
         if settings.voice_enabled:
             try:
                 voice.runtime_for(settings).reload()
@@ -197,13 +212,29 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"ok": True, **info, "install": status, "message": message,
                 "highlight": info["highlight"]}
 
+    @app.post("/api/voice/stt/gpu-scan")
+    async def post_stt_gpu_scan(_payload: dict | None = None):
+        """Large 모델 설치 전 NVIDIA 그래픽 카드(CUDA) 사용 가능 여부를 확인한다."""
+        return {"ok": True, **stt.scan_gpu()}
+
     @app.post("/api/voice/stt/install")
-    async def post_stt_install(_payload: dict | None = None):
-        if stt.whisper_installed(settings):
+    async def post_stt_install(payload: dict | None = None):
+        data = payload if isinstance(payload, dict) else {}
+        model = str(data.get("model") or stt.selected_model(settings) or "small").strip().lower()
+        if model not in stt.LOCAL_MODELS:
+            raise HTTPException(422, "로컬 음성 모델은 small 또는 large 중 하나여야 합니다.")
+        if stt.whisper_model_installed(settings, model):
             return {"ok": True, **stt.install_status(settings), "installed": True,
-                    "message": "로컬 whisper.cpp 가 이미 설치돼 있어요."}
+                    "message": ("Large 모델이 이미 설치돼 있어요." if model == "large"
+                                else "로컬 whisper.cpp 가 이미 설치돼 있어요.")}
+        if model == "large":
+            gpu = stt.scan_gpu()
+            if not gpu.get("ok"):
+                raise HTTPException(422, gpu.get("message") or "Large 모델은 NVIDIA 그래픽 카드(CUDA)가 필요해요.")
         try:
-            status = stt.start_install(settings, background=True)
+            status = stt.start_install(settings, model=model, background=True)
+        except stt.SttError as exc:
+            raise HTTPException(422, exc.message) from None
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(422, f"설치를 시작하지 못했어요: {exc}") from None
         return {"ok": True, **status}
