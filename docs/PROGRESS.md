@@ -1397,3 +1397,7 @@ $env:BROCCOLI_DATA_DIR = ".\data_ui2"; uv run python -m broccoli --port 8766 --n
 - **UI**: 테마 전환은 `.theme-drop`·유리 링을 제거하고 클릭 버튼 중심 `clip-path: circle()` 500ms ease-in-out으로 교체, DWM 타이틀바 동기화·잔상 정리·연속 클릭 가드·`focus-visible`만 유지. 단축키 모달은 박스를 클릭한 뒤 대기 시작, 왼쪽 클릭 오류 제거, 예시를 `Ctrl+Space, Shift+F9, 마우스 측면 버튼`으로 통일.
 - **검증**: 전체 pytest **1470 passed, 1 skipped** (2026-12-25, 321.28초, 네트워크 없이). 기준선 1398개에서 신규 72개(`tests/test_v084_*.py` 7개 파일) 추가. 실제 브라우저 실화면에서 모델 선택·GPU 스캔(RTX 5060 Ti)·최초 설정 모달·단축키 세 흐름·테마 양방향 프레임·PTT 0.2초대 응답을 확인했습니다.
 - **버전**: `src/broccoli/__init__.py`·`pyproject.toml`·`packaging/installer.iss` 0.8.4, 웹 자산 캐시 토큰 `20261225-v084`. `uv.lock` 변경 없음.
+- **로컬 커밋**: `78bcc74` release(v0.8.4).
+- **Release 워크플로**: run 51703157938 성공(약 8분 40초). 전체 테스트·PyInstaller·Inno·attestation·게시 통과.
+- **GitHub Release**: https://github.com/KIMROTT/bro_coli/releases/tag/v0.8.4 (정식 게시, draft 아님). 태그·main `78bcc74`. 자산 `Broccoli-Setup-0.8.4.exe` **70,078,719 B(66.8 MB)**, sha256 `a86ebc462aa12d94bc360dbfa9b81b452870664a3b4bb90167f841ef2f09f49f`(digest·`.sha256` 91 B·내려받아 재계산 일치), `.sha256` 91 B.
+- **소개 페이지**: 루트 `index.html`과 `docs/landing/index.html` 바이트 동일(sha256 `3286949b…3fa6`), v0.8.4·`Broccoli-Setup-0.8.4.exe`·세부 설정 141개 반영. Pages `built @ 78bcc74`, 라이브 HTML 200(59,207 B)이 로컬과 동일, v0.8.4 3곳·Setup 링크 href 3곳(파일명 5곳)·141개 2곳·구 0.8.3 0곳 확인. `releases/latest` → v0.8.4, `releases/latest/download/Broccoli-Setup-0.8.4.exe` HTTP 200·Content-Length 70,078,719.
