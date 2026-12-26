@@ -5,12 +5,16 @@
   Ctrl+Shift+Esc 등).
 - 훅은 창이 숨김/최소화/트레이여도 동작한다(관리자 권한 앱 위에서는 Windows 정책상 전달 안 됨).
 - 훅 콜백에서는 가벼운 콜백만 부르고 무거운 일은 호출한 쪽이 스레드로 넘긴다.
+- v0.9.1: `time` import 누락으로 실제 훅 콜백이 매번 NameError 를 내고 except pass 로 삼켜지던 문제 수정.
+  콜백 예외·설치 실패·예기치 않은 훅 종료는 더 이상 조용히 사라지지 않고 last_callback_error/error 와
+  on_error/on_exit 콜백으로 남긴다.
 """
 
 from __future__ import annotations
 
 import sys
 import threading
+import time
 
 from . import keynames
 
@@ -55,6 +59,16 @@ def validate_hotkey(raw: str) -> dict:
     if normalized in _BLOCKED:
         return {"ok": False, "message": "Windows 기본 단축키와 겹쳐서 쓸 수 없어요. 다른 조합을 눌러 주세요."}
     return {"ok": True, "hotkey": normalized, "display": keynames.display_combo(mods + main), "tokens": mods + main}
+
+
+def _winerr_text(code: int) -> str:
+    """SetWindowsHookEx 실패 코드를 사람이 읽을 수 있는 이름으로."""
+    names = {5: "액세스 거부", 87: "잘못된 매개변수", 1400: "잘못된 창 핸들",
+             1428: "대화형 데스크톱 세션 필요", 1429: "대화형 데스크톱 세션 필요"}
+    code = int(code or 0)
+    if not code:
+        return "오류 코드 없음"
+    return names.get(code, "Win32 오류")
 
 
 class HotkeyMatcher:
@@ -103,12 +117,16 @@ def mouse_msg_is_user_input(msg: int) -> bool:
 class HookThread:
     """WH_KEYBOARD_LL + WH_MOUSE_LL 를 돌리는 메시지 루프 스레드."""
 
-    def __init__(self, hotkey: str, *, on_down=None, on_up=None, on_user_input=None, on_escape=None):
+    def __init__(self, hotkey: str, *, on_down=None, on_up=None, on_user_input=None, on_escape=None,
+                 on_error=None, on_exit=None, accept_injected: bool = False):
         self.matcher = HotkeyMatcher(hotkey)
         self.on_down = on_down
         self.on_up = on_up
         self.on_user_input = on_user_input
         self.on_escape = on_escape
+        self.on_error = on_error    # 훅 처리/콜백 예외 알림(문자열). 삼키지 않고 기록한다.
+        self.on_exit = on_exit      # 시작에 성공한 훅이 예기치 않게 멈췄을 때 알림(이유 문자열)
+        self.accept_injected = bool(accept_injected)  # 검증 하네스 전용. 기본은 주입 입력 무시(SendInput 등)
         self._thread = None
         self._thread_id = None
         self._ready = threading.Event()
@@ -116,39 +134,75 @@ class HookThread:
         self._procs = []
         self._down = False
         self._down_at = 0.0
+        self._stopping = False
+        self._started_ok = False
         self.error = ""
+        self.error_code = 0
+        self.warning = ""
+        self.last_callback_error = ""
+        self.callback_errors = 0
+        self.down_count = 0
+        self.up_count = 0
+        self._last_error_at = -100.0
+        self._err_lock = threading.Lock()
 
     @property
     def running(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
 
     def start(self, timeout: float = 3.0) -> bool:
-        if not IS_WINDOWS or not self.matcher.valid:
-            return False
-        if self.running:
+        if self._thread is not None and self._thread.is_alive():
             return True
+        self.error = ""
+        self.error_code = 0
+        self.warning = ""
+        if not IS_WINDOWS:
+            self.error = "Windows 에서만 전역 단축키를 쓸 수 있어요."
+            return False
+        if not self.matcher.valid:
+            self.error = "단축키가 비어 있거나 형식이 올바르지 않아요. 단축키를 다시 정해 주세요."
+            return False
+        self._stopping = False
+        self._started_ok = False
         self._ready.clear()
         self._thread = threading.Thread(target=self._run, daemon=True, name="broccoli-input-hooks")
         self._thread.start()
-        self._ready.wait(timeout)
-        return self.running and not self.error
+        if not self._ready.wait(timeout):
+            self.error = "전역 단축키 훅 시작이 3초 안에 끝나지 않았어요."
+            self._stopping = True
+            self._post_quit()
+            return False
+        if not self._started_ok or not self.running:
+            if not self.error:
+                self.error = "전역 단축키 훅이 시작 직후 멈췄어요."
+            return False
+        return True
 
-    def stop(self) -> None:
-        if not IS_WINDOWS or self._thread is None:
-            return
+    def _post_quit(self) -> None:
         try:
             if self._thread_id:
                 import ctypes
                 ctypes.windll.user32.PostThreadMessageW(int(self._thread_id), 0x0012, 0, 0)  # WM_QUIT
         except Exception:  # noqa: BLE001
             pass
+
+    def stop(self) -> bool:
+        """훅을 내린다. 스레드가 1.5초 안에 끝났으면 True."""
+        self._stopping = True
+        if not IS_WINDOWS or self._thread is None:
+            self._thread = None
+            self._thread_id = None
+            return True
+        self._post_quit()
         th = self._thread
         if th.is_alive():
             th.join(1.5)
+        alive = th.is_alive()
         self._thread = None
         self._thread_id = None
         self._hooks = []
         self._procs = []
+        return not alive
 
     @staticmethod
     def _mods_down() -> set[str]:
@@ -160,13 +214,35 @@ class HookThread:
                 out.add(name)
         return out
 
+    def _note_error(self, where: str, exc: BaseException | str) -> None:
+        """콜백/처리 예외를 기록하고 (5초에 한 번) on_error 로 알린다. 예외 자체는 밖으로 내보내지 않는다."""
+        if isinstance(exc, BaseException):
+            msg = f"{where}: {type(exc).__name__}: {exc}"
+        else:
+            msg = f"{where}: {exc}"
+        now = time.monotonic()
+        notify = False
+        with self._err_lock:
+            self.callback_errors += 1
+            self.last_callback_error = msg
+            if (now - self._last_error_at) > 5.0:
+                self._last_error_at = now
+                notify = True
+        if notify:
+            cb = self.on_error
+            if cb is not None:
+                try:
+                    cb(msg)
+                except Exception:  # noqa: BLE001
+                    pass
+
     def _safe(self, fn, *args) -> None:
         if fn is None:
             return
         try:
             fn(*args)
-        except Exception:  # noqa: BLE001 — 훅 콜백 예외는 Windows 가 훅을 빼지 않게 조용히 넘긴다
-            pass
+        except Exception as exc:  # noqa: BLE001 — Windows 가 훅을 빼지 않게 예외는 밖으로 내보내지 않되 기록은 남긴다
+            self._note_error(getattr(fn, "__name__", "callback"), exc)
 
     # ── v0.9.0: 훅 판정 로직을 순수 메서드로 분리(Windows 없이 테스트 가능) ──
     def _reset_stale(self, now: float) -> bool:
@@ -180,6 +256,7 @@ class HookThread:
     def _emit_down(self, now: float) -> None:
         self._down = True
         self._down_at = float(now)
+        self.down_count += 1
         self._safe(self.on_down)
 
     def _emit_up(self) -> None:
@@ -187,6 +264,7 @@ class HookThread:
         self._down = False
         self._down_at = 0.0
         if was:
+            self.up_count += 1
             self._safe(self.on_up)
 
     def _on_key(self, vk: int, is_up: bool, *, injected: bool = False, mods=None, now: float | None = None) -> None:
@@ -247,6 +325,7 @@ class HookThread:
             import ctypes
             from ctypes import wintypes
             user32 = ctypes.windll.user32
+            u32_err = ctypes.WinDLL("user32", use_last_error=True)  # 설치 실패 코드 확인용
             kernel32 = ctypes.windll.kernel32
             LRESULT = ctypes.c_ssize_t
             HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
@@ -261,8 +340,9 @@ class HookThread:
 
             user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
             user32.CallNextHookEx.restype = LRESULT
-            user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
-            user32.SetWindowsHookExW.restype = wintypes.HHOOK
+            for dll in (user32, u32_err):
+                dll.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+                dll.SetWindowsHookExW.restype = wintypes.HHOOK
             user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
             user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 
@@ -275,6 +355,7 @@ class HookThread:
             user32.TranslateMessage.argtypes = [ctypes.c_void_p]
             user32.DispatchMessageW.argtypes = [ctypes.c_void_p]
             hmod = kernel32.GetModuleHandleW(None)
+            accept_inj = bool(self.accept_injected)
 
             def kb_proc(n_code, w_param, l_param):
                 if n_code >= 0:
@@ -282,9 +363,9 @@ class HookThread:
                         kbd = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                         injected = bool(kbd.flags & 0x10)
                         is_up = int(w_param) in (WM_KEYUP, WM_SYSKEYUP)
-                        self._on_key(int(kbd.vkCode), is_up, injected=injected)
-                    except Exception:  # noqa: BLE001
-                        pass
+                        self._on_key(int(kbd.vkCode), is_up, injected=injected and not accept_inj)
+                    except Exception as exc:  # noqa: BLE001 — 훅은 계속 살려 두되 오류는 기록
+                        self._note_error("kb_proc", exc)
                 return user32.CallNextHookEx(None, n_code, w_param, l_param)
 
             def ms_proc(n_code, w_param, l_param):
@@ -299,29 +380,49 @@ class HookThread:
                             button = "x1" if xbtn == 1 else ("x2" if xbtn == 2 else "")
                         elif msg in (0x0207, 0x0208):  # MBUTTONDOWN / UP
                             button = "middle"
-                        self._on_mouse(msg, injected=injected, button=button)
-                    except Exception:  # noqa: BLE001
-                        pass
+                        self._on_mouse(msg, injected=injected and not accept_inj, button=button)
+                    except Exception as exc:  # noqa: BLE001
+                        self._note_error("ms_proc", exc)
                 return user32.CallNextHookEx(None, n_code, w_param, l_param)
 
             kb_ref = HOOKPROC(kb_proc)
             ms_ref = HOOKPROC(ms_proc)
             self._procs = [kb_ref, ms_ref]
-            h_kb = user32.SetWindowsHookExW(13, kb_ref, hmod, 0)  # WH_KEYBOARD_LL
-            h_ms = user32.SetWindowsHookExW(14, ms_ref, hmod, 0)  # WH_MOUSE_LL
+            need_ms = bool(self.matcher.mouse)
+            need_kb = not need_ms
+            if need_kb:
+                h_kb = u32_err.SetWindowsHookExW(13, kb_ref, hmod, 0)  # WH_KEYBOARD_LL
+                kb_err = int(ctypes.get_last_error() or 0) if not h_kb else 0
+                h_ms = u32_err.SetWindowsHookExW(14, ms_ref, hmod, 0)  # WH_MOUSE_LL (사용자 입력 감지용)
+                ms_err = int(ctypes.get_last_error() or 0) if not h_ms else 0
+            else:
+                h_ms = u32_err.SetWindowsHookExW(14, ms_ref, hmod, 0)  # WH_MOUSE_LL
+                ms_err = int(ctypes.get_last_error() or 0) if not h_ms else 0
+                h_kb = u32_err.SetWindowsHookExW(13, kb_ref, hmod, 0)  # WH_KEYBOARD_LL (ESC 등 보조)
+                kb_err = int(ctypes.get_last_error() or 0) if not h_kb else 0
             self._hooks = [h for h in (h_kb, h_ms) if h]
-            if not self._hooks:
-                self.error = "전역 단축키 훅을 설치하지 못했어요."
-                self._ready.set()
+            problems = []
+            if need_kb and not h_kb:
+                problems.append(f"키보드 훅 설치 실패(코드 {kb_err}, {_winerr_text(kb_err)})")
+            if need_ms and not h_ms:
+                problems.append(f"마우스 훅 설치 실패(코드 {ms_err}, {_winerr_text(ms_err)})")
+            if problems:
+                self.error_code = int(kb_err if need_kb and not h_kb else ms_err)
+                self.error = ("전역 단축키 훅을 설치하지 못했어요: " + "; ".join(problems)
+                              + ". 관리자 권한 앱·보안 프로그램이 막고 있거나 화면이 잠긴 상태일 수 있어요.")
                 return
+            if (need_kb and not h_ms) or (need_ms and not h_kb):
+                opt_code = int(ms_err if need_kb else kb_err)
+                self.warning = f"보조 훅 설치는 건너뛰었어요(코드 {opt_code}, {_winerr_text(opt_code)}). 단축키 자체는 동작해요."
             self._thread_id = int(kernel32.GetCurrentThreadId())
             msg = wintypes.MSG()
+            self._started_ok = True
             self._ready.set()
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
                 user32.TranslateMessage(ctypes.byref(msg))
                 user32.DispatchMessageW(ctypes.byref(msg))
         except Exception as exc:  # noqa: BLE001
-            self.error = f"전역 단축키 훅 오류: {exc}"
+            self.error = f"전역 단축키 훅 오류: {type(exc).__name__}: {exc}"
         finally:
             try:
                 import ctypes
@@ -329,7 +430,17 @@ class HookThread:
                     ctypes.windll.user32.UnhookWindowsHookEx(h)
             except Exception:  # noqa: BLE001
                 pass
+            self._hooks = []
             self._ready.set()
+            if self._started_ok and not self._stopping:
+                if not self.error:
+                    self.error = "전역 단축키 훅이 예기치 않게 멈췄어요. 앱을 다시 시작해 주세요."
+                cb = self.on_exit
+                if cb is not None:
+                    try:
+                        cb(self.error)
+                    except Exception:  # noqa: BLE001
+                        pass
 
 
 __all__ = ["MOUSE_HOTKEYS", "MOUSE_INPUT_MESSAGES", "mouse_msg_is_user_input", "validate_hotkey", "HotkeyMatcher",

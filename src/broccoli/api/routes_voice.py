@@ -180,10 +180,12 @@ def register(app: FastAPI, settings: Settings) -> None:
             except Exception:  # noqa: BLE001
                 pass
         if settings.voice_enabled:
+            rt = voice.runtime_for(settings)
             try:
-                voice.runtime_for(settings).reload()
-            except Exception:  # noqa: BLE001
-                pass
+                rt.reload()
+            except Exception as exc:  # noqa: BLE001 — 설정 저장은 유지하되 조용히 넘기지 않는다(v0.9.1)
+                rt.hook_error = f"단축키·음성 설정을 적용하지 못했어요: {type(exc).__name__}: {exc}"
+                voice.log_voice(settings, f"단축키·음성 설정 적용 오류: {type(exc).__name__}: {exc}")
         if updates.get("voice.ptt_enabled") is False:
             # v0.8.3: PTT를 끄는 순간 진행 중 Drive/음성 작업과 '화면 보는 중' 배지를 확실히 지운다.
             try:

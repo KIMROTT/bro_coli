@@ -90,6 +90,54 @@ def _settings_key(settings) -> str:
     return str(getattr(settings, "data_dir", "") or "default")
 
 
+_VOICE_LOG_LOCK = threading.Lock()
+VOICE_LOG_MAX_BYTES = 512 * 1024
+
+
+def voice_log_path(settings) -> Path:
+    """단축키·음성 엔진 기록 파일(logs/voice.log)."""
+    return Path(settings.logs_dir) / "voice.log"
+
+
+def log_voice(settings, message: str) -> None:
+    """단축키 등록·실패·콜백 오류를 파일에 남긴다. 기록 실패가 앱 동작을 막지 않는다."""
+    try:
+        line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n"
+        path = voice_log_path(settings)
+        with _VOICE_LOG_LOCK:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                if path.exists() and path.stat().st_size > VOICE_LOG_MAX_BYTES:
+                    old = path.with_name(path.name + ".1")
+                    if old.exists():
+                        old.unlink()
+                    path.replace(old)
+            except Exception:  # noqa: BLE001
+                pass
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(line)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _hook_status_fields(rt) -> dict:
+    """UI·로그용 단축키 상태(실제로 등록된 단축키와 오류를 그대로 보여 준다)."""
+    hook = getattr(rt, "hook", None) if rt is not None else None
+    running = bool(getattr(hook, "running", False)) if hook is not None else False
+    error = str(getattr(rt, "hook_error", "") or "") if rt is not None else ""
+    if hook is not None and not running and not error:
+        error = str(getattr(hook, "error", "") or "") or "전역 단축키 훅이 멈췄어요. 앱을 다시 시작해 주세요."
+    matcher = getattr(hook, "matcher", None) if hook is not None else None
+    return {
+        "hook_running": running,
+        "hook_error": error,
+        "hook_warning": str(getattr(hook, "warning", "") or "") if hook is not None else "",
+        "hook_hotkey": str(getattr(matcher, "raw", "") or "") if matcher is not None else "",
+        "hook_events": int(getattr(hook, "down_count", 0) or 0) if hook is not None else 0,
+        "hook_callback_errors": int(getattr(hook, "callback_errors", 0) or 0) if hook is not None else 0,
+    }
+
+
 def bus_for(settings) -> bus_core.CommandBus:
     key = _settings_key(settings)
     with _buses_lock:
@@ -1421,11 +1469,25 @@ class VoiceRuntime:
         finally:
             conn.close()
 
+    def _on_hook_error(self, message: str) -> None:
+        """훅 처리/콜백 예외 — 조용히 삼키지 않고 상태와 파일 로그에 남긴다."""
+        self.hook_error = f"단축키 처리 오류: {message}"
+        log_voice(self.settings, f"hotkey 콜백 오류: {message}")
+
+    def _on_hook_exit(self, reason: str) -> None:
+        """시작에 성공한 훅이 예기치 않게 멈췄을 때."""
+        self.hook_error = reason or "전역 단축키 훅이 예기치 않게 멈췄어요. 앱을 다시 시작해 주세요."
+        log_voice(self.settings, f"hotkey 훅 중단: {self.hook_error}")
+
     def reload(self) -> dict:
         with self._lock:
+            had_hook = self.hook is not None
             self.stop()
             enabled = bool(self._read("voice.ptt_enabled", False))
             if not enabled:
+                if had_hook:
+                    log_voice(self.settings, "hotkey 등록 해제(음성 제어 꺼짐)")
+                self.hook_error = ""
                 _notify_state(False)
                 return self.status()
             mode = str(self._read("voice.mode", "ptt") or "ptt")
@@ -1433,6 +1495,7 @@ class VoiceRuntime:
             check = win_hooks.validate_hotkey(hotkey)
             if not check.get("ok"):
                 self.hook_error = str(check.get("message") or "단축키가 올바르지 않아요.")
+                log_voice(self.settings, f"hotkey={hotkey!r} 등록 실패: {self.hook_error}")
                 return self.status()
             self.engine.mode = "always" if mode == "always" else "ptt"
 
@@ -1467,12 +1530,20 @@ class VoiceRuntime:
                     pass
 
             self.hook = win_hooks.HookThread(hotkey, on_down=on_down, on_up=on_up,
-                                             on_user_input=on_user_input, on_escape=on_escape)
+                                             on_user_input=on_user_input, on_escape=on_escape,
+                                             on_error=self._on_hook_error, on_exit=self._on_hook_exit)
             if not self.hook.start():
-                self.hook_error = self.hook.error or "전역 단축키를 켜지 못했어요."
+                failed = self.hook
+                self.hook_error = failed.error or "전역 단축키 훅을 설치하지 못했어요."
                 self.hook = None
+                last_cb = str(getattr(failed, "last_callback_error", "") or "")
+                extra = f" (마지막 콜백 오류: {last_cb})" if last_cb else ""
+                log_voice(self.settings, f"hotkey={hotkey} 등록 실패: {self.hook_error}{extra}")
                 return self.status()
             self.hook_error = ""
+            warn = str(getattr(self.hook, "warning", "") or "")
+            note = f" (주의: {warn})" if warn else ""
+            log_voice(self.settings, f"hotkey={hotkey} 등록 완료(모드={mode}){note}")
             if self.engine.mode == "always":
                 self.engine.start_always_listening()
             self._warm_local_large()
@@ -1647,7 +1718,7 @@ def voice_status(settings) -> dict:
         "small_installed": bool(scan.get("small_installed")), "large_installed": bool(scan.get("large_installed")),
         "install": install_info,
         "recording": recording_now,
-        "hook_running": bool(rt and rt.hook and rt.hook.running), "hook_error": (rt.hook_error if rt else ""),
+        **_hook_status_fields(rt),
         "drive_running": bool(ctl.drive_running), "badge": bool(ctl.badge),
         "active_drive": ({"run_id": active_run, "session_id": active_sid} if active_run else None),
         "pc_lock": drive.pc_lock_owner(),

@@ -219,15 +219,25 @@
       if (sw) sw.classList.toggle("is-on", !!st.enabled);
     }
     var hint = byId("voice-master-hint");
-    if (hint) hint.textContent = st.enabled
-      ? (st.hook_running ? "음성 제어가 켜져 있어요. 단축키를 누르고 말해 보세요." : "켜짐 저장됨 · 지금 앱 창이 아닌 곳에서는 훅이 제한될 수 있어요.")
-      : "켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 80종 이상은 요금 없이 바로 실행돼요.";
+    // v0.9.1: 훅이 살아 있어도 처리 오류·보조 훅 경고·실제 적용된 단축키 불일치를 숨기지 않는다.
+    var hookWarn = st.enabled && st.hook_warning ? String(st.hook_warning) : "";
+    var staleHotkey = !!(st.enabled && st.hook_running && st.hook_hotkey && st.hotkey && st.hook_hotkey !== st.hotkey);
+    if (hint) hint.textContent = !st.enabled
+      ? "켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 80종 이상은 요금 없이 바로 실행돼요."
+      : (st.hook_error ? ("단축키 오류: " + st.hook_error)
+        : (st.hook_running ? "음성 제어가 켜져 있어요. 단축키를 누르고 말해 보세요." : "켜짐 저장됨 · 지금 앱 창이 아닌 곳에서는 훅이 제한될 수 있어요."));
     var line = byId("voice-status-line");
     if (line) {
       var bits = [];
       bits.push(st.enabled ? "음성 제어 켜짐" : "음성 제어 꺼짐");
       bits.push(st.mode === "always" ? "실시간 상시 작동 (요금 주의)" : "PTT (누르고 말할 때만)");
-      if (st.enabled) bits.push(st.hook_running ? "전역 단축키 동작 중" : (st.hook_error ? ("단축키 오류: " + st.hook_error) : "단축키 대기"));
+      if (st.enabled) {
+        if (st.hook_error) bits.push("단축키 오류: " + st.hook_error);
+        else if (st.hook_running) {
+          bits.push("전역 단축키 동작 중" + (hookWarn ? " (" + hookWarn + ")" : ""));
+          if (staleHotkey) bits.push("적용된 단축키: " + st.hook_hotkey);
+        } else bits.push("단축키 대기");
+      }
       if (st.recording) bits.push("지금 듣는 중");
       if (st.drive_running) bits.push("AI 화면 조작 중");
       if (st.badge) bits.push("화면 전송 중");
