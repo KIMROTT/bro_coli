@@ -467,6 +467,9 @@ def test_status_stays_fast_while_transcribing(settings):
     base = f"http://127.0.0.1:{port}"
     headers = {"Authorization": f"Bearer {settings.token}"}
     try:
+        # v0.9.0 CI 안정화: 첫 HTTP 요청·FastAPI 스레드풀 기동 비용을 빼고 "전사 중" 지연만 잰다.
+        warm = httpx.get(base + "/api/voice/status", headers=headers, timeout=5.0)
+        assert warm.status_code == 200
         up_result = {}
 
         def call_up():
@@ -479,12 +482,17 @@ def test_status_stays_fast_while_transcribing(settings):
         up_thread = threading.Thread(target=call_up)
         up_thread.start()
         time.sleep(0.25)  # 전사가 진행 중인 시점
-        t0 = time.perf_counter()
-        r = httpx.get(base + "/api/voice/status", headers=headers, timeout=2.0)
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        assert r.status_code == 200
-        print(f"[v090] 전사 중 /api/voice/status: {elapsed_ms:.1f}ms, job={r.json()['job']['stage']}")
-        assert elapsed_ms < 100.0, f"전사 중 상태 조회가 {elapsed_ms:.1f}ms 로 느림"
+        samples: list[float] = []
+        r = None
+        for _ in range(3):
+            t0 = time.perf_counter()
+            r = httpx.get(base + "/api/voice/status", headers=headers, timeout=2.0)
+            samples.append((time.perf_counter() - t0) * 1000.0)
+            assert r.status_code == 200
+        elapsed_ms = sorted(samples)[len(samples) // 2]  # 중앙값(CI 러너 지터 완화)
+        print(f"[v090] 전사 중 /api/voice/status 3회(ms)={[round(x, 1) for x in samples]}, "
+              f"median={elapsed_ms:.1f}ms, job={r.json()['job']['stage']}")
+        assert elapsed_ms < 100.0, f"전사 중 상태 조회 중앙값이 {elapsed_ms:.1f}ms 로 느림 (샘플 {samples})"
         job = r.json()["job"]
         assert job["stage"] == bus_core.TRANSCRIBING
         # SSE 토큰은 쿼리로도 허용된다(EventSource 용)
