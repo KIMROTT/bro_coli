@@ -188,9 +188,11 @@ def test_v082_static_ui_contract():
     assert "_themeSwitching" in app
 
     # 8) 첫 카드 교체 + 마이크 하이라이트
-    assert "음성으로 내 PC 조작하기" in chat and 'data-voice-highlight="1"' in chat
+    assert "음성으로 내 PC 조작하기" in chat and 'data-voice-guide="1"' in chat
     assert "영수증으로 지출결의서 만들어 줘" not in chat
-    assert "highlightMic()" in chat
+    # v0.8.6: 빈 홈에서는 입력창 대신 [새 대화 시작하기], 음성 카드는 설정 안내 + 설정 바로가기
+    assert "empty-new-session" in chat and "새 대화 시작하기" in chat
+    assert "설정 › 음성 · PTT 열기" in chat and "openVoiceSettings" in chat
 
     # 12) 음성 설정 설명 문구
     settings_js = (web / "settings.js").read_text(encoding="utf-8")
@@ -294,7 +296,7 @@ class FakeBackend:
         return (0, 0, 800, 600)
 
 
-def test_drive_keys_win_r_allowed_win_l_blocked_and_dedupe():
+def test_drive_keys_win_combos_blocked_and_dedupe():
     clock = {"t": 10.0}
     backend = FakeBackend()
     cap = {"n": 0}
@@ -309,11 +311,15 @@ def test_drive_keys_win_r_allowed_win_l_blocked_and_dedupe():
     ctl = drive.DriveController(backend=backend, capture=capture, now_fn=lambda: clock["t"])
     ctl.start_drive_run()
     ctl.take_screenshot("screen")
-    assert ctl.press_keys("win+r") == "눌렀습니다"
-    assert backend.keys[-1][0] == ["win", "r"]
-    ctl.take_screenshot("screen")  # 조작 뒤에는 새 캡처
+    # v0.8.6 보안 H-1: Drive 는 모든 Win 조합(win+r 실행 창 포함)을 누를 수 없다.
+    with pytest.raises(drive.DriveGuardError):
+        ctl.press_keys("win+r")
     with pytest.raises(drive.DriveGuardError):
         ctl.press_keys("win+l")
+    assert not backend.keys
+    ctl.take_screenshot("screen")  # 실패한 키 입력은 캡처를 소모하지 않지만, 테스트 화면이 바뀐 뒤라 다시 캡처
+    assert ctl.press_keys("ctrl+l") == "눌렀습니다"
+    assert backend.keys[-1][0] == ["ctrl", "l"]
     # 조작 없는 같은 화면 재캡처 → unchanged(새 캡처 없음)
     ctl2 = drive.DriveController(backend=FakeBackend(), capture=lambda t: Image.new("RGB", (64, 36), (5, 5, 5)),
                                  now_fn=lambda: clock["t"])
@@ -350,10 +356,11 @@ def test_drive_screenshot_tool_skips_duplicate_image(monkeypatch, tmp_path):
 def test_drive_tools_exclude_takeover_in_drive_mode():
     names = [t.name for t in runner.available_tools({"browser_enabled": True, "drive_mode": True})]
     assert "browser_takeover" not in names and "browser_login_request" not in names
-    assert sum(1 for n in names if n.startswith("drive_")) == 5
+    assert sum(1 for n in names if n.startswith("drive_")) == 7
     plain = [t.name for t in runner.available_tools({"browser_enabled": True, "drive_mode": False})]
     assert "browser_takeover" in plain and not any(n.startswith("drive_") for n in plain)
-    assert "browser_takeover" in runner.DRIVE_MODE_NOTE and "win+r" in runner.DRIVE_MODE_NOTE
+    assert "browser_takeover" in runner.DRIVE_MODE_NOTE and "win+r" not in runner.DRIVE_MODE_NOTE
+    assert "drive_verify" in runner.DRIVE_MODE_NOTE and "drive_find" in runner.DRIVE_MODE_NOTE
 
 
 def test_mouse_move_does_not_pause_but_click_wheel_key_does():
@@ -453,7 +460,8 @@ def test_voice_skips_stt_on_quiet_and_short_and_filters_hallucination(settings):
                                 ai_starter=lambda t: "should_not_start")
     engine3.start_recording()
     res3 = engine3.finish_recording()
-    assert res3["ok"] is False and res3["error"] == "empty" and calls["n"] == 1
+    assert res3["ok"] is False and res3.get("error_kind") == "empty" and calls["n"] == 1
+    assert "인식이 안 됐어요" in res3["error"]
 
 
 def test_voice_uses_current_open_chat_session(settings, monkeypatch):

@@ -46,6 +46,8 @@ HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 SHA256_RE = re.compile(r"\b([0-9a-fA-F]{64})\b")
 MAX_INSTALLER_BYTES = 300 * 1024 * 1024          # 300MB — 비정상 응답으로 디스크를 채우지 않게
 UPDATE_DIR_NAME = "broccoli-update"              # %TEMP% 아래 임시 폴더
+# v0.8.6 M-3: 자동 업데이트 설치 파일을 내려받을 수 있는 https 호스트(GitHub Releases 자산 호스트만).
+ALLOWED_ASSET_HOSTS = frozenset({"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"})
 HELPER_SCRIPT_NAME = "broccoli-update-helper.ps1"
 HELPER_LOG_NAME = "broccoli-update-helper.log"
 INSTALLER_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS"]
@@ -65,7 +67,14 @@ def parse_version(text) -> tuple[int, ...] | None:
     match = re.match(r"^(\d+(?:\.\d+)*)(?:[-+].*)?$", raw)
     if not match:
         return None
-    parts = tuple(int(part) for part in match.group(1).split("."))
+    labels = match.group(1).split(".")
+    # v0.8.6 L-1: 초장문 숫자 라벨은 int() 변환 전에 거른다(4,300자리 제한 예외 방지).
+    if len(labels) > 4 or any(len(part) > 9 for part in labels):
+        return None
+    try:
+        parts = tuple(int(part) for part in labels)
+    except (ValueError, OverflowError):
+        return None
     # v0.8.4.1 같은 4단계 핫픽스 버전을 지원한다. 기존 3단계 비교 결과는 그대로 유지한다.
     return parts if len(parts) >= 3 else parts + (0,) * (3 - len(parts))
 
@@ -277,7 +286,7 @@ def safe_asset_url(url: str) -> bool:
     if not host:
         return False
     if scheme == "https":
-        return True
+        return host in ALLOWED_ASSET_HOSTS  # v0.8.6 M-3: GitHub 배포 호스트만 허용
     if scheme == "http":
         return host in ("127.0.0.1", "localhost", "::1")
     return False

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -26,6 +27,16 @@ WEBP_METHOD = 6
 FULL_PNG_FAILURE_STREAK = 2   # v0.8.4: 조작 뒤 화면이 이만큼 연속 그대로면 원본 PNG 로 재시도
 IMAGE_FORMATS = ("auto", "webp", "png")
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+# v0.8.6 보안 H-1: 키·텍스트 입력을 막아야 하는 앞 창 프로세스(실행 창·터미널·스크립트 호스트).
+FORBIDDEN_INPUT_PROCS = frozenset({
+    "cmd.exe", "powershell.exe", "pwsh.exe", "powershell_ise.exe", "wt.exe", "windowsterminal.exe",
+    "conhost.exe", "wscript.exe", "cscript.exe", "mshta.exe", "regedit.exe", "reg.exe", "wmic.exe",
+})
+# explorer.exe 는 파일 탐색기 조작에 필요하므로'실행' 창일 때만 막는다.
+RUN_DIALOG_TITLES = ("실행", "run")
+GRID_DIVISIONS = 10
+VERIFY_FAIL_LIMIT = 2  # v0.8.6: 연속 2회 대상 불일치면 멈춘다
 
 _overlay_sink = None
 
@@ -47,12 +58,133 @@ def _overlay(text: str, *, badge: bool = False) -> None:
 
 
 class DriveGuardError(RuntimeError):
-    """안전 가드에 걸렸을 때. kind: shot | changed | paused | stopped | args."""
+    """안전 가드에 걸렸을 때. kind: shot | changed | paused | stopped | args | foreground | busy."""
 
     def __init__(self, message: str, kind: str = "shot"):
         super().__init__(message)
         self.message = message
         self.kind = kind
+
+
+class DriveBusyError(RuntimeError):
+    """다른 대화/세션이 PC(마이크·화면)를 점유 중일 때."""
+
+    def __init__(self, message: str, owner: dict | None = None):
+        super().__init__(message)
+        self.message = message
+        self.owner = dict(owner or {})
+
+
+# ── v0.8.6: PC 전역 단일 락 (마이크·Drive 는 PC에 하나뿐) ───────────────────
+_pc_lock = threading.RLock()
+_pc_owner: dict = {}
+
+
+def acquire_pc_lock(owner: str, *, session_id: str = "", kind: str = "drive", force: bool = False) -> dict:
+    """PC 점유권을 잡는다. 다른 작업이 잡고 있으면 force=True 일 때만 빼앗는다."""
+    token = str(owner or "").strip()
+    if not token:
+        raise ValueError("owner is required")
+    with _pc_lock:
+        cur = dict(_pc_owner)
+        if cur and cur.get("owner") != token and not force:
+            raise DriveBusyError(
+                "다른 대화에서 음성/화면 조작 중이에요. 그 작업을 멈추거나 끝낸 뒤에 다시 시도해 주세요.", cur)
+        _pc_owner.clear()
+        _pc_owner.update({"owner": token, "session_id": str(session_id or ""), "kind": str(kind or ""),
+                          "since": time.time()})
+        return dict(_pc_owner)
+
+
+def release_pc_lock(owner: str | None = None) -> None:
+    """점유권을 푼다. owner 를 주면 그 작업이 소유중일 때만 푼다."""
+    with _pc_lock:
+        if owner is None or not _pc_owner or _pc_owner.get("owner") == str(owner):
+            _pc_owner.clear()
+
+
+def pc_lock_owner() -> dict:
+    with _pc_lock:
+        return dict(_pc_owner)
+
+
+def pc_lock_held_by(owner: str) -> bool:
+    with _pc_lock:
+        return bool(_pc_owner) and (_pc_owner.get("owner") == str(owner))
+
+
+# ── v0.8.6: 글자 매칭(한글 오인식 1글자 허용) ─────────────────────────────────
+def normalize_match_text(text) -> str:
+    return re.sub(r"[^0-9a-z가-힣]+", "", str(text or "").casefold())
+
+
+def _one_edit_apart(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = j = diff = 0
+    while i < len(a) and j < len(b):
+        if a[i] == b[j]:
+            i += 1
+            j += 1
+            continue
+        diff += 1
+        if diff > 1:
+            return False
+        if len(a) == len(b):
+            i += 1
+        j += 1
+    return True
+
+
+def fuzzy_text_match(want: str, cand: str) -> bool:
+    """요청 문구가 실제 화면/제목에 있는지 — 부분 일치 + 길이 3 이상은 1글자 오인식(근황↔근왕) 허용."""
+    w = normalize_match_text(want)
+    c = normalize_match_text(cand)
+    if not w or not c:
+        return False
+    if w in c or c in w:
+        return True
+    # 짧은 말(근황↔근왕)도 1글자 오인식은 같은 대상으로 본다.
+    if len(w) >= 2 and abs(len(w) - len(c)) <= 1 and _one_edit_apart(w, c):
+        return True
+    # 공백으로 나눈 실제 단어 단위로도 확인(제목이 길 때 '세계는 요지경 40:17' 같은 요청)
+    tokens = [t for t in (normalize_match_text(x) for x in re.split(r"\s+", str(want or "").strip()))
+              if len(t) >= 2 and not re.fullmatch(r"\d+", t)]
+    if not tokens:
+        return False
+    for tok in tokens:
+        if len(tok) >= 2 and len(c) >= len(tok):
+            windows = {c[i:i + len(tok)] for i in range(0, len(c) - len(tok) + 1)}
+            if any(_one_edit_apart(tok, win) for win in windows):
+                continue
+        if tok not in c:
+            return False
+    return True
+
+
+def foreground_info_fn() -> dict:
+    try:
+        return win_input.foreground_info()
+    except Exception:  # noqa: BLE001
+        return {"process": "", "title": ""}
+
+
+def forbidden_input_foreground(info: dict | None = None) -> str:
+    """앞 창이 실행 창·터미널·스크립트 호스트면 그 이름을, 아니면 빈 문자열."""
+    info = info if isinstance(info, dict) else foreground_info_fn()
+    proc = str(info.get("process") or "").strip().lower()
+    title = str(info.get("title") or "").strip().lower()
+    if proc in FORBIDDEN_INPUT_PROCS:
+        return proc
+    if proc == "explorer.exe" and (title in RUN_DIALOG_TITLES or title.startswith(("실행 ", "run "))):
+        return "실행 창"
+    if "관리자:" in title and proc in ("cmd.exe", "powershell.exe", "pwsh.exe", "wt.exe"):
+        return proc
+    return ""
 
 
 def _default_capture(target: str = "screen"):
@@ -223,6 +355,31 @@ class LocalExecutor:
         return str(action.get("result") or "실행했습니다")
 
 
+def _draw_grid_overlay(img):
+    """v0.8.6: 1000×1000 정규화 좌표를 읽기 쉽게 10칸 격자와 눈금(0~1000)을 그린다."""
+    from PIL import ImageDraw
+
+    base = img.convert("RGB")
+    draw = ImageDraw.Draw(base, "RGBA")
+    w, h = base.size
+    line = (255, 60, 60, 110)
+    for i in range(GRID_DIVISIONS + 1):
+        frac = i / GRID_DIVISIONS
+        x = int(round(frac * w))
+        y = int(round(frac * h))
+        draw.line([(x, 0), (x, h)], fill=line, width=1)
+        draw.line([(0, y), (w, y)], fill=line, width=1)
+    for i in range(GRID_DIVISIONS + 1):
+        frac = i / GRID_DIVISIONS
+        label = str(int(round(frac * 1000)))
+        x = min(max(0, int(round(frac * w)) - 12), max(0, w - 30))
+        y = min(max(0, int(round(frac * h)) - 12), max(0, h - 14))
+        for tx, ty in ((x, 2), (2, y)):
+            draw.rectangle([tx - 2, ty - 1, tx + 26, ty + 13], fill=(0, 0, 0, 160))
+            draw.text((tx, ty), label, fill=(255, 255, 255))
+    return base
+
+
 class DriveController:
     """AI 화면 조작 상태 + 화면 캡처 가드."""
 
@@ -239,6 +396,11 @@ class DriveController:
         self.last_shot: dict | None = None
         self.action_since_shot = False
         self.failure_streak = 0
+        self.verify_streak = 0
+        self.last_verify: dict | None = None
+        self.foreground_fn = None  # None 이면 실제 입력(win_input 백엔드)일 때만 앞 창을 읽는다(테스트 가짜 백엔드는 가드 생략)
+        self.uia_elements_fn = None  # 테스트에서 주입. None 이면 win_uia.list_elements
+        self.owner_run_id = ""
         self.log: list[str] = []
         self._esc_times: list[float] = []
         self._lock = threading.Lock()
@@ -257,6 +419,8 @@ class DriveController:
             self.last_shot = None
             self.action_since_shot = True
             self.failure_streak = 0
+            self.verify_streak = 0
+            self.last_verify = None
             self._esc_times = []
 
     def end_drive_run(self) -> None:
@@ -284,6 +448,8 @@ class DriveController:
             self.last_shot = None
             self.action_since_shot = True
             self.failure_streak = 0
+            self.verify_streak = 0
+            self.last_verify = None
             self._esc_times = []
             self.badge = False
         try:
@@ -356,7 +522,7 @@ class DriveController:
         return 0, 0
 
     def take_screenshot(self, target: str = "screen", max_width: int = 1600, *,
-                        fmt: str = "auto", allow_webp: bool = True) -> dict:
+                        fmt: str = "auto", allow_webp: bool = True, grid: bool = False) -> dict:
         """화면을 캡처해 WebP(또는 PNG) 바이트와 지문을 돌려준다. 이 직후 한 번만 조작할 수 있다.
 
         v0.8.4: 기본은 WebP(축소) 전송. 모델이 WebP 미지원이면 PNG 로 폴백하고,
@@ -376,7 +542,8 @@ class DriveController:
             if (prev and not prev_used and prev.get("target") == target
                     and now - float(prev.get("time") or 0.0) <= SHOT_DEDUPE_S
                     and _fp_diff(prev.get("fingerprint") or [], fp) <= SHOT_DIFF_LIMIT
-                    and prev_image and not (fmt == "png" and prev.get("format") != "png")):
+                    and prev_image and not (fmt == "png" and prev.get("format") != "png")
+                    and not (grid and not prev.get("grid"))):
                 # 방금 본 화면과 같으면 새 이미지·첨부 없이 기존 캡처를 유지한다.
                 return {"png": prev_image, "image": prev_image,
                         "format": prev.get("format") or "png", "mime": prev.get("mime") or "image/png",
@@ -385,7 +552,8 @@ class DriveController:
                         "original_width": int(prev.get("original_width") or img.size[0]),
                         "original_height": int(prev.get("original_height") or img.size[1]),
                         "coord": prev.get("coord"), "target": target,
-                        "fingerprint": prev.get("fingerprint") or fp, "unchanged": True}
+                        "fingerprint": prev.get("fingerprint") or fp, "unchanged": True,
+                        "grid": bool(grid), "foreground": self._foreground()}
             if prev:
                 # 화면이 바뀌면 누적 초기화, 조작 뒤 화면이 그대로면 실패 누적(연속 실패 시 원본 PNG 재시도).
                 if _fp_diff(prev.get("fingerprint") or [], fp) > SHOT_DIFF_LIMIT:
@@ -402,6 +570,8 @@ class DriveController:
         if not force_full_png and width > int(max_width or 1600) > 0:
             ratio = int(max_width) / float(width)
             out_img = img.resize((int(max_width), max(1, int(height * ratio))))
+        if grid:
+            out_img = _draw_grid_overlay(out_img)
         buf = io.BytesIO()
         if use_webp:
             out_img.convert("RGB").save(buf, format="WEBP", quality=WEBP_QUALITY, method=WEBP_METHOD)
@@ -410,6 +580,7 @@ class DriveController:
             out_img.convert("RGB").save(buf, format="PNG")
             out_format, mime = "png", "image/png"
         _overlay("화면 보는 중", badge=True)
+        fg = self._foreground()
         data = buf.getvalue()
         out_w, out_h = int(out_img.size[0]), int(out_img.size[1])
         origin_x, origin_y = self._capture_origin(target, int(width), int(height))
@@ -426,7 +597,8 @@ class DriveController:
                 "width": out_w, "height": out_h,
                 "original_width": int(width), "original_height": int(height),
                 "coord": coord, "full_resolution": bool(force_full_png),
-                "failure_streak": streak, "target": target, "fingerprint": fp}
+                "failure_streak": streak, "target": target, "fingerprint": fp,
+                "grid": bool(grid), "foreground": fg}
 
     def clear_badge(self) -> None:
         with self._lock:
@@ -447,6 +619,11 @@ class DriveController:
         with self._lock:
             shot = dict(self.last_shot) if self.last_shot else None
             used = self.action_since_shot
+        # v0.8.6: 다른 대화가 PC 를 점유 중이면 이 실행은 조작할 수 없다.
+        owner = pc_lock_owner()
+        if owner and self.owner_run_id and owner.get("owner") != self.owner_run_id:
+            raise DriveGuardError(
+                "다른 대화에서 음성/화면 조작 중이에요. 그 작업을 멈추거나 끝낸 뒤에 다시 시도해 주세요.", "busy")
         if not shot:
             raise DriveGuardError("먼저 drive_screenshot 으로 화면을 캡처한 뒤 조작해 주세요.", "shot")
         if used:
@@ -464,6 +641,137 @@ class DriveController:
     def _mark_action(self) -> None:
         with self._lock:
             self.action_since_shot = True
+
+    def _foreground(self) -> dict:
+        """앞 창 정보. 가짜 백엔드 테스트에서는 foreground_fn 을 주입한 경우에만 읽는다."""
+        fn = self.foreground_fn
+        if fn is None:
+            if self.backend is not win_input:
+                return {"process": "", "title": ""}
+            fn = foreground_info_fn
+        try:
+            info = fn() if callable(fn) else {}
+        except Exception:  # noqa: BLE001
+            info = {}
+        if not isinstance(info, dict):
+            info = {}
+        return {"process": str(info.get("process") or ""), "title": str(info.get("title") or "")}
+
+    def _guard_input_foreground(self) -> None:
+        """H-1: 실행 창·터미널·스크립트 호스트가 앞 창이면 키·텍스트 입력을 막는다."""
+        who = forbidden_input_foreground(self._foreground())
+        if who:
+            raise DriveGuardError(
+                f"앞 창이 {who} 이라 키·텍스트를 입력하지 않았어요. 터미널·실행 창에는 AI가 입력할 수 없어요.",
+                "foreground")
+
+    def _uia_elements(self, text: str, exact: bool = False, timeout: float = 5.0) -> list[dict]:
+        fn = self.uia_elements_fn
+        if fn is None:
+            from . import win_uia
+            fn = win_uia.list_elements
+        try:
+            try:
+                items = list(fn(timeout))
+            except TypeError:
+                items = list(fn())
+        except Exception:  # noqa: BLE001
+            items = []
+        want = str(text or "").strip()
+        out: list[dict] = []
+        for el in items if isinstance(items, list) else []:
+            if not isinstance(el, dict):
+                continue
+            name = str(el.get("name") or "").strip()
+            if not name:
+                continue
+            # v0.8.6: 창·패널·문서 같은 컨테이너는 글자만 같을 뿐 눌러도 아무 일이 없다.
+            # 브라우저 창 제목과 우연히 겹치는 이름(예: 'YouTube - 검색: 빅헤드')을 클릭 대상으로 고르지 않는다.
+            ctype = str(el.get("control_type") or "").lower()
+            if any(ctype.endswith(t) for t in NON_INTERACTIVE_UIA):
+                continue
+            if int(el.get("w") or 0) <= 0 or int(el.get("h") or 0) <= 0:
+                continue
+            if exact:
+                ok = normalize_match_text(name) == normalize_match_text(want)
+            else:
+                ok = fuzzy_text_match(want, name)
+            if ok:
+                out.append(el)
+        return out
+
+    def find_text(self, text: str, *, click: bool = False, exact: bool = False) -> dict:
+        """1순위 텍스트 매칭: UIA 요소를 찾고 click=True 면 그 가운데를 누른다."""
+        self._check_alive()
+        want = str(text or "").strip()
+        if not want:
+            raise DriveGuardError("찾을 글자가 비어 있어요.", "args")
+        hits = self._uia_elements(want, exact=exact)
+        if not hits:
+            return {"found": False, "query": want, "count": 0, "candidates": [],
+                    "hint": "화면 글자로 찾지 못했어요. 단축키(drive_keys)나 1000 기준 좌표(drive_mouse nx, ny)로 시도하세요."}
+        top = sorted(hits, key=lambda e: (abs(int(e.get("w") or 0)) * abs(int(e.get("h") or 0))))[0]
+        cx = int(top.get("x") or 0) + int(top.get("w") or 0) // 2
+        cy = int(top.get("y") or 0) + int(top.get("h") or 0) // 2
+        out = {"found": True, "query": want, "count": len(hits), "matched": str(top.get("name") or ""),
+               "control_type": str(top.get("control_type") or ""), "x": cx, "y": cy,
+               "candidates": [{"name": str(e.get("name") or ""), "x": int(e.get("x") or 0) + int(e.get("w") or 0) // 2,
+                               "y": int(e.get("y") or 0) + int(e.get("h") or 0) // 2} for e in hits[:5]]}
+        if not click:
+            return out
+        self.require_fresh_shot()
+        self._guard_input_foreground()
+        xi, yi = self._check_point(cx, cy)
+        self.backend.mouse_click(button="left", double=False, x=xi, y=yi)
+        self._mark_action()
+        out.update({"clicked": True, "result": f"「{out['matched']}」를 눌렀습니다"})
+        return out
+
+    def verify_target(self, expect: str, *, kind: str = "window") -> dict:
+        """클릭 뒤 실제 열린 창 제목(브라우저 탭 제목 포함)이 요청 대상과 맞는지 확인한다.
+
+        v0.8.6: 불일치가 연속 2회면 즉시 멈추고 사용자에게 알린다(무한 헛클릭 방지).
+        """
+        want = str(expect or "").strip()
+        if not want:
+            raise DriveGuardError("확인할 대상(expect)이 비어 있어요.", "args")
+        fg = self._foreground()
+        actual = str(fg.get("title") or "")
+        matched = bool(actual) and fuzzy_text_match(want, actual)
+        # v0.8.6: 검색 결과 페이지 제목('YouTube - 검색: 빅헤드')은 영상이 열린 것이 아니다.
+        # 검색을 기대한 게 아니면 검색 페이지 제목을 완료로 인정하지 않는다(거짓 완료 보고 방지).
+        if matched and "검색" not in want:
+            low = actual.casefold()
+            if " - 검색" in low or "검색:" in low or "검색 결과" in low:
+                matched = False
+        with self._lock:
+            if matched:
+                self.verify_streak = 0
+            else:
+                self.verify_streak = int(self.verify_streak or 0) + 1
+            streak = self.verify_streak
+            stopped = False
+            if not matched and streak >= VERIFY_FAIL_LIMIT:
+                self.stopped = True
+                stopped = True
+            self.last_verify = {"expect": want, "actual": actual, "process": fg.get("process") or "",
+                                "matched": matched, "streak": streak, "stopped": stopped,
+                                "time": self.now()}
+        if matched:
+            msg = f"요청한 화면이 맞아요: 「{actual[:80]}」"
+            hint = ""
+        elif stopped:
+            msg = (f"두 번 연속 요청한 화면({want})이 열리지 않아 멈췄어요. 지금 앞 창은 「{actual[:80] or '제목 없음'}」이에요. "
+                   "더 이상 클릭하지 말고 사용자에게 이 화면 제목과 함께 실패를 알려 주세요.")
+            hint = "여기서 멈추고 다른 시도 없이 결과를 보고하세요."
+            _overlay("요청한 화면과 달라 두 번 연속 실패해 멈췄어요")
+        else:
+            msg = (f"아직 요청한 화면({want})이 아니에요. 지금 앞 창은 「{actual[:80] or '제목 없음'}」이에요. "
+                   "화면을 다시 확인해 한 번만 더 시도하고, 또 틀리면 멈춥니다.")
+            hint = "한 번 더 확인하세요. 성공을 거짓으로 보고하지 마세요."
+        return {"ok": True, "matched": matched, "expect": want, "actual": actual,
+                "process": fg.get("process") or "", "attempt": streak, "stopped": stopped,
+                "kind": kind, "message": msg, "hint": hint}
 
     def _check_point(self, x, y) -> tuple[int, int]:
         try:
@@ -514,9 +822,26 @@ class DriveController:
                 pass
         return self._check_point(fx, fy)
 
+    def _norm_to_shot(self, nx, ny) -> tuple[float, float]:
+        """1000×1000 정규화 좌표를 스크린샷 픽셀 좌표로 바꾼다."""
+        try:
+            fx, fy = float(nx), float(ny)
+        except (TypeError, ValueError):
+            raise DriveGuardError("정규화 좌표(nx, ny)가 숫자가 아니에요.", "args") from None
+        if not (0.0 <= fx <= 1000.0 and 0.0 <= fy <= 1000.0):
+            raise DriveGuardError("정규화 좌표 nx, ny 는 0~1000 범위여야 해요.", "args")
+        coord = self._shot_coord()
+        shot = self.last_shot or {}
+        out_w = float(coord.get("out_w") or 0) or float(shot.get("width") or 0)
+        out_h = float(coord.get("out_h") or 0) or float(shot.get("height") or 0)
+        if out_w <= 0 or out_h <= 0:
+            raise DriveGuardError("먼저 drive_screenshot 으로 화면을 캡처해 주세요.", "shot")
+        return fx * out_w / 1000.0, fy * out_h / 1000.0
+
     # ── 조작 ──
     def mouse_action(self, action: str, *, x=None, y=None, to_x=None, to_y=None,
-                     button: str = "left", amount: int | None = None) -> str:
+                     button: str = "left", amount: int | None = None,
+                     nx=None, ny=None) -> str:
         action = str(action or "click").lower()
         if action == "move":
             self._check_alive()
@@ -525,6 +850,8 @@ class DriveController:
             return "마우스를 옮겼습니다"
         self.require_fresh_shot()
         if action in ("click", "double", "right"):
+            if nx is not None or ny is not None:
+                x, y = self._norm_to_shot(nx, ny)
             xi, yi = self._map_shot_point(x, y)
             btn = "right" if action == "right" else (button or "left")
             self.backend.mouse_click(button=btn, double=(action == "double"), x=xi, y=yi)
@@ -548,13 +875,13 @@ class DriveController:
 
     def press_keys(self, keys: str, repeat: int = 1) -> str:
         self.require_fresh_shot()
+        self._guard_input_foreground()
         combo = keynames.parse_combo(keys)
         if not combo:
             raise DriveGuardError("키 조합을 알아볼 수 없어요. 예: ctrl+s, enter", "args")
-        if "win" in combo and "l" in combo:
-            # Win+L(화면 잠금)은 화면이 잠겨 조작이 끊기므로 AI 가 바로 누르지 않는다.
-            # Win+R(실행 창)은 앱 실행의 보조 수단으로 허용한다(직접 실행 수단이 없을 때만 사용).
-            raise DriveGuardError("Win+L(화면 잠금)은 AI가 바로 누를 수 없어요.", "args")
+        if "win" in combo:
+            # v0.8.6 보안 H-1: Win 조합(Win+R 실행 창·Win+X 메뉴 등)은 AI 화면 조작으로 누를 수 없다.
+            raise DriveGuardError("Win 키 조합은 AI가 화면 조작으로 누를 수 없어요. 앱은 바탕화면·시작 메뉴에서 직접 여세요.", "args")
         try:
             rep = max(1, min(int(repeat or 1), 10))
         except (TypeError, ValueError):
@@ -565,6 +892,7 @@ class DriveController:
 
     def type_text(self, text: str) -> str:
         self.require_fresh_shot()
+        self._guard_input_foreground()
         value = str(text or "")
         if len(value) > 2000:
             raise DriveGuardError("한 번에 2000자까지만 입력할 수 있어요.", "args")
@@ -602,7 +930,15 @@ def reset_controllers() -> None:
         _controllers.clear()
 
 
+# v0.8.6: UIA 에서 클릭 대상으로 삼으면 안 되는 컨테이너 계열(control_type 끝말 소문자)
+NON_INTERACTIVE_UIA = (
+    "pane", "window", "titlebar", "menubar", "toolbar", "document", "group",
+    "scrollbar", "application", "statusbar", "header", "headeritem", "separator",
+)
 __all__ = [
-    "SHOT_MAX_AGE_S", "SHOT_DIFF_LIMIT", "SHOT_DEDUPE_S", "DriveGuardError", "LocalExecutor", "DriveController",
+    "SHOT_MAX_AGE_S", "SHOT_DIFF_LIMIT", "SHOT_DEDUPE_S", "DriveGuardError", "DriveBusyError", "LocalExecutor", "DriveController",
     "controller_for", "reset_controllers", "set_overlay_sink",
+    "acquire_pc_lock", "release_pc_lock", "pc_lock_owner", "pc_lock_held_by",
+    "fuzzy_text_match", "normalize_match_text", "foreground_info_fn", "forbidden_input_foreground",
+    "FORBIDDEN_INPUT_PROCS", "VERIFY_FAIL_LIMIT", "GRID_DIVISIONS",
 ]

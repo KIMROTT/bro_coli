@@ -72,7 +72,7 @@ def parse_combo(text: str) -> list[str] | None:
     raw = str(text or "").strip()
     if not raw:
         return None
-    raw = raw.replace("+", " ").replace("/", " ")
+    raw = raw.replace("+", " ")
     tokens = [t for t in raw.split() if t]
     if not tokens:
         return None

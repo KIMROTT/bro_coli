@@ -178,6 +178,23 @@ def _manifest_entry(data: dict, model: str) -> dict:
     return {}
 
 
+def _model_files_present(settings, model: str, spec: dict) -> bool:
+    """v0.8.6: 매니페스트가 없거나 오래됐어도 바이너리와 모델 파일이 유효(존재+크기)하면 설치된 것으로 본다."""
+    try:
+        exe = whisper_server_exe(settings, model)
+        path = whisper_model_path(settings, model)
+        if not (exe.is_file() and path.is_file()):
+            return False
+        if path.stat().st_size != int(spec["size"]):
+            return False
+        if model == "large":
+            return (whisper_cuda_bin_dir(settings).is_dir()
+                    and whisper_server_exe(settings, "large").is_file())
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def whisper_model_installed(settings, model: str = "small") -> bool:
     model = str(model or "small").strip().lower()
     if model not in LOCAL_MODELS:
@@ -186,24 +203,35 @@ def whisper_model_installed(settings, model: str = "small") -> bool:
     exe = whisper_server_exe(settings, model)
     path = whisper_model_path(settings, model)
     manifest = whisper_manifest_path(settings)
-    if not (exe.is_file() and path.is_file() and manifest.is_file()):
+    if not (exe.is_file() and path.is_file()):
         return False
-    try:
-        if path.stat().st_size != int(spec["size"]):
-            return False
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        entry = _manifest_entry(data, model)
-        if not entry or entry.get("sha256") != spec["sha256"]:
-            return False
-        if int(entry.get("size") or 0) != int(spec["size"]):
-            return False
-        if model == "large":
-            return bool(entry.get("cuda_zip_sha256") == WHISPER_CUDA_ZIP_SHA256
-                        and whisper_cuda_bin_dir(settings).is_dir())
-        return bool((entry.get("zip_sha256") == WHISPER_ZIP_SHA256)
-                    or entry.get("sha256") == spec["sha256"])
-    except (OSError, ValueError, TypeError):
-        return False
+    if manifest.is_file():
+        try:
+            if path.stat().st_size != int(spec["size"]):
+                return False
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            entry = _manifest_entry(data, model)
+            if entry and entry.get("sha256") == spec["sha256"] and int(entry.get("size") or 0) == int(spec["size"]):
+                if model == "large":
+                    ok = bool(entry.get("cuda_zip_sha256") == WHISPER_CUDA_ZIP_SHA256
+                              and whisper_cuda_bin_dir(settings).is_dir())
+                else:
+                    ok = bool((entry.get("zip_sha256") == WHISPER_ZIP_SHA256)
+                              or entry.get("sha256") == spec["sha256"])
+                if ok:
+                    return True
+        except (OSError, ValueError, TypeError):
+            pass
+    # 매니페스트가 없거나 항목이 어긋났어도 실제 바이너리·모델 파일이 기대 크기와 같으면 이미 설치된 것으로 보고
+    # 매니페스트를 고쳐 다시 내려받지 않게 한다(중복 설치 방지).
+    if _model_files_present(settings, model, spec):
+        try:
+            _save_manifest(settings, model, spec,
+                           cuda_zip_sha256=WHISPER_CUDA_ZIP_SHA256 if model == "large" else "")
+        except Exception:  # noqa: BLE001 — 매니페스트 기록 실패가 설치 인식을 막지 않는다
+            pass
+        return True
+    return False
 
 
 def whisper_installed(settings) -> bool:
@@ -685,9 +713,28 @@ def stop_local_servers() -> None:
 
 
 # ── 통합 인식 ────────────────────────────────────────────────
+def effective_stt_backend(settings, conn) -> str:
+    """v0.8.6: 채팅 마이크와 전역 단축키(PTT)가 함께 쓰는 음성 엔진 하나를 정한다.
+
+    voice.stt_backend 값이 있으면 그대로 따르고, 값이 없을 때만 로컬 Whisper 설치 여부로 정한다
+    (Whisper 가 준비돼 있고 OpenAI 키가 없으면 local → 두 경로가 같은 엔진을 쓴다).
+    """
+    raw = str(repo.get_setting(conn, "voice.stt_backend", "") or "").strip().lower()
+    if raw in ("local", "openai"):
+        return raw
+    try:
+        if whisper_model_installed(settings, selected_model(settings)):
+            has_key, _ = openai_key_state(settings)
+            if not has_key:
+                return "local"
+    except Exception:  # noqa: BLE001
+        pass
+    return "openai"
+
+
 def transcribe(settings, conn, wav: bytes) -> str:
     """설정 voice.stt_backend 에 따라 OpenAI 또는 로컬로 인식한다."""
-    backend = str(repo.get_setting(conn, "voice.stt_backend", "openai") or "openai").strip().lower()
+    backend = effective_stt_backend(settings, conn)
     if backend == "local":
         text = local_server_for(settings).transcribe(wav)
     else:
@@ -917,6 +964,7 @@ def _install_worker(settings, state: dict, model: str = "small") -> None:
             os.replace(model_part, model_path)
             _ensure_vad_model(settings, state)
             _save_manifest(settings, "large", spec, cuda_zip_sha256=WHISPER_CUDA_ZIP_SHA256)
+            _select_local_if_unset(settings)
             state.update({"status": "done", "stage": "done", "progress": 100,
                           "message": "로컬 whisper.cpp Large 모델을 설치했어요."})
             return
@@ -955,6 +1003,7 @@ def _install_worker(settings, state: dict, model: str = "small") -> None:
         os.replace(model_part, model_path)
         _ensure_vad_model(settings, state)
         _save_manifest(settings, "small", spec)
+        _select_local_if_unset(settings)
         state.update({"status": "done", "stage": "done", "progress": 100, "message": "로컬 whisper.cpp 를 설치했어요."})
     except SttError as exc:
         state.update({"status": "error", "message": exc.message})
@@ -962,14 +1011,36 @@ def _install_worker(settings, state: dict, model: str = "small") -> None:
         state.update({"status": "error", "message": "로컬 whisper.cpp 를 설치하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."})
 
 
+def _select_local_if_unset(settings) -> None:
+    """v0.8.6: 로컬 모델이 준비됐고 음성 엔진을 아직 정하지 않았으며 OpenAI 키도 없으면 로컬(Whisper)로 맞춘다."""
+    try:
+        conn = connect(settings.db_path)
+        try:
+            cur = str(repo.get_setting(conn, "voice.stt_backend", "") or "").strip().lower()
+            if cur in ("local", "openai"):
+                return
+            has_key, _ = openai_key_state(settings)
+            if not has_key:
+                repo.set_setting(conn, "voice.stt_backend", "local")
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 — 설정 기록 실패가 설치는 그대로 진행
+        pass
+
+
 def start_install(settings, *, model: str | None = None, background: bool = True) -> dict:
     model = str(model or selected_model(settings)).strip().lower()
     if model not in LOCAL_MODELS:
         raise SttError("알 수 없는 음성 모델이에요.", "permanent")
+    if whisper_model_installed(settings, model):
+        _select_local_if_unset(settings)
+        label = "Large 모델" if model == "large" else "로컬 whisper.cpp"
+        return {"model": model, "status": "done", "stage": "done", "progress": 100,
+                "message": f"{label}이 이미 준비됐어요. 다시 내려받지 않아요.", "installed": True}
     key = str(settings.data_dir)
     with _install_lock:
         cur = _install_jobs.get(key)
-        if cur and cur.get("status") == "downloading":
+        if cur and cur.get("status") == "downloading" and str(cur.get("model") or "") == model:
             return dict(cur)
         state = {"model": model, "status": "downloading", "stage": "start", "progress": 0, "message": "설치를 준비하는 중…"}
         _install_jobs[key] = state
@@ -988,6 +1059,11 @@ def install_status(settings) -> dict:
         state = {"status": "idle", "stage": "", "progress": 0, "message": ""}
     state["installed"] = whisper_installed(settings)
     state.setdefault("model", selected_model(settings))
+    try:
+        state["small_installed"] = whisper_model_installed(settings, "small")
+        state["large_installed"] = whisper_model_installed(settings, "large")
+    except Exception:  # noqa: BLE001
+        pass
     return state
 
 
@@ -998,7 +1074,7 @@ __all__ = [
     "KOREAN_INITIAL_PROMPT", "VAD_MODEL_NAME", "VAD_MODEL_URL", "VAD_MODEL_SHA256", "VAD_MODEL_SIZE", "NO_SPEECH_THOLD",
     "HALLUCINATION_RE", "drop_hallucination", "vad_model_ready", "whisper_vad_model_path", "scan_stt", "scan_gpu",
     "model_spec", "whisper_models", "selected_model", "whisper_model_installed", "whisper_model_path",
-    "whisper_cuda_bin_dir", "transcribe_openai", "transcribe", "LocalWhisperServer",
+    "whisper_cuda_bin_dir", "transcribe_openai", "transcribe", "effective_stt_backend", "LocalWhisperServer",
     "local_server_for", "stop_local_servers", "is_loopback_host", "loopback_request",
     "start_install", "install_status", "whisper_installed", "whisper_server_exe",
     "WARMUP_SILENCE_SECONDS", "warm_up_local_server",

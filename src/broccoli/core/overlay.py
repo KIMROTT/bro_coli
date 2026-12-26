@@ -25,6 +25,8 @@ if IS_WINDOWS:
 
 RESULT_TTL_S = 2.2          # 짧은 즉시 명령 말풍선 유지(2.0~2.5초)
 HOLD_TTL_S = 20.0
+USER_BUBBLE_TTL_S = 45.0       # v0.8.6: 듣는 중 파란 말풍선이 실패 경로로 굳지 않게 자동 닫힘
+THINKING_BUBBLE_TTL_S = 200.0  # v0.8.6: '생각 중' 말풍선 최대 유지(Drive 실행 제한 180초보다 길게)
 MAX_BUBBLE_WIDTH = 420
 PADDING = 14
 LINE_HEIGHT = 23
@@ -119,6 +121,7 @@ class OverlayState:
         self.user_reveal_start = 0.0
         self.user_reveal_from = 0
         self.user_reveal_to = 0
+        self.user_start: float | None = None
         self.assistant_text = ""
         self.assistant_full = ""
         self.assistant_visible = False
@@ -129,7 +132,7 @@ class OverlayState:
         self.assistant_hold = False
         self.thinking_visible = False
         self.thinking_text = ""
-        self.thinking_start = 0.0
+        self.thinking_start: float | None = None
         self._fade_done = False
         self._last_sig = None
 
@@ -137,7 +140,7 @@ class OverlayState:
         return float(time.monotonic() if now is None else now)
 
     def _thinking_angle(self, t: float) -> int:
-        if not self.thinking_visible:
+        if not self.thinking_visible or self.thinking_start is None:
             return 0
         frac = ((t - self.thinking_start) % THINKING_SPINNER_S) / THINKING_SPINNER_S
         return int(frac * 360.0) % 360
@@ -182,6 +185,24 @@ class OverlayState:
             self.assistant_visible = False
             self.assistant_text = ""
             self.assistant_full = ""
+            changed = True
+        # v0.8.6: 듣는 중/생각 중 말풍선에도 최대 시간을 둔다(오류 경로에서 굳는 것 방지).
+        if self.user_visible and self.user_start is not None and t - self.user_start >= USER_BUBBLE_TTL_S:
+            self.user_visible = False
+            self.user_text = ""
+            self.user_full = ""
+            self.user_start = None
+            if not (self.assistant_visible or self.thinking_visible or self.hint or self.badge):
+                self.hold = False
+                self.text = ""
+            changed = True
+        if (self.thinking_visible and self.thinking_start is not None
+                and t - self.thinking_start >= THINKING_BUBBLE_TTL_S):
+            self.thinking_visible = False
+            self.thinking_text = ""
+            self.thinking_start = None
+            if not (self.assistant_visible or self.user_visible or self.hint or self.badge):
+                self.text = ""
             changed = True
         if self.legacy_expires_check(t):
             changed = True
@@ -261,6 +282,9 @@ class OverlayState:
             self.user_visible = False
             self.user_text = ""
             self.user_full = ""
+            self.user_start = None
+            self.thinking_visible = False
+            self.thinking_text = ""
             self.assistant_visible = False
             self.assistant_text = ""
             self.assistant_full = ""
@@ -325,6 +349,7 @@ class OverlayState:
             self.user_text = str(text or "듣는 중…")
             self.user_full = self.user_text
             self.user_visible = True
+            self.user_start = t
             self.user_reveal_start = 0.0
             self.assistant_visible = False
             self.assistant_text = ""
@@ -348,6 +373,7 @@ class OverlayState:
             old = self.user_text
             if not self.user_visible:
                 self.user_visible = True
+                self.user_start = t
                 old = ""
             # 새로 늘어난 글자만 타자기로 보여 준다(기존 글자는 그대로).
             prefix = _common_prefix_len(old, new)
@@ -988,7 +1014,8 @@ def shutdown_native() -> None:
 
 
 __all__ = [
-    "RESULT_TTL_S", "HOLD_TTL_S", "TOP_MARGIN", "CHAR_REVEAL_S", "FADE_S", "ESC_HINT",
+    "RESULT_TTL_S", "HOLD_TTL_S", "USER_BUBBLE_TTL_S", "THINKING_BUBBLE_TTL_S",
+    "TOP_MARGIN", "CHAR_REVEAL_S", "FADE_S", "ESC_HINT",
     "THINKING_TEXT", "THINKING_SPINNER_S", "BADGE_GAP",
     "OverlayState", "WinBubble", "wrap_bubble_text", "bubble_layout", "_render_bubble_image",
     "set_sink", "show_text", "show_ai_text", "show_thinking", "show_badge", "show_listening",

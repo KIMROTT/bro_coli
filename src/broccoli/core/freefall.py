@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import time
+from urllib.parse import quote
 
 from . import keynames
 
@@ -371,6 +372,39 @@ def _parse_address_input(t: str) -> dict | None:
                 "address_input", {"text": value}, guard=BROWSER_GUARD)
 
 
+# v0.8.6: "유튜브 검색창에 빅헤드 검색해줘" 처럼 사이트 검색을 검색 결과 주소로 바로 연다(좌표 클릭 없음).
+_SITE_SEARCH_RE = re.compile(
+    r"^(?P<site>유튜브|youtube|네이버|naver|구글|google|다음|daum)\s*(?:에서|에)?\s*"
+    r"(?:검색\s*창에|검색창|검색\s*바에|검색\s*바)?\s*(?P<q>.+?)\s*(?:검색|찾아)$"
+)
+_SITE_SEARCH_TARGETS = {
+    "유튜브": ("유튜브", "https://www.youtube.com/results?search_query={}"),
+    "youtube": ("유튜브", "https://www.youtube.com/results?search_query={}"),
+    "네이버": ("네이버", "https://search.naver.com/search.naver?query={}"),
+    "naver": ("네이버", "https://search.naver.com/search.naver?query={}"),
+    "구글": ("구글", "https://www.google.com/search?q={}"),
+    "google": ("구글", "https://www.google.com/search?q={}"),
+    "다음": ("다음", "https://search.daum.net/search?q={}"),
+    "daum": ("다음", "https://search.daum.net/search?q={}"),
+}
+
+
+def _parse_site_search(t: str) -> dict | None:
+    m = _SITE_SEARCH_RE.match(t)
+    if not m:
+        return None
+    site = (m.group("site") or "").strip().lower()
+    query = (m.group("q") or "").strip().strip("\"'")
+    if not site or not query or len(query) > 120:
+        return None
+    label, tpl = _SITE_SEARCH_TARGETS.get(site, ("", ""))
+    if not label:
+        return None
+    url = tpl.format(quote(query, safe=""))
+    return _cmd("open_search_" + label, f"{label}에서 검색", f"{label}에서 '{query}'를 검색했습니다",
+                "open_tab", {"url": url, "app": ""})
+
+
 def parse(text: str) -> dict | None:
     """문장 하나를 즉시 명령(동작 dict)으로 바꾼다. 모르면 None."""
     t = normalize(text)
@@ -387,6 +421,9 @@ def parse(text: str) -> dict | None:
     for pattern, action in _EXACT_PATTERNS:
         if pattern.match(low):
             return dict(action)
+    site_search = _parse_site_search(t)
+    if site_search is not None:
+        return site_search
     addr = _parse_address_input(t)
     if addr is not None:
         return addr

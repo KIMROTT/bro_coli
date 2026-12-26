@@ -224,9 +224,13 @@ def register(app: FastAPI, settings: Settings) -> None:
         if model not in stt.LOCAL_MODELS:
             raise HTTPException(422, "로컬 음성 모델은 small 또는 large 중 하나여야 합니다.")
         if stt.whisper_model_installed(settings, model):
-            return {"ok": True, **stt.install_status(settings), "installed": True,
-                    "message": ("Large 모델이 이미 설치돼 있어요." if model == "large"
-                                else "로컬 whisper.cpp 가 이미 설치돼 있어요.")}
+            stt._select_local_if_unset(settings)
+            status = stt.install_status(settings)
+            status.update({"status": "done", "stage": "done", "progress": 100, "model": model,
+                           "installed": True,
+                           "message": ("Large 모델이 이미 준비됐어요." if model == "large"
+                                       else "로컬 whisper.cpp 가 이미 준비됐어요.")})
+            return {"ok": True, **status}
         if model == "large":
             gpu = stt.scan_gpu()
             if not gpu.get("ok"):

@@ -12,6 +12,7 @@ import re
 import shutil
 import time
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 from ..core import checkpoints, ocr
@@ -58,10 +59,74 @@ SENSITIVE_FILE_NAMES = frozenset({
 SENSITIVE_FILE_SUFFIXES = (".pem", ".key", ".pfx", ".p12", ".jks", ".keystore", ".kdbx", ".ppk", ".p8")
 SENSITIVE_MSG = ("비밀번호·인증서·키 같은 민감한 파일/폴더({what})는 파일 도구로 읽거나 바꿀 수 없어요. "
                  "필요하면 탐색기에서 직접 열어 주세요.")
+APP_DATA_FOLDER_LABEL = "브로콜리 데이터 폴더"
+
+
+@lru_cache(maxsize=8)
+def _app_data_roots_cached(data_dir: str, base_dir: str, local: str) -> tuple[str, ...]:
+    raw_roots = [data_dir, base_dir]
+    if local:
+        raw_roots.append(os.path.join(local, "Broccoli"))
+    else:
+        raw_roots.append(str(Path.home() / ".broccoli"))
+    roots: list[str] = []
+    for raw in raw_roots:
+        if not raw:
+            continue
+        try:
+            norm = str(Path(raw).expanduser()).replace("\\", "/").rstrip("/").casefold()
+        except (OSError, ValueError):
+            continue
+        if norm:
+            roots.append(norm)
+    return tuple(dict.fromkeys(roots))
+
+
+def app_data_roots() -> tuple[str, ...]:
+    """v0.8.6: 브로콜리 자체 데이터 폴더(%LOCALAPPDATA%\\Broccoli·BROCCOLI_DATA_DIR) — 파일 도구 열람 차단."""
+    return _app_data_roots_cached(os.environ.get("BROCCOLI_DATA_DIR", "").strip(),
+                                  os.environ.get("BROCCOLI_BASE_DIR", "").strip(),
+                                  os.environ.get("LOCALAPPDATA", "").strip() if os.name == "nt" else "")
+
+
+def app_data_path_reason(path) -> str | None:
+    try:
+        norm = str(Path(path)).replace("\\", "/").rstrip("/").casefold()
+    except (OSError, ValueError):
+        return None
+    if not norm:
+        return None
+    for root in app_data_roots():
+        if norm == root or norm.startswith(root + "/"):
+            # v0.8.6: 스킬(skills/)은 에이전트가 읽도록 허용된 자료라 데이터 폴더 보호에서 뺀다.
+            if norm == root + "/skills" or norm.startswith(root + "/skills/"):
+                continue
+            return APP_DATA_FOLDER_LABEL
+    return None
+
+
+def ctx_data_dir_path(path: Path, ctx) -> bool:
+    """허용 폴더가 바뀐 경우(data_dir 포인터·BROCCOLI_DATA_DIR·테스트 tmp)에도 자체 데이터 폴더를 막는다."""
+    data_dir = getattr(getattr(ctx, "settings", None), "data_dir", None)
+    if not data_dir:
+        return False
+    try:
+        root = Path(str(data_dir)).resolve()
+        real = Path(path).resolve()
+    except (OSError, ValueError):
+        return False
+    # v0.8.6: 스킬 폴더(data_dir/skills)는 fs_read·fs_list 로 읽을 수 있어야 한다(도구 문서·템플릿).
+    skills_root = root / "skills"
+    if real == skills_root or skills_root in real.parents:
+        return False
+    return real == root or root in real.parents
 
 
 def sensitive_path_reason(path: Path) -> str | None:
     """민감한 폴더(.ssh·.aws …) 안이거나 민감한 파일(.env·*.pem·id_rsa …)이면 그 이름을 돌려준다."""
+    app_why = app_data_path_reason(path)
+    if app_why:
+        return app_why
     try:
         parts = [str(p) for p in Path(path).parts]
     except (OSError, ValueError):
@@ -191,6 +256,8 @@ def resolve_path(ctx: ToolContext, raw: str, *, must_exist: bool = False, write:
     reason = sensitive_path_reason(path)
     if reason:
         raise ToolError(SENSITIVE_MSG.format(what=reason), "policy")
+    if ctx_data_dir_path(path, ctx):
+        raise ToolError(SENSITIVE_MSG.format(what=APP_DATA_FOLDER_LABEL), "policy")
     if must_exist and not path.exists():
         raise ToolError(f"경로를 찾을 수 없어요: {path}")
     return path

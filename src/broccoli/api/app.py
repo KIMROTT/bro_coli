@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Query, Request
@@ -57,6 +58,9 @@ def _code_for_status(status_code: int) -> str:
 
 def create_app(settings: Settings) -> FastAPI:
     """FastAPI 앱을 만든다(테스트에서는 TestClient로, 실제 실행은 uvicorn으로)."""
+    # v0.8.6: Windows 레지스트리의 .js Content-Type 이 text/plain 이어도 브라우저가 JS 를 실행하도록 고정한다.
+    mimetypes.add_type("text/javascript", ".js", strict=True)
+    mimetypes.add_type("text/javascript", ".mjs", strict=True)
     migrate_legacy_db(settings.db_path)   # 옛 DB 이름이 남아 있으면 첫 요청 전에 안전하게 옮긴다
     @asynccontextmanager
     async def lifespan(_app: FastAPI):

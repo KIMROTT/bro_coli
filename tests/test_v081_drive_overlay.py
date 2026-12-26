@@ -87,8 +87,9 @@ def make_controller():
 
 def test_drive_tools_registered_and_count():
     names = [t.name for t in all_tools()]
-    assert len(names) == 42
-    for n in ("drive_screenshot", "drive_mouse", "drive_keys", "drive_type", "drive_wait"):
+    assert len(names) == 44
+    for n in ("drive_screenshot", "drive_mouse", "drive_keys", "drive_type", "drive_wait",
+              "drive_find", "drive_verify"):
         assert n in names and get_tool(n) is not None
 
 
@@ -291,7 +292,7 @@ def test_runner_available_tools_hide_drive_unless_drive_mode():
     plain = [t.name for t in runner.available_tools({"browser_enabled": True, "drive_mode": False})]
     assert not any(n.startswith("drive_") for n in plain)
     driven = [t.name for t in runner.available_tools({"browser_enabled": True, "drive_mode": True})]
-    assert sum(1 for n in driven if n.startswith("drive_")) == 5
+    assert sum(1 for n in driven if n.startswith("drive_")) == 7
 
 
 def test_drive_mode_event_marks_config_and_session(settings):

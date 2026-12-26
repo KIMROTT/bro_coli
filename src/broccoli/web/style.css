@@ -1615,6 +1615,32 @@ body.has-queue .goal-status { bottom: calc(100% + var(--queue-gap) + var(--queue
 .starter-card:hover { background: var(--fill-2); border-color: var(--accent); }
 .starter-card:active { transform: scale(0.99); }
 
+/* ══ v0.8.6 — 빈 홈 [새 대화 시작하기] 상자 · 음성 PC 조작 안내 ═══════════ */
+.empty-new-box {
+  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  min-height: 68px; padding: var(--sp-4) var(--sp-5); margin: 0 0 var(--sp-4);
+  border: 1px solid var(--hairline); border-radius: var(--r-md);
+  background: var(--bg-cell); color: var(--label); font: inherit; cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.empty-new-box:hover { background: var(--fill-2); border-color: var(--accent); }
+.empty-new-box:active { transform: scale(0.99); }
+.empty-new-title { font-size: var(--text-headline, 16px); font-weight: 700; }
+.empty-new-sub { font-size: var(--text-footnote, 12px); color: var(--label-2); }
+.chat-empty:not(.is-home) .empty-new-box { display: none; }
+.voice-guide {
+  width: 100%; margin: 0 0 var(--sp-4); padding: var(--sp-4);
+  border: 1px solid var(--hairline); border-radius: var(--r-md);
+  background: var(--bg-cell); text-align: left; font-size: var(--text-subhead, 14px); color: var(--label);
+}
+.voice-guide[hidden] { display: none; }
+.voice-guide-title { display: block; margin-bottom: var(--sp-2); font-size: var(--text-headline, 16px); }
+.voice-guide-steps { margin: 0 0 var(--sp-2); padding-left: 1.25em; line-height: 1.65; }
+.voice-guide-steps li + li { margin-top: 4px; }
+.voice-guide-foot { margin: 0 0 var(--sp-3); color: var(--label-2); line-height: 1.55; }
+.voice-guide-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.voice-guide-msg .bubble { text-align: left; }
+
 /* ══ v0.5.0 — Google Gemini 추천 배지 · 1분 시작 마법사 ═════════ */
 .provider-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; }
 .provider-badge {

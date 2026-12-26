@@ -33,7 +33,8 @@ from pathlib import Path
 from . import browser_session
 from .cdp import CDPClient, CDPError
 
-IDLE_SECONDS = 600
+# v0.8.6 M-5: CDP 포트 노출 시간을 줄인다(유휴 10분 → 2분). 브라우저는 다음 요청 때 다시 띄운다.
+IDLE_SECONDS = 120
 GRACEFUL_CLOSE_S = 5.0  # Browser.close 후 쿠키·프로필 flush를 기다리는 시간
 LAUNCH_TIMEOUT_S = 10.0
 LOAD_TIMEOUT_S = 15.0

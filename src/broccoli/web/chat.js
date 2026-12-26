@@ -31,6 +31,8 @@ window.BroccoliViews = window.BroccoliViews || {};
   /* v0.5.5: 모델 미설정 상태에서 보낸 문장 — 연결 마법사 완료 시 자동 전송한다. */
   var pendingConnectSend = false;
   var pendingConnectText = "";
+  /* v0.8.6: 빈 홈 화면에서 추천 카드를 누르면 새 대화를 만든 뒤 그 문장을 바로 보낸다. */
+  var pendingAutoSend = "";
 
   /* ── M3-11: 표시 개선(도구 이름·시각·비용) · 타이핑 지연(B8) ── */
   var TOOL_LABELS = {
@@ -183,32 +185,34 @@ window.BroccoliViews = window.BroccoliViews || {};
       '    <div class="starter-cards" role="group" aria-label="바로 시켜보기">',
       '      <p class="starter-head">바로 시켜보기</p>',
       '      <div class="starter-grid">',
-      '        <button type="button" class="starter-card" data-voice-highlight="1">음성으로 내 PC 조작하기</button>',
+      '        <button type="button" class="starter-card" data-voice-guide="1" data-voice-highlight="1">음성으로 내 PC 조작하기</button>',
       '        <button type="button" class="starter-card" data-prompt="다운로드 폴더 정리해 줘.">다운로드 폴더 정리해 줘</button>',
       '        <button type="button" class="starter-card" data-prompt="메일 초안 쓰고 보내 줘.">메일 초안 쓰고 보내 줘</button>',
       '        <button type="button" class="starter-card" data-prompt="브라우저로 로그인해서 처리해 줘.">브라우저로 로그인해서 처리해 줘</button>',
       '      </div>',
       '    </div>',
+      '    <div class="voice-guide" id="voice-guide" hidden></div>',
+      /* v0.8.6: 세션이 없는 빈 홈에서는 입력창·마이크 대신 이 버튼으로 실제 새 대화를 만든다. */
+      '    <button type="button" class="empty-new-box" id="empty-new-session">',
+      '      <span class="empty-new-title">새 대화 시작하기</span>',
+      '      <span class="empty-new-sub">누르면 새 대화가 열리고 입력창이 나타나요</span>',
+      '    </button>',
       '    <p class="stage-note" id="chat-setup-note" hidden></p>',
       '  </div>',
       '  <div class="messages" id="chat-messages" hidden></div>',
       '</div>'
     ].join("\n");
 
-    /* v0.8.2: 첫 카드 '음성으로 내 PC 조작하기' — 입력/전송 없이 마이크 버튼에 반짝 하이라이트만 */
-    root.querySelectorAll("[data-voice-highlight]").forEach(function (card) {
-      card.addEventListener("click", function () {
-        if (window.BroccoliVoice && window.BroccoliVoice.highlightMic) window.BroccoliVoice.highlightMic();
-      });
-    });
-    /* v0.5.0 '바로 시켜보기' 카드 — 클릭하면 입력창에 프롬프트를 채우고 포커스(전송은 사용자가 Enter로) */
+    /* v0.8.6: 빈 홈 추천 카드
+       - '음성으로 내 PC 조작하기' → 설정 방법과 설정 › 음성 · PTT 바로가기를 안내
+       - 나머지 카드 → 새 대화를 만들고 그 요청을 바로 보낸다 */
+    var newBox = root.querySelector("#empty-new-session");
+    if (newBox) newBox.addEventListener("click", startEmptySession);
+    var voiceCard = root.querySelector("[data-voice-guide]");
+    if (voiceCard) voiceCard.addEventListener("click", showEmptyVoiceGuide);
     root.querySelectorAll("[data-prompt]").forEach(function (card) {
       card.addEventListener("click", function () {
-        var input = $("composer-input");
-        if (!input) return;
-        input.value = card.getAttribute("data-prompt") || "";
-        updateComposer();
-        try { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } catch (err) { /* ignore */ }
+        startNewSessionWithPrompt(card.getAttribute("data-prompt") || "");
       });
     });
 
@@ -224,6 +228,14 @@ window.BroccoliViews = window.BroccoliViews || {};
     paintTools();
     updateComposer();
     if (currentSessionId) loadMessages(currentSessionId); else showEmpty();
+    /* v0.8.6: 추천 카드로 새 대화를 만든 직후라면 그 요청을 바로 보낸다. */
+    if (currentSessionId && pendingAutoSend) {
+      var queued = pendingAutoSend;
+      pendingAutoSend = "";
+      var inp = $("composer-input");
+      if (inp) { inp.value = queued; updateComposer(); }
+      setTimeout(function () { onSubmit(); }, 0);
+    }
   };
 
   function resetRun() {
@@ -487,11 +499,24 @@ window.BroccoliViews = window.BroccoliViews || {};
     updateComposer();
   }
 
+  /* v0.8.6: 빈 홈(세션 없음)에서는 하단 입력창·마이크를 숨기고 [새 대화 시작하기] 상자를 보여 준다. */
+  function syncComposerForEmpty() {
+    var view = (H().state && H().state.view) || "chat";
+    var homeEmpty = view === "chat" && !currentSessionId;
+    var comp = $("composer");
+    if (comp) comp.hidden = (view !== "chat") || homeEmpty;
+    var blur = document.querySelector(".composer-blur");
+    if (blur) blur.hidden = (view !== "chat") || homeEmpty;
+    var empty = $("chat-empty");
+    if (empty) empty.classList.toggle("is-home", !currentSessionId && view === "chat");
+  }
+
   function showEmpty() {
     var empty = $("chat-empty");
     if (empty) empty.style.display = "";
     var box = messagesBox();
     if (box) box.hidden = true;
+    syncComposerForEmpty();
   }
 
   function hideEmpty() {
@@ -499,6 +524,118 @@ window.BroccoliViews = window.BroccoliViews || {};
     if (empty) empty.style.display = "none";
     var box = messagesBox();
     if (box) box.hidden = false;
+    syncComposerForEmpty();
+  }
+
+  /* ── v0.8.6: 빈 홈 새 대화 상자 · 추천 카드 · 음성 PC 조작 안내 ───────── */
+  function startEmptySession() {
+    var H0 = H();
+    if (typeof H0.newSession === "function") {
+      return H0.newSession().then(function () {
+        setTimeout(function () {
+          var input = $("composer-input");
+          if (input && !input.hidden) { try { input.focus(); } catch (err) { /* ignore */ } }
+        }, 30);
+      }).catch(function () {
+        H0.toast("새 대화를 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
+      });
+    }
+    return H0.api("/api/sessions", { method: "POST", body: {} }).then(function (s) {
+      if (typeof H0.showView === "function") H0.showView("chat", s.id);
+      H0.loadSessions();
+    }).catch(function () {
+      H0.toast("새 대화를 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
+    });
+  }
+
+  function startNewSessionWithPrompt(text) {
+    var value = String(text || "").trim();
+    if (!value) return;
+    pendingAutoSend = value;
+    startEmptySession();
+  }
+
+  function openVoiceSettings() {
+    var H0 = H();
+    if (typeof H0.showView === "function") H0.showView("settings", null);
+    var tries = 0;
+    (function tryOpen() {
+      var view = document.getElementById("view");
+      var modal = view && view.querySelector("#settings-modal-root");
+      if (modal) {
+        if (window.BroccoliSettings && window.BroccoliSettings.openCategory) {
+          window.BroccoliSettings.openCategory("voice");
+        } else if (tries++ < 40) {
+          setTimeout(tryOpen, 80);
+        }
+        return;
+      }
+      if (tries++ < 40) setTimeout(tryOpen, 80);
+    })();
+  }
+
+  function voiceGuideStepsHtml() {
+    return [
+      '<strong class="voice-guide-title">음성으로 PC를 조작하는 방법</strong>',
+      '<ol class="voice-guide-steps">',
+      '  <li><b>음성 인식 엔진</b>: 설정 › 음성 · PTT에서 <b>로컬 Whisper</b> 또는 <b>OpenAI API</b> 중 하나를 고릅니다. 로컬 Whisper 모델이 있으면 [시작하기]로 바로 켤 수 있어요.</li>',
+      '  <li><b>마이크</b>: 같은 화면에서 마이크 장치를 고르고 [마이크 테스트]로 소리가 잘 들어오는지 확인합니다.</li>',
+      '  <li><b>전역 단축키</b>: [단축키 정하기]로 Ctrl+Space 같은 단축키를 정하고 <b>음성 제어(PTT)</b>를 켭니다.</li>',
+      '</ol>',
+      '<p class="voice-guide-foot">준비가 끝나면 단축키를 누르고 말해 보세요. 예: “유튜브 검색창에 빅헤드 검색해줘”</p>',
+      '<div class="voice-guide-actions"><button type="button" class="btn small primary" data-open-voice-settings>설정 › 음성 · PTT 열기</button></div>'
+    ].join("");
+  }
+
+  function bindVoiceGuideButtons(scope) {
+    if (!scope) return;
+    scope.querySelectorAll("[data-open-voice-settings]").forEach(function (btn) {
+      btn.addEventListener("click", openVoiceSettings);
+    });
+  }
+
+  function showEmptyVoiceGuide() {
+    var panel = $("voice-guide");
+    if (!panel) return;
+    panel.hidden = false;
+    panel.innerHTML = voiceGuideStepsHtml();
+    bindVoiceGuideButtons(panel);
+    try { panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (err) { /* ignore */ }
+  }
+
+  function appendVoiceGuideCard() {
+    var box = messagesBox();
+    if (!box) return;
+    hideEmpty();
+    var row = document.createElement("div");
+    row.className = "msg assistant voice-guide-msg";
+    row.innerHTML = '<div><div class="bubble">' + voiceGuideStepsHtml() + '</div></div>';
+    bindVoiceGuideButtons(row);
+    box.appendChild(row);
+    scrollToBottom();
+  }
+
+  function handleVoiceGuideSubmit(text) {
+    var ensure = currentSessionId ? Promise.resolve(currentSessionId) : H().api("/api/sessions", { method: "POST", body: {} }).then(function (s) {
+      currentSessionId = s.id;
+      H().state.sessionId = s.id;
+      history.replaceState(null, "", location.pathname + location.search + "#/chat/" + encodeURIComponent(s.id));
+      H().loadSessions();
+      return s.id;
+    });
+    ensure.then(function () {
+      var input = $("composer-input");
+      if (input) { input.value = ""; updateComposer(); }
+      appendBubble("user", text, null, [], new Date().toISOString());
+      appendVoiceGuideCard();
+    }).catch(function () {
+      H().toast("안내를 보여 주지 못했어요. 잠시 후 다시 시도해 주세요.");
+    });
+  }
+
+  function wantsVoiceGuide(text) {
+    var t = String(text || "");
+    return /음성(?:으로)?\s*(?:내\s*)?(?:pc|컴퓨터|피시)\s*(?:를|를\s*)?(?:조작|제어|다뤄|사용)/i.test(t);
   }
 
   /* ── 메시지·노트·칩 ────────────────────────────────────── */
@@ -2167,7 +2304,7 @@ window.BroccoliViews = window.BroccoliViews || {};
         .then(function () {
           card.remove();
           appendBubble("user", answer);
-          addChip("답변을 보냈어요", "ok", "check");
+          /* v0.8.6: 답변 직후 '✓ 답변을 보냈어요' 칩은 어색하고 중복이라 표시하지 않는다(말풍선으로 충분). */
           setBusy(true);
           attachRun(runId, run.lastId);
         })
@@ -3619,6 +3756,12 @@ window.BroccoliViews = window.BroccoliViews || {};
       return;
     }
     pendingConnectText = text;
+    /* v0.8.6: "음성으로 PC 조작하고 싶어" 처럼 물으면 AI 호출 없이 설정 방법과 바로가기를 안내한다. */
+    if (!pending.length && wantsVoiceGuide(text)) {
+      pendingConnectText = "";
+      handleVoiceGuideSubmit(text);
+      return;
+    }
     /* v0.5.5 (2위): 모델 미설정 상태에서 보내면 에러 대신 연결 마법사를 띄우고,
        연결을 마치면 방금 입력한 문장을 자동 전송한다. (입력창 내용은 그대로 둔다) */
     if (!hasModel()) {

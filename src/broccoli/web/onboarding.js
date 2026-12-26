@@ -7,7 +7,8 @@
 (function () {
   "use strict";
 
-  var ob = { step: 1, manual: false, providers: [], provider: "gemini", models: [], model: "", busy: false, test: null, error: "" };
+  var ob = { step: 1, manual: false, providers: [], provider: "gemini", models: [], model: "", busy: false, test: null, error: "",
+             voice: {}, voiceEngine: "", hotkey: "" };
 
   function H() { return window.Broccoli; }
   function ph(name) { return window.phIcon ? window.phIcon(name) : ""; }
@@ -55,6 +56,7 @@
     if (!r) return;
     r.hidden = false;
     ob.step = 1; ob.manual = false; ob.models = []; ob.model = ""; ob.busy = false; ob.test = null; ob.error = "";
+    ob.voice = {}; ob.voiceEngine = ""; ob.hotkey = "";
     var state = H().state || {};
     initProviders(state.settings || {});
     paint();
@@ -146,7 +148,9 @@
       manual: false,
       mode: "free",
       onDone: function () {
-        return finish({}, "연결을 마쳤어요. 콜리에게 물어보세요.");
+        /* v0.8.6: AI 연결 뒤 음성 제어·음성 엔진 선택 단계를 거쳐 시작한다. */
+        enterVoiceStep();
+        return null;
       },
       onCancel: function () { open(); }
     });
@@ -172,9 +176,16 @@
     var btn = document.getElementById("onb-next");
     var back = document.getElementById("onb-back");
     if (!btn) return;
+    if (ob.step === "voice") {
+      btn.hidden = false;
+      setNextLabel(btn, "시작하기");
+      btn.disabled = !!ob.busy;
+      if (back) { back.hidden = false; back.textContent = "이전"; }
+      return;
+    }
     if (ob.step === 2) {
       btn.hidden = false;
-      setNextLabel(btn, ob.busy ? "확인 중…" : "시작하기");
+      setNextLabel(btn, ob.busy ? "확인 중…" : "다음");
       btn.disabled = ob.busy;
       if (back) { back.hidden = false; back.textContent = "이전"; }
       return;
@@ -208,12 +219,18 @@
     if (skipBtn) skipBtn.addEventListener("click", skip);
     var backBtn = r.querySelector("#onb-back");
     if (backBtn) backBtn.addEventListener("click", function () {
-      if (ob.step === 2) { ob.step = 1; ob.manual = true; ob.error = ""; paint(); }
+      if (ob.step === "voice") {
+        ob.error = "";
+        if (ob.manual) { ob.step = 2; } else { ob.step = 1; ob.manual = false; }
+        paint();
+      }
+      else if (ob.step === 2) { ob.step = 1; ob.manual = true; ob.error = ""; paint(); }
       else if (ob.manual) { ob.manual = false; ob.error = ""; paint(); }
     });
     var nextBtn = r.querySelector("#onb-next");
     if (nextBtn) nextBtn.addEventListener("click", next);
-    if (ob.step === 2) stepDone(); else stepStart();
+    if (ob.step === "voice") stepVoice();
+    else if (ob.step === 2) stepDone(); else stepStart();
     syncNextState();
   }
 
@@ -332,6 +349,149 @@
       '</ul>';
   }
 
+  /* ── v0.8.6: 음성 제어(PTT)·음성 인식 엔진 선택 단계 ───────────── */
+  function enterVoiceStep() {
+    ob.step = "voice";
+    ob.error = "";
+    ob.busy = false;
+    ob.voice = ob.voice || {};
+    paint();
+    H().api("/api/voice/status").then(function (st) {
+      ob.voice = { info: st || {} };
+      if (!ob.voiceEngine) {
+        var info = ob.voice.info || {};
+        var localInstalled = !!(info.local_installed || info.small_installed || info.large_installed);
+        if (info.stt_backend === "local" && localInstalled) ob.voiceEngine = "local";
+        else if (info.stt_backend === "openai" && info.openai_ready) ob.voiceEngine = "openai";
+        else if (info.openai_ready) ob.voiceEngine = "openai";
+        else if (localInstalled) ob.voiceEngine = "local";
+        else ob.voiceEngine = "skip";
+      }
+      if (ob.step === "voice") paint();
+    }).catch(function () {
+      ob.voice = { info: {} };
+      if (!ob.voiceEngine) ob.voiceEngine = "skip";
+      if (ob.step === "voice") paint();
+    });
+  }
+
+  function voiceComboFromEvent(e) {
+    var mods = [];
+    if (e.ctrlKey) mods.push("ctrl");
+    if (e.shiftKey) mods.push("shift");
+    if (e.altKey) mods.push("alt");
+    if (e.metaKey) mods.push("win");
+    var k = String(e.key || "");
+    if (["Control", "Shift", "Alt", "Meta", "Escape"].indexOf(k) >= 0) return "";
+    if (k === " ") k = "space";
+    else if (k.indexOf("Arrow") === 0) k = k.slice(5).toLowerCase();
+    else k = k.toLowerCase();
+    mods.push(k);
+    return mods.join("+");
+  }
+
+  function bindVoiceHotkeyBox() {
+    var box = document.getElementById("onb-hotkey-box");
+    var msg = document.getElementById("onb-hotkey-msg");
+    if (!box) return;
+    function showMsg(text, ok) {
+      if (!msg) return;
+      msg.textContent = text || "단축키를 누르는 동안만 마이크를 듣고, 떼면 명령을 실행해요.";
+      msg.className = "field-hint" + (ok ? " ok-text" : "");
+    }
+    box.addEventListener("keydown", function (e) {
+      if (e.key === "Tab") return;
+      e.preventDefault();
+      e.stopPropagation();
+      var raw = voiceComboFromEvent(e);
+      if (!raw) return;
+      H().api("/api/voice/hotkey/validate", { method: "POST", body: { hotkey: raw } }).then(function (res) {
+        if (res && res.ok) {
+          ob.hotkey = res.hotkey;
+          box.textContent = res.display || res.hotkey;
+          box.classList.add("is-recording");
+          showMsg("쓸 수 있는 단축키예요: " + (res.display || res.hotkey), true);
+        } else {
+          ob.hotkey = "";
+          box.classList.remove("is-recording");
+          showMsg((res && res.message) || "쓸 수 없는 단축키예요.", false);
+        }
+      }).catch(function () { showMsg("단축키를 확인하지 못했어요.", false); });
+    });
+    box.addEventListener("click", function () {
+      box.textContent = "지금 원하는 단축키를 눌러 주세요";
+      try { box.focus(); } catch (err) { /* ignore */ }
+    });
+    var clearBtn = document.getElementById("onb-hotkey-clear");
+    if (clearBtn) clearBtn.addEventListener("click", function () {
+      ob.hotkey = "";
+      box.classList.remove("is-recording");
+      box.textContent = "박스를 클릭한 뒤 원하는 단축키를 누르세요 (예: Ctrl+Space)";
+      showMsg("", true);
+    });
+  }
+
+  function stepVoice() {
+    title("음성 제어 · 음성 인식");
+    var info = (ob.voice && ob.voice.info) || {};
+    var loaded = !!(ob.voice && ob.voice.info);
+    var localOk = !!(info.small_installed || info.large_installed || info.local_installed);
+    var openaiOk = !!info.openai_ready;
+    var eng = ob.voiceEngine || "skip";
+    var localHint = localOk
+      ? "이 PC에서 무료로 동작해요. 설치가 이미 준비돼 있어요."
+      : "아직 설치 전이에요. 시작한 뒤 설정 › 음성 · PTT에서 설치할 수 있어요.";
+    var openaiHint = openaiOk
+      ? "저장된 OpenAI API 키를 사용해요."
+      : "OpenAI API 키가 있어야 쓸 수 있어요.";
+    document.getElementById("onb-body").innerHTML =
+      '<p class="modal-sub">단축키를 누르고 말해서 컴퓨터를 제어할 수 있어요. 지금 정하지 않아도 설정 › 음성 · PTT에서 언제든 바꿀 수 있어요.</p>' +
+      '<div class="panel">' +
+      '  <div class="field"><label>음성 인식 엔진</label>' +
+      '    <label class="card-check"><input type="radio" name="onb-voice-engine" value="local"' + (eng === "local" ? " checked" : "") + (loaded && !localOk ? " disabled" : "") + ' /> <span><strong>로컬 Whisper</strong> <span class="field-soft">' + H().esc(loaded ? localHint : "확인 중…") + '</span></span></label>' +
+      '    <label class="card-check"><input type="radio" name="onb-voice-engine" value="openai"' + (eng === "openai" ? " checked" : "") + (loaded && !openaiOk ? " disabled" : "") + ' /> <span><strong>OpenAI API</strong> <span class="field-soft">' + H().esc(loaded ? openaiHint : "확인 중…") + '</span></span></label>' +
+      '    <label class="card-check"><input type="radio" name="onb-voice-engine" value="skip"' + (eng === "skip" ? " checked" : "") + ' /> <span><strong>나중에 정할게요</strong> <span class="field-soft">설정에서 언제든 고를 수 있어요.</span></span></label>' +
+      '  </div>' +
+      '  <div class="field"><label for="onb-hotkey-box">전역 단축키 (PTT)</label>' +
+      '    <div class="voice-hotkey-capture" id="onb-hotkey-box" tabindex="0" role="button">' + (ob.hotkey ? H().esc(ob.hotkey) : "박스를 클릭한 뒤 원하는 단축키를 누르세요 (예: Ctrl+Space)") + '</div>' +
+      '    <p class="field-hint" id="onb-hotkey-msg">단축키를 누르는 동안만 마이크를 듣고, 떼면 명령을 실행해요.</p>' +
+      '    <button class="btn small" type="button" id="onb-hotkey-clear">단축키 비우기</button>' +
+      '  </div>' +
+      '  <label class="card-check"><input type="checkbox" id="onb-voice-enable" /> <span><strong>지금 바로 음성 제어(PTT) 켜기</strong> <span class="field-soft">단축키를 정한 경우에만 켜져요.</span></span></label>' +
+      '</div>';
+    document.querySelectorAll('input[name="onb-voice-engine"]').forEach(function (r) {
+      r.addEventListener("change", function () { ob.voiceEngine = r.value; });
+    });
+    bindVoiceHotkeyBox();
+  }
+
+  function saveVoiceStep() {
+    var info = (ob.voice && ob.voice.info) || {};
+    var eng = ob.voiceEngine || "skip";
+    var body = {};
+    if (eng === "local" && (info.small_installed || info.large_installed || info.local_installed)) {
+      body.stt_backend = "local";
+      if (info.local_model) body.local_model = info.local_model;
+    } else if (eng === "openai" && info.openai_ready) {
+      body.stt_backend = "openai";
+    }
+    if (ob.hotkey) body.hotkey = ob.hotkey;
+    var enableEl = document.getElementById("onb-voice-enable");
+    if (enableEl && enableEl.checked) {
+      if (!ob.hotkey) {
+        H().toast("음성 제어를 켜려면 전역 단축키를 먼저 정해 주세요.");
+      } else {
+        body.enabled = true;
+        body.mode = "ptt";
+      }
+    }
+    if (!Object.keys(body).length) return Promise.resolve();
+    return H().api("/api/voice/config", { method: "PUT", body: body }).catch(function (err) {
+      H().toast((err && err.message) || "음성 설정을 저장하지 못했어요. 설정 › 음성 · PTT에서 다시 정해 주세요.");
+      return null;
+    });
+  }
+
   function manualNext() {
     var def = currentProvider();
     var keyInput = document.getElementById("onb-key");
@@ -405,18 +565,26 @@
 
   function next() {
     if (ob.busy) return;
-    if (ob.step === 2) {
+    if (ob.step === "voice") {
       var btn = document.getElementById("onb-next");
-      if (btn) btn.disabled = true;
-      var goFinish = function () {
-        finish({}, "시작할 준비가 됐어요. 콜리에게 물어보세요.").catch(function (err) {
-          if (btn) { btn.disabled = false; setNextLabel(btn, "시작하기"); }
-          H().toast(err.message);
-        });
-      };
-      /* v0.6.0 파트 B: [시작하기] → [완료] 스왑(200ms) 뒤 진행. 모션 축소 시 즉시. */
-      if (Vault().setButtonState) Vault().setButtonState(btn, "완료").then(goFinish);
-      else goFinish();
+      ob.busy = true;
+      syncNextState();
+      saveVoiceStep().then(function () {
+        ob.busy = false;
+        var goFinish = function () {
+          finish({}, "시작할 준비가 됐어요. 콜리에게 물어보세요.").catch(function (err) {
+            if (btn) { btn.disabled = false; setNextLabel(btn, "시작하기"); }
+            H().toast(err.message);
+          });
+        };
+        if (Vault().setButtonState) Vault().setButtonState(btn, "완료").then(goFinish);
+        else goFinish();
+      });
+      return;
+    }
+    if (ob.step === 2) {
+      /* v0.8.6: AI 연결을 마쳐도 바로 끝내지 않고 음성 제어·엔진 선택 단계를 거친다. */
+      enterVoiceStep();
       return;
     }
     if (!ob.manual) { startGoogle(); return; }

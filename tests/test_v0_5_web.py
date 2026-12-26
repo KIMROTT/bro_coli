@@ -31,11 +31,13 @@ def test_chat_empty_has_four_starter_cards_without_emoji(client):
     assert 'data-prompt="다운로드 폴더 정리해 줘."' in chat
     assert 'data-prompt="메일 초안 쓰고 보내 줘."' in chat
     assert 'data-prompt="브라우저로 로그인해서 처리해 줘."' in chat
-    # 클릭 → 입력창에 채우고 포커스(자동 전송 아님, 확정 D1)
+    # v0.8.6: 카드 클릭 → 새 대화를 만든 뒤 그 문장을 바로 실행한다(빈 홈 세션 유실 방지)
     click_block = chat[chat.index('root.querySelectorAll("[data-prompt]")'):chat.index('resetRun();', chat.index('root.querySelectorAll("[data-prompt]")'))]
-    assert 'input.value = card.getAttribute("data-prompt")' in click_block
-    assert "input.focus()" in click_block
-    assert "onSubmit()" not in click_block
+    assert 'startNewSessionWithPrompt(card.getAttribute("data-prompt") || "")' in click_block
+    assert "pendingAutoSend = value" in chat and "onSubmit();" in chat
+    # 빈 홈(세션 0개)에는 하단 입력창 대신 [새 대화 시작하기] 상자를 보여 준다
+    assert "empty-new-session" in chat and "새 대화 시작하기" in chat
+    assert 'data-open-voice-settings' in chat and "설정 › 음성 · PTT 열기" in chat
     # 카드 라벨 4개에는 이모지·이모티콘이 없다(글자·괄호·점만)
     for label in STARTER_LABELS:
         assert re.fullmatch(r"[가-힣A-Za-z0-9().\s]+", label), label

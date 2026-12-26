@@ -42,6 +42,10 @@ if IS_WINDOWS:
     user32.SendInput.restype = wintypes.UINT
     user32.GetForegroundWindow.restype = wintypes.HWND
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
@@ -102,6 +106,29 @@ def foreground_process_name() -> str:
             kernel32.CloseHandle(handle)
     except Exception:  # noqa: BLE001
         return ""
+
+
+def foreground_window_title() -> str:
+    """앞 창의 제목(탭 제목 포함). 못 구하면 빈 문자열."""
+    if not IS_WINDOWS:
+        return ""
+    try:
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        n = int(user32.GetWindowTextLengthW(hwnd) or 0)
+        if n <= 0:
+            return ""
+        buf = ctypes.create_unicode_buffer(n + 2)
+        user32.GetWindowTextW(hwnd, buf, n + 1)
+        return str(buf.value or "").strip()[:300]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def foreground_info() -> dict:
+    """앞 창 정보 — {process, title}. Drive 가 실제 열린 화면을 검증할 때 쓴다."""
+    return {"process": foreground_process_name(), "title": foreground_window_title()}
 
 
 def foreground_kind(process_name: str | None = None) -> str:
@@ -276,7 +303,8 @@ def mouse_drag(x1: int, y1: int, x2: int, y2: int, button: str = "left", steps: 
 
 
 __all__ = [
-    "IS_WINDOWS", "BROWSER_EXES", "KEY_DELAY_S", "foreground_process_name", "foreground_kind",
+    "IS_WINDOWS", "BROWSER_EXES", "KEY_DELAY_S", "foreground_process_name", "foreground_window_title",
+    "foreground_info", "foreground_kind",
     "send_keys", "send_vk", "type_text", "screen_rect", "cursor_pos", "foreground_rect",
     "mouse_move", "mouse_click", "mouse_wheel", "mouse_drag",
 ]

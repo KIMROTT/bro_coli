@@ -190,6 +190,8 @@
     return H().api("/api/voice/status").then(function (st) {
       S.status = st;
       paint(first);
+      /* v0.8.6: 모달이 열려 있으면 설치 상태를 다시 그려 이미 준비된 모델에 [시작하기]를 바로 보여 준다. */
+      if (byId("voice-setup-modal")) paintSetupInstall(st.install || {});
       return st;
     }).catch(function () {
       var line = byId("voice-status-line");
@@ -706,6 +708,8 @@
       S.gpuScan = res || { ok: false, message: "NVIDIA 그래픽 카드(CUDA)를 찾지 못했어요. Small 모델을 사용해 주세요." };
       paintGpuState("voice");
       paintGpuState("setup");
+      /* v0.8.6: GPU 스캔 뒤에도 이미 설치된 Whisper 파일을 다시 확인해 불필요한 재설치를 막는다. */
+      loadStatus(false);
       if (S.gpuScan && S.gpuScan.ok) toast(S.gpuScan.message || "NVIDIA 그래픽 카드(CUDA)를 찾았어요.");
       else toast((S.gpuScan && S.gpuScan.message) || "NVIDIA 그래픽 카드(CUDA)를 찾지 못했어요.");
     }).catch(function (err) {
@@ -817,7 +821,8 @@
     inst = inst || {};
     var model = currentSetupModel();
     var st = S.status || {};
-    var installed = model === "large" ? !!st.large_installed : !!st.small_installed;
+    var installed = model === "large" ? !!(st.large_installed || inst.large_installed)
+                                      : !!(st.small_installed || inst.small_installed);
     var prog = byId("setup-progress");
     var fill = byId("setup-fill");
     var msg = byId("setup-msg");
@@ -836,6 +841,13 @@
       btn.hidden = !!installed;
       btn.disabled = downloading || (model === "large" && !(S.gpuScan && S.gpuScan.ok));
       btn.textContent = model === "large" ? "Large 모델 설치" : "Small 모델 설치";
+    }
+    /* v0.8.6: 선택한 모델이 준비돼 있으면 오른쪽 아래에 메인 강조 [시작하기]를 보여 준다. */
+    var startBtn = byId("setup-start");
+    if (startBtn) {
+      startBtn.hidden = !installed;
+      startBtn.disabled = downloading && !installed;
+      startBtn.textContent = "시작하기";
     }
     var gpuBox = byId("setup-gpu-box");
     if (gpuBox) gpuBox.hidden = model !== "large";
@@ -874,6 +886,7 @@
       '  <p class="field-hint" id="setup-msg"></p>',
       '  <div class="goal-actions">',
       '    <button class="btn ghost" type="button" id="setup-later">나중에</button>',
+      '    <button class="btn primary" type="button" id="setup-start" hidden>시작하기</button>',
       '    <button class="btn primary" type="button" id="setup-install">Small 모델 설치</button>',
       '  </div>',
       '</div>'
@@ -902,10 +915,32 @@
     });
     var later = byId("setup-later");
     if (later) later.addEventListener("click", closeVoiceSetupModal);
+    var startBtn = byId("setup-start");
+    if (startBtn) startBtn.addEventListener("click", onSetupStart);
     wrap.addEventListener("mousedown", function (e) {
       if (e.target === wrap) closeVoiceSetupModal();
     });
     paintSetupInstall((S.status && S.status.install) || {});
+    /* v0.8.6: 모달을 열 때 최신 설치 상태를 다시 확인한다(이미 준비된 모델은 바로 [시작하기]). */
+    loadStatus(false);
+  }
+
+  /* v0.8.6: [시작하기] — 선택한 로컬 모델을 음성 엔진으로 활성화하고 모달을 닫는다. */
+  function onSetupStart() {
+    var btn = byId("setup-start");
+    var model = currentSetupModel();
+    if (btn) btn.disabled = true;
+    H().api("/api/voice/config", { method: "PUT", body: { stt_backend: "local", local_model: model } }).then(function (res) {
+      if (res && res.status) S.status = res.status;
+      closeVoiceSetupModal();
+      toast((model === "large" ? "Large 모델" : "Small 모델") + "로 음성 인식을 켰어요. 이제 단축키를 누르고 말해 보세요.");
+      paint(false);
+      refreshMicStatus();
+    }).catch(function (err) {
+      if (btn) btn.disabled = false;
+      toast((err && err.message) || "음성 인식을 켜지 못했어요. 잠시 후 다시 시도해 주세요.");
+      loadStatus(false);
+    });
   }
 
   // ── v0.8.2: PC 마이크 선택 · 레벨 테스트 · 직접 들어보기 ──

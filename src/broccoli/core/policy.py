@@ -21,7 +21,7 @@ READ_TOOLS = frozenset({"fs_list", "fs_read", "fs_search", "fs_disk_usage", "fs_
                         "fs_plan_organize", "system_info",
                         "web_search", "fetch_url", "kb_search", "session_search",
                         "browser_open", "browser_read", "browser_screenshot", "browser_close",
-                        "drive_screenshot", "drive_wait",
+                        "drive_screenshot", "drive_wait", "drive_verify",
                         "hwpx_read", "hwpx_check",
                         "tool_load", "skill_search"})
 WRITE_TOOLS = frozenset({"fs_write", "fs_mkdir", "fs_move", "fs_batch_move",
@@ -48,9 +48,10 @@ HWPX_READ_TOOLS = frozenset({"hwpx_read", "hwpx_check"})
 HWPX_WRITE_TOOLS = frozenset({"hwpx_fill", "hwpx_create", "hwpx_convert", "hwpx_expense", "hwpx_expense_batch"})
 HWPX_ALL_TOOLS = HWPX_READ_TOOLS | HWPX_WRITE_TOOLS
 SHELL_TOOLS = frozenset({"shell_exec"})
-# v0.8.1 화면 조작(Drive) — 화면 캡처·대기는 읽기, 실제 조작 3종은 Drive 실행에서만 자동 허용
-DRIVE_READ_TOOLS = frozenset({"drive_screenshot", "drive_wait"})
-DRIVE_ACTION_TOOLS = frozenset({"drive_mouse", "drive_keys", "drive_type"})
+# v0.8.1 화면 조작(Drive) — 화면 캡처·대기는 읽기, 실제 조작은 Drive 실행에서만 자동 허용
+DRIVE_READ_TOOLS = frozenset({"drive_screenshot", "drive_wait", "drive_verify"})
+# v0.8.6: drive_find 는 click=true 로 누를 수 있으므로 조작 도구와 같은 등급으로 다룬다.
+DRIVE_ACTION_TOOLS = frozenset({"drive_mouse", "drive_keys", "drive_type", "drive_find"})
 DRIVE_ALL_TOOLS = DRIVE_READ_TOOLS | DRIVE_ACTION_TOOLS
 
 APPROVAL_MODES = ("smart", "ask", "yolo", "readonly")
@@ -451,6 +452,8 @@ def shell_command_prefix(command: str, *, allow_file_read: bool = False) -> str 
     연결·리다이렉트·쓰기 조각이 있으면 None (M3-6 B).
     allow_file_read=True(v0.6.2 S1): 경로 안전 검사를 통과한 파일 읽기 cmdlet 도 읽기 전용으로 본다.
     """
+    if shell_auto_denied(command):
+        return None  # v0.8.6 M-1: 클립보드·환경변수·명령줄 조회는 읽기 전용 자동 허용 대상이 아니다
     segments = _shell_segments(command)
     if not segments:
         return None
@@ -706,9 +709,38 @@ _SHELL_HUMAN_ONLY = (
     r"\b(del|erase|rd|rmdir|remove-item|ri|rm)\b",
     r"\b(curl|wget|invoke-webrequest|invoke-restmethod|scp|sftp|ftp|bitsadmin)\b",
     r"\b(reg|set-itemproperty|new-itemproperty|remove-itemproperty|schtasks|sc|netsh|powercfg|bcdedit|diskpart|setx)\b",
+    r"\b(certutil|mshta|rundll32|regsvr32|start-process|wevtutil|fsutil|wmic|installutil|msiexec)\b",
+    r"\bnet\s+(?:user|localgroup)\b.*(?:\/add|\/delete|\/active|\/domain|\/del)\b",
+    r"\bnet\s+(?:user|localgroup)\s+\S+\s+\S+\s+\/add\b",
     r"\bwmic\b.*\bcall\s+create\b",
     r"\bgit\s+push\b", r"\bgit\s+reset\s+--hard\b", r"\bgit\s+clean\b.*\s-[a-z]*f",
 )
+
+# v0.8.6 M-1: smart/yolo 자동 허용 목록에서 뺄 민감 조회(클립보드·환경변수·다른 프로세스 명령줄).
+_SHELL_AUTO_DENY = (
+    (r"\bget-clipboard\b", "Get-Clipboard"),
+    (r"(?:^|[|;&]\s*)gcb(?:\s|$)", "gcb"),
+    (r"\benv:", "Env:"),
+    (r"\bget-childitem\b[^|;&]*\benv\b", "Get-ChildItem Env:"),
+    (r"(?:^|[|;&]\s*)gci\b[^|;&]*\benv\b", "gci Env:"),
+    (r"(?:^|[|;&]\s*)dir\b[^|;&]*\benv:", "dir Env:"),
+    (r"\bwin32_process\b", "Win32_Process"),
+    (r"\bcommandline\b", "CommandLine"),
+)
+
+
+def shell_auto_denied(command: str) -> str | None:
+    """클립보드·환경변수·프로세스 명령줄처럼 smart 자동 허용하면 안 되는 조회면 그 이름을 돌려준다."""
+    cmd = " ".join(str(command or "").strip().lower().split())
+    if not cmd:
+        return None
+    for pat, label in _SHELL_AUTO_DENY:
+        try:
+            if re.search(pat, cmd):
+                return label
+        except re.error:
+            continue
+    return None
 
 
 def shell_human_only(command: str) -> bool:
@@ -731,7 +763,7 @@ def shell_human_only(command: str) -> bool:
 # v0.6.2 S2: 브라우저 열기·웹 검색도 외부로 데이터를 실어 나르는 통로가 될 수 있어 함께 검사한다.
 EXFIL_GATED_TOOLS = frozenset({"http_request", "fetch_url", "browser_open", "web_search"})
 UNTRUSTED_SOURCE_TOOLS = frozenset({"fetch_url", "web_search", "browser_open", "browser_read",
-                                     "browser_screenshot", "http_request"})
+                                     "browser_screenshot", "http_request", "drive_screenshot"})
 _KEYISH_PARAM_RE = re.compile(
     r"(?i)^(?:api[_-]?key|apikey|key|appid|app_id|token|access[_-]?token|auth|client[_-]?id|"
     r"client[_-]?secret|secret|signature|sig)$")
@@ -837,6 +869,8 @@ def smart_judge_eligible(tool: str, args: dict | None, verdict: str | None = Non
     if tool in WRITE_TOOLS:
         return False  # v0.5.5: 새로 쓰기·이동·한글 문서 쓰기는 보조 판정 없이 사람이 먼저 확인한다
     if tool in SHELL_TOOLS and shell_human_only(str((args or {}).get("command") or "")):
+        return False
+    if tool in SHELL_TOOLS and shell_auto_denied(str((args or {}).get("command") or "")):
         return False
     return True
 
@@ -950,10 +984,14 @@ def _check_base(tool: str, args: dict | None, *, mode: str = "approve",
             prefixes = DEFAULT_SHELL_PREFIXES if shell_prefixes is None else shell_prefixes
             paths_ok = _shell_paths_within_allowed(cmd, args.get("cwd"), allowed_folders)
             file_read_ok = _shell_file_read_safe(cmd)
-            if paths_ok and _shell_prefix_allowed(cmd, prefixes):
+            auto_blocked = shell_auto_denied(cmd)
+            if paths_ok and not auto_blocked and _shell_prefix_allowed(cmd, prefixes):
                 return VERDICT_ALLOW, "허용된 명령 접두어(승인 불필요)"
-            if paths_ok and shell_command_prefix(cmd, allow_file_read=file_read_ok):
+            if paths_ok and not auto_blocked and shell_command_prefix(cmd, allow_file_read=file_read_ok):
                 return VERDICT_ALLOW, "읽기 전용 명령(파이프 체인·cmd 조회 포함)"
+            if auto_blocked:
+                return (VERDICT_APPROVAL,
+                        "클립보드·환경변수·다른 프로그램의 명령줄을 읽는 명령은 승인이 필요해요.")
             if mode == "smart":
                 if not paths_ok:
                     return VERDICT_APPROVAL, "허용 폴더 밖 경로를 읽는 명령은 승인이 필요해요."
@@ -1268,13 +1306,14 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
     if tool in DRIVE_ALL_TOOLS and not drive_enabled:
         return VERDICT_DENY, "설정에서 화면 조작이 꺼져 있어요. 설정 › 음성에서 켤 수 있어요."
     if tool in DRIVE_ACTION_TOOLS:
-        if drive:
-            return VERDICT_ALLOW, "음성 명령 화면 조작이에요(스크린샷 직후 1회·사용자 입력 시 정지·Esc 2회 정지)."
+        # v0.8.6 M-2: 읽기 전용 모드는 Drive 실행에서도 먼저 막는다(예전에는 drive=True 가 앞에 있어 무시됨).
         if mode == "readonly":
             return VERDICT_DENY, "읽기 전용 모드에서는 다른 앱 화면을 조작할 수 없어요."
+        if drive:
+            return VERDICT_ALLOW, "음성 명령 화면 조작이에요(스크린샷 직후 1회·사용자 입력 시 정지·Esc 2회 정지)."
         return VERDICT_APPROVAL, "다른 앱 화면을 조작하려면 승인이 필요해요."
     if tool in DRIVE_READ_TOOLS and mode == "readonly":
-        pass  # drive_screenshot·wait 는 읽기 도구라 읽기 전용에서도 허용
+        pass  # drive_screenshot·wait·verify 는 읽기 도구라 읽기 전용에서도 허용
     if tool in BROWSER_ALL_TOOLS and not browser_enabled:
         return VERDICT_DENY, "설정에서 PC 브라우저 도우미가 꺼져 있어요. 설정 › 브라우저에서 켤 수 있어요."
     if tool in BROWSER_TOOLS:
@@ -1347,7 +1386,7 @@ __all__ = [
     "session_scope", "session_scope_broad", "session_scope_label", "login_scope", "remember_session_allow", "session_allow_for", "forget_login_scopes_except", "clear_session_allow",
     "risk_category", "risk_category_label",
     "deny_match", "persistent_scope", "protected_spec", "is_protected",
-    "HARD_DENY_PATTERNS", "hard_deny_reason", "shell_human_only", "smart_judge_eligible",
+    "HARD_DENY_PATTERNS", "hard_deny_reason", "shell_human_only", "shell_auto_denied", "smart_judge_eligible",
     "normalize_mode", "DEFAULT_APPROVAL_MODE", "write_in_allowed_folders", "SMART_AUTO_WRITE_TOOLS",
     "MCP_TOOL_GRADES", "register_mcp_tool", "clear_mcp_tools",
     "EXFIL_GATED_TOOLS", "UNTRUSTED_SOURCE_TOOLS", "outbound_exfil_reason", "untrusted_read_taint",
