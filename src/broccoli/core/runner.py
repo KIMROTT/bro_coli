@@ -91,6 +91,32 @@ def execute_run_safe(settings: Settings, run_id: str) -> None:
                 repo.add_event(conn, run_id, "done", {"status": "failed"})
         finally:
             conn.close()
+    finally:
+        # v0.9.0: 실행이 어떤 식으로 끝나도(완료·취소·예외) 여기서 점유·말풍선·잡 상태를 정리한다.
+        # 정리의 주인을 follow_run(감시자)에서 실행기로 옮겨, 감시자가 먼저 빠져도 상태가 남지 않게 한다.
+        status, message = "", ""
+        try:
+            conn = connect(settings.db_path)
+            try:
+                run = repo.get_run(conn, run_id)
+                status = str((run or {}).get("status") or "")
+                if status in repo.TERMINAL_RUN_STATUSES:
+                    row = conn.execute(
+                        "SELECT content FROM messages WHERE run_id = ? AND role = 'assistant' ORDER BY rowid DESC LIMIT 1",
+                        (run_id,),
+                    ).fetchone()
+                    if row is not None and row["content"]:
+                        message = " ".join(str(row["content"]).split())[:160]
+            finally:
+                conn.close()
+        except Exception:  # noqa: BLE001
+            status, message = "", ""
+        if status in repo.TERMINAL_RUN_STATUSES:
+            try:
+                from . import voice as _voice
+                _voice.on_run_terminal(settings, run_id, status, message=message)
+            except Exception:  # noqa: BLE001 — 정리 실패가 실행 결과를 바꾸지 않는다
+                pass
 
 
 # ── 작은 도우미 ──────────────────────────────────────────────
@@ -171,23 +197,25 @@ def available_tools(cfg: dict | None = None) -> list:
 # ── v0.7.0 A1: 도구 그룹 지연 로딩 ──────────────────────────────────────────
 META_TOOL_NAMES = ("tool_load", "skill_search")
 DRIVE_MODE_NOTE = (
-    "지금은 음성 명령으로 시작한 화면 조작(Drive) 모드입니다. "
-    "작업은 아래 3단계 폴백 순서로 하세요. "
-    "1순위(가장 먼저): 마우스 좌표 클릭 대신 단축키와 글자 매칭을 씁니다. "
-    "브라우저 주소·검색은 마우스로 주소창을 클릭하지 말고 drive_keys 로 Ctrl+L → drive_type 으로 입력 → drive_keys 로 Enter 순서(또는 사이트 검색 주소를 open_tab/브라우저 도구로 열기), "
-    "유튜브 검색은 drive_keys '/' → drive_type → Enter 로 하고, "
-    "화면에 글자로 보이는 버튼·목록 항목은 drive_find(text, click=true)로 찾아 누릅니다(한글 1글자 오인식 허용). "
+    "지금은 음성 명령으로 시작한 화면 조작(Drive) 모드입니다. 작업은 아래 순서로 하세요. "
+    "0순위: 도구 목록에 app_recipe 가 있고 요청이 유튜브·Gmail·파일 열기·한글 문서 같은 단골 앱 작업이면 화면을 추측하지 말고 app_recipe 를 먼저 씁니다. "
+    "1순위(웹): 브로콜리 전용 브라우저 도구(browser_open·browser_read·browser_click 등 DOM/CDP)로 열고 조작합니다. "
+    "사용자 브라우저를 직접 볼 때는 단축키와 글자 매칭을 씁니다: 주소·검색은 마우스로 주소창을 클릭하지 말고 drive_keys 로 Ctrl+L → drive_type → Enter, "
+    "유튜브 검색은 drive_keys '/' → drive_type → Enter, 화면에 글자로 보이는 버튼·목록 항목은 drive_find(text, click=true)로 찾아 누릅니다(한글 1글자 오인식 허용, UI Automation 동작 패턴 우선). "
     "2순위(1순위로 못 찾을 때만): drive_screenshot 으로 화면을 본 뒤 썸네일·커스텀 UI 만 좌표로 누릅니다. "
     "좌표는 1000×1000 정규화 좌표(drive_mouse 의 nx, ny)를 쓰고, 헷갈리면 drive_screenshot(grid=true)나 format='png' 로 눈금·원본 해상도를 확인합니다. "
-    "3순위(연속 실패): 누른 뒤에는 반드시 drive_verify(expect='요청한 대상 제목')로 실제 앞 창 제목(브라우저 탭 제목)을 확인합니다. "
-    "다르면 오클릭이므로 성공이라고 보고하지 말고 한 번만 다시 시도하세요. 두 번 연속 다르면 도구가 자동으로 멈추니 그때는 지금 화면 제목과 함께 실패를 솔직히 알려 주세요. "
+    "3순위(확인): 누른 뒤에는 drive_verify 로 실제 화면을 확인합니다. "
+    "drive_verify 의 matched 가 true 면 맞음, false 면 다른 화면, null 이면 '제목만으로는 확인할 수 없음'입니다. "
+    "null 을 실패로 단정하거나 같은 글자로 계속 재시도하지 말고, 화면 내용(영상 제목·주소·보이는 글자)을 확인해 성공 여부를 정직하게 알려 주세요. "
+    "영상 채널명처럼 창 제목에 안 나오는 말로 verify 하지 말고 영상 제목·주소로 확인하세요. "
+    "false 가 두 번 연속이면 도구가 자동으로 멈추니 지금 화면 제목과 함께 실패를 솔직히 알려 주세요. "
     "한 번에 한 동작씩(캡처 → 클릭/입력 → 다시 캡처) 조작하고, 방금 본 화면이 그대로면 drive_screenshot 을 다시 부르지 말고 바로 조작하세요. "
     "가장 최근 스크린샷 직후에만 클릭·입력이 되고, 화면이 바뀌었으면 다시 캡처해야 합니다. "
     "사용자가 마우스 클릭·키보드 입력을 하면 멈추고, Esc 두 번으로 즉시 정지합니다(마우스 단순 이동은 멈추지 않음). "
     "Win 키 조합과 터미널·실행 창 입력은 보안 규칙으로 차단됩니다. "
     "browser_takeover·browser_login_request 로 사용자에게 직접 조작을 떠넘기지 마세요(이 모드에서는 거부됩니다). "
     "비밀번호 입력, 결제·송금·삭제 같은 되돌리기 어려운 동작은 하지 말고 사용자에게 물어보세요. "
-    "짧게 끝내고 마지막에는 drive_verify 결과에 맞춰 실제로 열린 화면을 한 줄로 알려 주세요."
+    "짧게 끝내고 마지막에는 실제로 열린 화면을 한 줄로 알려 주세요."
 )
 
 # v0.8.6: 자체 데이터 폴더(%LOCALAPPDATA%\\Broccoli)는 파일 도구로 열람할 수 없으므로
@@ -1592,6 +1620,10 @@ def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int,
         errors = validate_args(spec, args)
         if errors:
             return "병렬 도구 호출 인자가 올바르지 않습니다({tool}): ".format(tool=tool) + " ".join(errors) + " 인자를 고쳐 다시 요청하세요.", None
+        if spec.name.startswith("drive_") or spec.name.startswith("browser_") or spec.name == "app_recipe":
+            # v0.9.0: 화면·브라우저 조작은 PC 하나를 공유하므로 병렬 배치로 실행하지 않는다.
+            return ("병렬 도구 호출은 화면·브라우저 조작 도구를 함께 실행할 수 없어요"
+                    f"({tool}). 하나씩 단일 tool 호출로 요청하세요."), None
         verdict, reason = policy.check(
             spec.name, args, mode=cfg["mode"], shell_prefixes=cfg["shell_prefixes"],
             allowed_folders=cfg.get("allowed_folders"),
@@ -2535,8 +2567,11 @@ def execute_run(settings: Settings, run_id: str) -> None:
         related_skills = skills.related_skills(conn, settings, goal=goal_text, limit=4)
         # v0.7.0 A1/A2: 정적 프롬프트에는 메타 도구 + 고정 그룹 목록만. 스킬 카탈로그는 넣지 않는다.
         load_groups = loaded_tool_groups(conn, run_id, goal_text)
-        if cfg.get("drive_mode") and "drive" not in load_groups:
-            load_groups = list(load_groups) + ["drive"]
+        if cfg.get("drive_mode"):
+            # v0.9.0: 음성 화면 조작에서는 drive 도구와 함께 단골 앱 레시피(app_recipe)를 노출한다.
+            for _gid in ("drive", "recipes"):
+                if _gid not in load_groups and _gid in TOOL_GROUP_IDS:
+                    load_groups = list(load_groups) + [_gid]
         # v0.7.1: 같은 대화에서 앞선 턴에 불러온 도구 그룹도 그대로 노출하고, 확인한 스킬·도구 그룹을 캐시로 알려 준다.
         session_caches = carryover.session_caches(conn, run["session_id"], exclude_run_id=run_id)
         if session_caches["groups"]:
@@ -2666,6 +2701,13 @@ def execute_run(settings: Settings, run_id: str) -> None:
             if fresh["cancel_requested"]:
                 _finish(conn, run_id, "canceled", "user_cancel")
                 return
+            # v0.9.0: 단계마다 PC 점유권 만료를 연장한다(오래 걸리는 작업이 TTL 로 끊기지 않게).
+            if cfg.get("drive_mode"):
+                try:
+                    from . import voice as _voice
+                    _voice.renew_active_drive(settings, run_id)
+                except Exception:  # noqa: BLE001
+                    pass
 
             # 자율 목표 모드 — 매 스텝 전에 이번 달 사용 한도 확인(M3-7)
             if cfg.get("goal_mode"):
@@ -3209,7 +3251,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 # v0.5.2 P1: browser_login_request — 보안 로그인 카드(아이디·비밀번호, AI 비노출)도 같은 방식으로 멈춘다
                 if cfg.get("drive_mode"):
                     deny_error = ("화면 조작(Drive) 모드에서는 직접 조작 요청을 띄울 수 없어요. "
-                                  "앱 실행은 무료 명령이나 drive_keys(win+r은 보조로만)로 해결하고, "
+                                  "앱 실행은 무료 명령이나 화면 조작 도구로 해결하고, "
                                   "할 수 없으면 할 수 없다고 보고하세요.")
                     call = repo.get_tool_call_by_key(conn, key) or repo.add_tool_call(
                         conn, run_id, step, spec.name, plan.args, args_hash, status="denied")

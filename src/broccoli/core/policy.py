@@ -763,7 +763,8 @@ def shell_human_only(command: str) -> bool:
 # v0.6.2 S2: 브라우저 열기·웹 검색도 외부로 데이터를 실어 나르는 통로가 될 수 있어 함께 검사한다.
 EXFIL_GATED_TOOLS = frozenset({"http_request", "fetch_url", "browser_open", "web_search"})
 UNTRUSTED_SOURCE_TOOLS = frozenset({"fetch_url", "web_search", "browser_open", "browser_read",
-                                     "browser_screenshot", "http_request", "drive_screenshot"})
+                                     "browser_screenshot", "http_request", "drive_screenshot",
+                                     "app_recipe"})  # v0.9.0: 레시피가 읽은 페이지 글자·제목도 외부 콘텐츠
 _KEYISH_PARAM_RE = re.compile(
     r"(?i)^(?:api[_-]?key|apikey|key|appid|app_id|token|access[_-]?token|auth|client[_-]?id|"
     r"client[_-]?secret|secret|signature|sig)$")
@@ -859,6 +860,9 @@ def smart_judge_eligible(tool: str, args: dict | None, verdict: str | None = Non
     if verdict is not None and verdict != VERDICT_APPROVAL:
         return False
     if tool in DESTRUCTIVE_TOOLS or tool in BROWSER_TOOLS or tool in TAKEOVER_TOOLS or tool in SECRET_FILL_TOOLS:
+        return False
+    if tool == "app_recipe":
+        # v0.9.0: 레시피는 읽기·조작·되돌릴 수 없는 동작을 모두 담으므로 보조 판정으로 자동 승인하지 않는다.
         return False
     if tool in HTTP_TOOLS or tool in EXFIL_GATED_TOOLS:
         return False
@@ -1303,6 +1307,28 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
     """
     args = args or {}
     mode = normalize_mode(mode)
+    if tool == "app_recipe":
+        # v0.9.0: 단골 앱 레시피 — 동작의 안전 등급(read / ui_write / irreversible)으로 판정한다.
+        rec = str(args.get("recipe") or "").strip()
+        act = str(args.get("action") or "").strip()
+        try:
+            from . import recipes as recipes_core
+            meta = recipes_core.action_meta(rec, act)
+            safety = str(meta.get("safety") or "") if meta else ""
+        except Exception:  # noqa: BLE001
+            safety = ""
+        if not safety:
+            return VERDICT_APPROVAL, "알 수 없는 앱 레시피 동작이라 승인이 필요해요."
+        if safety == "read":
+            return VERDICT_ALLOW, "단골 앱 레시피(읽기·이동)"
+        if mode == "readonly":
+            return VERDICT_DENY, "읽기 전용 모드에서는 다른 앱 화면을 조작(열기·이동)하는 레시피를 실행할 수 없어요."
+        if safety == "irreversible":
+            # 자율 모드·음성 모드에서도 항상 사람 확인(승인 카드)을 거친다.
+            return VERDICT_APPROVAL, "되돌릴 수 없는 동작(메일 전송·삭제·결제)이라 항상 사람 확인이 필요해요."
+        if drive:
+            return VERDICT_ALLOW, "음성 명령 화면 조작이에요(단골 앱 레시피)."
+        return VERDICT_APPROVAL, "다른 앱 화면을 조작하려면 승인이 필요해요."
     if tool in DRIVE_ALL_TOOLS and not drive_enabled:
         return VERDICT_DENY, "설정에서 화면 조작이 꺼져 있어요. 설정 › 음성에서 켤 수 있어요."
     if tool in DRIVE_ACTION_TOOLS:

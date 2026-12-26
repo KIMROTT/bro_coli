@@ -17,6 +17,7 @@ import threading
 import time
 
 from . import keynames, win_input
+from .leases import LeaseBusyError as _LeaseBusyError, LeaseManager as _LeaseManager
 
 SHOT_MAX_AGE_S = 20.0
 SHOT_DIFF_LIMIT = 18.0   # 0~255 평균 차이. 이보다 크면 화면이 바뀐 것으로 본다
@@ -35,8 +36,16 @@ FORBIDDEN_INPUT_PROCS = frozenset({
 })
 # explorer.exe 는 파일 탐색기 조작에 필요하므로'실행' 창일 때만 막는다.
 RUN_DIALOG_TITLES = ("실행", "run")
-GRID_DIVISIONS = 10
 VERIFY_FAIL_LIMIT = 2  # v0.8.6: 연속 2회 대상 불일치면 멈춘다
+GRID_DIVISIONS = 10
+# v0.9.0: 제목만으로 확인할 수 없는 경우(matched=None)를 구분하기 위한 목록.
+_BROWSER_SUFFIX_RE = re.compile(
+    r"\s+[-–—|]\s+(?:google\s+chrome|chrome|microsoft\s*[\u200b]?\s*edge|microsoft\s+edge|naver\s+whale|whale|"
+    r"firefox|brave|opera(?:\s+gx)?|vivaldi|arc)\s*$", re.I)
+_GENERIC_TITLES = frozenset({
+    "youtube", "google", "google 검색", "gmail", "지메일", "naver", "네이버", "새 탭", "new tab",
+    "bing", "다음", "daum", "chatgpt", "github", "깃허브", "chromium", "시작 페이지", "start page",
+})
 
 _overlay_sink = None
 
@@ -75,42 +84,44 @@ class DriveBusyError(RuntimeError):
         self.owner = dict(owner or {})
 
 
-# ── v0.8.6: PC 전역 단일 락 (마이크·Drive 는 PC에 하나뿐) ───────────────────
-_pc_lock = threading.RLock()
-_pc_owner: dict = {}
+# ── v0.9.0: PC 전역 단일 락 → leases.LeaseManager (만료·연장 포함) ───────────
+_pc_leases = _LeaseManager()
 
 
-def acquire_pc_lock(owner: str, *, session_id: str = "", kind: str = "drive", force: bool = False) -> dict:
+def acquire_pc_lock(owner: str, *, session_id: str = "", kind: str = "drive", force: bool = False,
+                    scope: str | None = None, ttl: float | None = None) -> dict:
     """PC 점유권을 잡는다. 다른 작업이 잡고 있으면 force=True 일 때만 빼앗는다."""
     token = str(owner or "").strip()
     if not token:
         raise ValueError("owner is required")
-    with _pc_lock:
-        cur = dict(_pc_owner)
-        if cur and cur.get("owner") != token and not force:
-            raise DriveBusyError(
-                "다른 대화에서 음성/화면 조작 중이에요. 그 작업을 멈추거나 끝낸 뒤에 다시 시도해 주세요.", cur)
-        _pc_owner.clear()
-        _pc_owner.update({"owner": token, "session_id": str(session_id or ""), "kind": str(kind or ""),
-                          "since": time.time()})
-        return dict(_pc_owner)
+    sc = str(scope or ("audio" if str(kind or "") == "mic" else "desktop"))
+    try:
+        return _pc_leases.acquire(token, session_id=session_id, kind=kind, scope=sc, force=force, ttl=ttl)
+    except _LeaseBusyError as exc:
+        raise DriveBusyError(exc.message, exc.owner) from None
 
 
 def release_pc_lock(owner: str | None = None) -> None:
     """점유권을 푼다. owner 를 주면 그 작업이 소유중일 때만 푼다."""
-    with _pc_lock:
-        if owner is None or not _pc_owner or _pc_owner.get("owner") == str(owner):
-            _pc_owner.clear()
+    _pc_leases.release(owner)
 
 
 def pc_lock_owner() -> dict:
-    with _pc_lock:
-        return dict(_pc_owner)
+    return _pc_leases.owner()
 
 
 def pc_lock_held_by(owner: str) -> bool:
-    with _pc_lock:
-        return bool(_pc_owner) and (_pc_owner.get("owner") == str(owner))
+    return _pc_leases.held_by(owner)
+
+
+def renew_pc_lock(owner: str, ttl: float | None = None) -> bool:
+    """작업이 살아 있음을 알려 만료를 연장한다(도구 실행·단계마다 호출)."""
+    return _pc_leases.renew(owner, ttl=ttl)
+
+
+def sweep_pc_lock() -> dict | None:
+    """만료된 점유권을 회수한다. 회수된 리스(딕셔너리)를 돌려주거나 None."""
+    return _pc_leases.sweep()
 
 
 # ── v0.8.6: 글자 매칭(한글 오인식 1글자 허용) ─────────────────────────────────
@@ -380,6 +391,27 @@ def _draw_grid_overlay(img):
     return base
 
 
+def _strip_browser_suffix(title: str) -> str:
+    """'제목 - Google Chrome' 같은 브라우저 꼬리를 떼어 실제 문서 제목만 남긴다."""
+    text = str(title or "").strip()
+    return _BROWSER_SUFFIX_RE.sub("", text).strip()
+
+
+def _is_generic_title(core: str) -> bool:
+    """사이트 이름만 있는 제목('YouTube', '새 탭')은 화면 대상 판단 근거가 약하다."""
+    c = str(core or "").strip().casefold()
+    return (not c) or c in _GENERIC_TITLES or len(c) < 2
+
+
+def _is_browser_process(proc: str) -> bool:
+    p = str(proc or "").strip().lower()
+    return p in win_input.BROWSER_EXES
+
+
+def _short(text, n: int = 80) -> str:
+    return str(text or "").strip()[:n]
+
+
 class DriveController:
     """AI 화면 조작 상태 + 화면 캡처 가드."""
 
@@ -558,6 +590,7 @@ class DriveController:
                 # 화면이 바뀌면 누적 초기화, 조작 뒤 화면이 그대로면 실패 누적(연속 실패 시 원본 PNG 재시도).
                 if _fp_diff(prev.get("fingerprint") or [], fp) > SHOT_DIFF_LIMIT:
                     self.failure_streak = 0
+                    self.verify_streak = 0  # v0.9.0: 화면이 바뀌면 이전 대상 불일치 기록도 초기화
                 elif prev_used:
                     self.failure_streak = int(self.failure_streak or 0) + 1
             force_full_png = fmt == "png" or (fmt == "auto" and self.failure_streak >= FULL_PNG_FAILURE_STREAK)
@@ -655,7 +688,11 @@ class DriveController:
             info = {}
         if not isinstance(info, dict):
             info = {}
-        return {"process": str(info.get("process") or ""), "title": str(info.get("title") or "")}
+        out = {"process": str(info.get("process") or ""), "title": str(info.get("title") or "")}
+        # v0.9.0: 브라우저 도구·테스트가 주소/탭 정보를 함께 주면 검증 근거로 쓴다.
+        if info.get("url"):
+            out["url"] = str(info.get("url") or "")
+        return out
 
     def _guard_input_foreground(self) -> None:
         """H-1: 실행 창·터미널·스크립트 호스트가 앞 창이면 키·텍스트 입력을 막는다."""
@@ -683,19 +720,24 @@ class DriveController:
             if not isinstance(el, dict):
                 continue
             name = str(el.get("name") or "").strip()
-            if not name:
+            value = str(el.get("value") or "").strip()
+            if not name and not value:
                 continue
             # v0.8.6: 창·패널·문서 같은 컨테이너는 글자만 같을 뿐 눌러도 아무 일이 없다.
             # 브라우저 창 제목과 우연히 겹치는 이름(예: 'YouTube - 검색: 빅헤드')을 클릭 대상으로 고르지 않는다.
             ctype = str(el.get("control_type") or "").lower()
-            if any(ctype.endswith(t) for t in NON_INTERACTIVE_UIA):
+            # v0.9.0: 구형 Win32/WinForms 버튼은 UIA 에서 Pane(이름=버튼 글자)으로 보인다.
+            # 상주 호스트가 작은 이름 있는 Pane 만 골라 보내므로 그 경우만 허용한다.
+            legacy_pane = ctype.endswith("pane") and str(el.get("_via") or "") == "uia_host"
+            if any(ctype.endswith(t) for t in NON_INTERACTIVE_UIA) and not legacy_pane:
                 continue
             if int(el.get("w") or 0) <= 0 or int(el.get("h") or 0) <= 0:
                 continue
             if exact:
-                ok = normalize_match_text(name) == normalize_match_text(want)
+                ok = normalize_match_text(name) == normalize_match_text(want) or (
+                    bool(value) and normalize_match_text(value) == normalize_match_text(want))
             else:
-                ok = fuzzy_text_match(want, name)
+                ok = fuzzy_text_match(want, name) or (bool(value) and fuzzy_text_match(want, value))
             if ok:
                 out.append(el)
         return out
@@ -713,65 +755,150 @@ class DriveController:
         top = sorted(hits, key=lambda e: (abs(int(e.get("w") or 0)) * abs(int(e.get("h") or 0))))[0]
         cx = int(top.get("x") or 0) + int(top.get("w") or 0) // 2
         cy = int(top.get("y") or 0) + int(top.get("h") or 0) // 2
-        out = {"found": True, "query": want, "count": len(hits), "matched": str(top.get("name") or ""),
+        pats = [str(p) for p in (top.get("patterns") or []) if str(p)]
+        out = {"found": True, "query": want, "count": len(hits),
+               "matched": str(top.get("name") or top.get("value") or ""),
                "control_type": str(top.get("control_type") or ""), "x": cx, "y": cy,
+               "patterns": pats, "via": str(top.get("_via") or "list"),
                "candidates": [{"name": str(e.get("name") or ""), "x": int(e.get("x") or 0) + int(e.get("w") or 0) // 2,
                                "y": int(e.get("y") or 0) + int(e.get("h") or 0) // 2} for e in hits[:5]]}
         if not click:
             return out
         self.require_fresh_shot()
         self._guard_input_foreground()
+        # v0.9.0: 상주 UIA 호스트 요소에 동작 패턴(Invoke/Toggle/Select/Expand)이 있으면 좌표 클릭 없이 실행한다.
+        action = next((a for a in ("invoke", "toggle", "select", "expand") if a in pats), "")
+        if action and str(top.get("_via") or "") == "uia_host" and top.get("_token") is not None:
+            try:
+                from . import win_uia
+                res = win_uia.host_invoke(str(top.get("_token") or ""), int(top.get("_index") or 0), action=action)
+            except Exception:  # noqa: BLE001
+                res = {"ok": False}
+            if isinstance(res, dict) and res.get("ok"):
+                self._mark_action()
+                out.update({"clicked": True, "method": "uia_" + action,
+                            "result": f"「{out['matched']}」를 실행했습니다"})
+                return out
         xi, yi = self._check_point(cx, cy)
         self.backend.mouse_click(button="left", double=False, x=xi, y=yi)
         self._mark_action()
-        out.update({"clicked": True, "result": f"「{out['matched']}」를 눌렀습니다"})
+        out.update({"clicked": True, "method": "click", "result": f"「{out['matched']}」를 눌렀습니다"})
+        return out
+
+    def _verify_evidence_texts(self) -> list[str]:
+        """확인 근거로 쓸 화면 글자 목록(UI Automation). 실제 백엔드이거나 테스트가 주입했을 때만 읽는다."""
+        fn = getattr(self, "verify_evidence_fn", None)
+        if fn is None:
+            if self.uia_elements_fn is not None:
+                fn = self.uia_elements_fn
+            elif self.backend is win_input:
+                from . import win_uia
+                fn = win_uia.list_elements
+            else:
+                return []
+        try:
+            try:
+                items = list(fn(1.2))
+            except TypeError:
+                items = list(fn())
+        except Exception:  # noqa: BLE001 — 근거 수집 실패는 '확인 불가'로 처리
+            return []
+        out: list[str] = []
+        for el in items if isinstance(items, list) else []:
+            if not isinstance(el, dict):
+                continue
+            for key in ("name", "value"):
+                val = str(el.get(key) or "").strip()
+                if val:
+                    out.append(val[:200])
+            if len(out) >= 160:
+                break
         return out
 
     def verify_target(self, expect: str, *, kind: str = "window") -> dict:
-        """클릭 뒤 실제 열린 창 제목(브라우저 탭 제목 포함)이 요청 대상과 맞는지 확인한다.
+        """클릭·입력 뒤 실제 화면이 요청 대상과 맞는지 여러 근거로 확인한다.
 
-        v0.8.6: 불일치가 연속 2회면 즉시 멈추고 사용자에게 알린다(무한 헛클릭 방지).
+        v0.9.0: 제목 하나만 보지 않는다. 창 제목·주소(fg 에 있으면)·UI Automation 글자를 함께 보고
+        matched 를 true(맞음) / false(다른 화면임이 분명) / null(제목만으로는 판단 불가)로 돌려준다.
+        'YouTube - Chrome' 처럼 사이트 이름만 있는 제목은 판단 근거가 약하므로 null 로 두어
+        성공을 거짓 보고하지도, 실패로 단정해 헛클릭을 반복하지도 않게 한다.
+        false 가 연속 2회일 때만 멈춘다.
         """
         want = str(expect or "").strip()
         if not want:
             raise DriveGuardError("확인할 대상(expect)이 비어 있어요.", "args")
         fg = self._foreground()
         actual = str(fg.get("title") or "")
-        matched = bool(actual) and fuzzy_text_match(want, actual)
+        proc = str(fg.get("process") or "")
+        url = str(fg.get("url") or "").strip()
+
+        matched_title = bool(actual) and fuzzy_text_match(want, actual)
+        search_page = False
         # v0.8.6: 검색 결과 페이지 제목('YouTube - 검색: 빅헤드')은 영상이 열린 것이 아니다.
-        # 검색을 기대한 게 아니면 검색 페이지 제목을 완료로 인정하지 않는다(거짓 완료 보고 방지).
-        if matched and "검색" not in want:
+        if matched_title and "검색" not in want:
             low = actual.casefold()
             if " - 검색" in low or "검색:" in low or "검색 결과" in low:
+                matched_title = False
+                search_page = True
+        matched_url = bool(url) and fuzzy_text_match(want, url)
+        matched_text = False
+        texts: list[str] = []
+        if not matched_title and not matched_url:
+            texts = self._verify_evidence_texts()
+            matched_text = any(fuzzy_text_match(want, t) for t in texts)
+
+        via = "title" if matched_title else ("url" if matched_url else ("text" if matched_text else ""))
+        matched: bool | None = bool(via)
+        core = _strip_browser_suffix(actual)
+        browser = _is_browser_process(proc)
+        if matched is False:
+            if search_page:
                 matched = False
-        with self._lock:
-            if matched:
-                self.verify_streak = 0
+                verdict_note = "검색 결과 페이지"
+            elif actual and (not browser or not _is_generic_title(core)):
+                # 제목에 구체적인 문서/영상 이름이 있는데 요청 대상이 아니다
+                matched = False
+                verdict_note = "다른 화면"
             else:
+                # 사이트 이름만 있는 제목이거나 제목 없음 → 제목만으로는 판단할 수 없다
+                matched = None
+                verdict_note = "제목만으로 확인 불가"
+
+        with self._lock:
+            if matched is True:
+                self.verify_streak = 0
+            elif matched is False:
                 self.verify_streak = int(self.verify_streak or 0) + 1
             streak = self.verify_streak
             stopped = False
-            if not matched and streak >= VERIFY_FAIL_LIMIT:
+            if matched is False and streak >= VERIFY_FAIL_LIMIT:
                 self.stopped = True
                 stopped = True
-            self.last_verify = {"expect": want, "actual": actual, "process": fg.get("process") or "",
-                                "matched": matched, "streak": streak, "stopped": stopped,
+            self.last_verify = {"expect": want, "actual": actual, "process": proc, "url": url,
+                                "matched": matched, "via": via, "streak": streak, "stopped": stopped,
                                 "time": self.now()}
-        if matched:
-            msg = f"요청한 화면이 맞아요: 「{actual[:80]}」"
+
+        if matched is True:
+            msg = f"요청한 화면이 맞아요: 「{_short(actual)}」"
             hint = ""
+            verdict_note = {"title": "제목 일치", "url": "주소 일치", "text": "화면 글자 일치"}.get(via, "일치")
+        elif matched is None:
+            msg = (f"제목만으로는 요청한 화면({want})인지 확인할 수 없어요. 지금 앞 창은 「{_short(actual) or '제목 없음'}」이에요. "
+                   "성공이라고 단정하지 말고, 화면 내용(영상 제목·주소·보이는 글자)을 확인하거나 지금 화면을 사용자에게 그대로 알려 주세요.")
+            hint = "제목 불일치는 실패가 아닐 수 있어요. 화면을 확인하고 성공을 거짓 보고하지 마세요."
         elif stopped:
-            msg = (f"두 번 연속 요청한 화면({want})이 열리지 않아 멈췄어요. 지금 앞 창은 「{actual[:80] or '제목 없음'}」이에요. "
+            msg = (f"두 번 연속 요청한 화면({want})이 열리지 않아 멈췄어요. 지금 앞 창은 「{_short(actual) or '제목 없음'}」이에요. "
                    "더 이상 클릭하지 말고 사용자에게 이 화면 제목과 함께 실패를 알려 주세요.")
             hint = "여기서 멈추고 다른 시도 없이 결과를 보고하세요."
             _overlay("요청한 화면과 달라 두 번 연속 실패해 멈췄어요")
         else:
-            msg = (f"아직 요청한 화면({want})이 아니에요. 지금 앞 창은 「{actual[:80] or '제목 없음'}」이에요. "
+            msg = (f"아직 요청한 화면({want})이 아니에요. 지금 앞 창은 「{_short(actual) or '제목 없음'}」이에요. "
                    "화면을 다시 확인해 한 번만 더 시도하고, 또 틀리면 멈춥니다.")
             hint = "한 번 더 확인하세요. 성공을 거짓으로 보고하지 마세요."
         return {"ok": True, "matched": matched, "expect": want, "actual": actual,
-                "process": fg.get("process") or "", "attempt": streak, "stopped": stopped,
-                "kind": kind, "message": msg, "hint": hint}
+                "process": proc, "url": url, "via": via, "verdict": verdict_note,
+                "evidence": {"title": actual, "url": url, "text_matches": [t for t in texts if fuzzy_text_match(want, t)][:5]},
+                "attempt": streak, "stopped": stopped, "kind": kind, "message": msg, "hint": hint}
 
     def _check_point(self, x, y) -> tuple[int, int]:
         try:
@@ -938,7 +1065,7 @@ NON_INTERACTIVE_UIA = (
 __all__ = [
     "SHOT_MAX_AGE_S", "SHOT_DIFF_LIMIT", "SHOT_DEDUPE_S", "DriveGuardError", "DriveBusyError", "LocalExecutor", "DriveController",
     "controller_for", "reset_controllers", "set_overlay_sink",
-    "acquire_pc_lock", "release_pc_lock", "pc_lock_owner", "pc_lock_held_by",
+    "acquire_pc_lock", "release_pc_lock", "pc_lock_owner", "pc_lock_held_by", "renew_pc_lock", "sweep_pc_lock",
     "fuzzy_text_match", "normalize_match_text", "foreground_info_fn", "forbidden_input_foreground",
     "FORBIDDEN_INPUT_PROCS", "VERIFY_FAIL_LIMIT", "GRID_DIVISIONS",
 ]

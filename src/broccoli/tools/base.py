@@ -199,6 +199,11 @@ TOOL_GROUPS: tuple[dict, ...] = (
      "keywords": ("사양", "스펙", r"시스템\s*정보", r"내\s*pc", r"컴퓨터\s*(?:사양|정보)", r"\bcpu\b",
                   r"\bram\b", r"\bgpu\b", "운영체제"),
      "prefixes": (), "names": ("system_info",)},
+    # v0.9.0: 단골 앱 레시피(유튜브 타임라인·재생, 지메일 작성, 최근 문서·한글 문서).
+    {"id": "recipes", "label": "레시피", "description": "유튜브·Gmail·문서 빠른 실행",
+     "keywords": (r"타임라인", "유튜브", r"\bgmail\b", "지메일", r"최근\s*(?:문서|파일|사진|영상)",
+                  r"한글\s*문서", r"메일\s*(?:써|작성|보내)", r"app_recipe", r"재생\s*속도"),
+     "prefixes": (), "names": ("app_recipe",)},
 )
 TOOL_GROUP_IDS: tuple[str, ...] = tuple(str(g["id"]) for g in TOOL_GROUPS)
 TOOL_GROUPS_BY_ID: dict[str, dict] = {str(g["id"]): g for g in TOOL_GROUPS}

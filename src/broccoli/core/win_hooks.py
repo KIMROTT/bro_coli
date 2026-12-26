@@ -84,10 +84,19 @@ class HotkeyMatcher:
 
 
 MOUSE_INPUT_MESSAGES = frozenset({0x0201, 0x0202, 0x0204, 0x0205, 0x0207, 0x0208, 0x020B, 0x020C})
+# v0.9.0: 누름 상태가 이보다 오래가면 키를 뗀 이벤트를 놓친 것으로 보고 자동 해제한다(녹음 상한 30초 + 여유).
+DOWN_MAX_S = 32.0
+WM_KEYUP, WM_SYSKEYUP = 0x0101, 0x0105
+VK_ESCAPE = 0x1B
+# v0.9.0: 수식키 단독 누름/뗌은 사용자 개입(일시정지)으로 보지 않는다. PTT 조합(Shift+Q 등)을 누를 때
+# Shift 를 먼저 누르는 것만으로 진행 중인 화면 조작이 멈추던 문제를 막는다.
+MODIFIER_VKS = frozenset({0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5})
+MOUSE_DOWN_MSGS = frozenset({0x0201, 0x0204, 0x0207, 0x020B})  # 좌/우/가운데/측면 누름
+MOUSE_UP_MSGS = frozenset({0x0202, 0x0205, 0x0208, 0x020C})    # 좌/우/가운데/측면 뗌
 
 
 def mouse_msg_is_user_input(msg: int) -> bool:
-    """마우스 메시지가 사용자 개입(일시정지)인지. 단순 이동(0x0200)과 휠은 제외하고 클릭만 본다."""
+    """마우스 메시지가 사용자 개입(일시정지)인지. 단순 이동(0x0200)과 휠(0x020A)은 제외하고 버튼만 본다."""
     return int(msg) in MOUSE_INPUT_MESSAGES
 
 
@@ -106,6 +115,7 @@ class HookThread:
         self._hooks = []
         self._procs = []
         self._down = False
+        self._down_at = 0.0
         self.error = ""
 
     @property
@@ -158,6 +168,80 @@ class HookThread:
         except Exception:  # noqa: BLE001 — 훅 콜백 예외는 Windows 가 훅을 빼지 않게 조용히 넘긴다
             pass
 
+    # ── v0.9.0: 훅 판정 로직을 순수 메서드로 분리(Windows 없이 테스트 가능) ──
+    def _reset_stale(self, now: float) -> bool:
+        """누름 상태가 너무 오래 남아 있으면(키 뗌 이벤트 유실) 해제한다."""
+        if self._down and (now - float(self._down_at or 0.0)) > DOWN_MAX_S:
+            self._down = False
+            self._down_at = 0.0
+            return True
+        return False
+
+    def _emit_down(self, now: float) -> None:
+        self._down = True
+        self._down_at = float(now)
+        self._safe(self.on_down)
+
+    def _emit_up(self) -> None:
+        was = self._down
+        self._down = False
+        self._down_at = 0.0
+        if was:
+            self._safe(self.on_up)
+
+    def _on_key(self, vk: int, is_up: bool, *, injected: bool = False, mods=None, now: float | None = None) -> None:
+        """키 이벤트 하나 처리.
+
+        - 누름: 핫키 조합(주 키 + 수식키)이 맞을 때만 PTT 시작.
+        - 뗌: 누적 상태(_down)가 있으면 **수식키 상태와 무관하게 주 키 뗌만으로** PTT 종료.
+          (Shift 를 먼저 떼는 흔한 습관에서 종료 이벤트가 사라지던 v0.8.6 버그 수정)
+        - 핫키로 쓰인 키 이벤트는 사용자 개입(일시정지)으로 보내지 않는다.
+        """
+        if injected:
+            return
+        t = float(time.monotonic() if now is None else now)
+        vk = int(vk)
+        main_vk = int(self.matcher.vk) if self.matcher.vk is not None else None
+        if is_up:
+            # 뗌은 먼저 처리한다: 32초 넘게 누르고 있다가 뗀 경우에도 종료가 사라지지 않게.
+            if self._down and main_vk is not None and vk == main_vk:
+                self._emit_up()
+                return
+            self._reset_stale(t)
+            if vk not in MODIFIER_VKS:
+                self._safe(self.on_user_input)
+            return
+        self._reset_stale(t)
+        mods_set = set(self._mods_down() if mods is None else mods)
+        if self.matcher.matches_key(vk, mods_set):
+            if not self._down:
+                self._emit_down(t)
+            return
+        if vk not in MODIFIER_VKS:
+            self._safe(self.on_user_input)
+        if vk == VK_ESCAPE:
+            self._safe(self.on_escape)
+
+    def _on_mouse(self, msg: int, *, injected: bool = False, button: str = "", now: float | None = None) -> None:
+        """마우스 버튼 이벤트 하나 처리. 핫키 버튼의 누름/뗌은 수식 상태 없이도 항상 짝이 맞는다."""
+        if injected:
+            return
+        msg_i = int(msg)
+        if msg_i not in MOUSE_INPUT_MESSAGES:
+            return
+        t = float(time.monotonic() if now is None else now)
+        btn = str(button or "")
+        if btn and self.matcher.matches_mouse(btn):
+            if msg_i in MOUSE_DOWN_MSGS:
+                self._reset_stale(t)
+                if not self._down:
+                    self._emit_down(t)
+            else:
+                self._emit_up()
+            return
+        self._reset_stale(t)
+        self._safe(self.on_user_input)
+
     def _run(self) -> None:
         try:
             import ctypes
@@ -197,19 +281,8 @@ class HookThread:
                     try:
                         kbd = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                         injected = bool(kbd.flags & 0x10)
-                        is_up = int(w_param) in (0x0101, 0x0105)  # WM_KEYUP, WM_SYSKEYUP
-                        if not injected:
-                            self._safe(self.on_user_input)
-                            if int(kbd.vkCode) == 0x1B and not is_up:
-                                self._safe(self.on_escape)
-                            mods = self._mods_down()
-                            if self.matcher.matches_key(int(kbd.vkCode), mods):
-                                if not is_up and not self._down:
-                                    self._down = True
-                                    self._safe(self.on_down)
-                                elif is_up and self._down:
-                                    self._down = False
-                                    self._safe(self.on_up)
+                        is_up = int(w_param) in (WM_KEYUP, WM_SYSKEYUP)
+                        self._on_key(int(kbd.vkCode), is_up, injected=injected)
                     except Exception:  # noqa: BLE001
                         pass
                 return user32.CallNextHookEx(None, n_code, w_param, l_param)
@@ -219,25 +292,14 @@ class HookThread:
                     try:
                         ms = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                         injected = bool(ms.flags & 0x01)
-                        if not injected:
-                            msg = int(w_param)
-                            # v0.8.2: 마우스 단순 이동(WM_MOUSEMOVE)은 사용자 개입으로 보지 않는다.
-                            # 클릭(좌/우/중/측면)과 휠만 일시정지 신호로 보낸다.
-                            if mouse_msg_is_user_input(msg):
-                                self._safe(self.on_user_input)
-                            button = ""
-                            if msg in (0x020B, 0x020C):  # XBUTTONDOWN / UP
-                                xbtn = (int(ms.mouseData) >> 16) & 0xFFFF
-                                button = "x1" if xbtn == 1 else ("x2" if xbtn == 2 else "")
-                            elif msg in (0x0207, 0x0208):  # MBUTTONDOWN / UP
-                                button = "middle"
-                            if button and self.matcher.matches_mouse(button):
-                                if msg in (0x020B, 0x0207) and not self._down:
-                                    self._down = True
-                                    self._safe(self.on_down)
-                                elif msg in (0x020C, 0x0208) and self._down:
-                                    self._down = False
-                                    self._safe(self.on_up)
+                        msg = int(w_param)
+                        button = ""
+                        if msg in (0x020B, 0x020C):  # XBUTTONDOWN / UP
+                            xbtn = (int(ms.mouseData) >> 16) & 0xFFFF
+                            button = "x1" if xbtn == 1 else ("x2" if xbtn == 2 else "")
+                        elif msg in (0x0207, 0x0208):  # MBUTTONDOWN / UP
+                            button = "middle"
+                        self._on_mouse(msg, injected=injected, button=button)
                     except Exception:  # noqa: BLE001
                         pass
                 return user32.CallNextHookEx(None, n_code, w_param, l_param)
@@ -270,4 +332,5 @@ class HookThread:
             self._ready.set()
 
 
-__all__ = ["MOUSE_HOTKEYS", "MOUSE_INPUT_MESSAGES", "mouse_msg_is_user_input", "validate_hotkey", "HotkeyMatcher", "HookThread"]
+__all__ = ["MOUSE_HOTKEYS", "MOUSE_INPUT_MESSAGES", "mouse_msg_is_user_input", "validate_hotkey", "HotkeyMatcher",
+           "HookThread", "DOWN_MAX_S", "MODIFIER_VKS"]

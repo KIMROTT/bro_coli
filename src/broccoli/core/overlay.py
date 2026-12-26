@@ -26,7 +26,7 @@ if IS_WINDOWS:
 RESULT_TTL_S = 2.2          # 짧은 즉시 명령 말풍선 유지(2.0~2.5초)
 HOLD_TTL_S = 20.0
 USER_BUBBLE_TTL_S = 45.0       # v0.8.6: 듣는 중 파란 말풍선이 실패 경로로 굳지 않게 자동 닫힘
-THINKING_BUBBLE_TTL_S = 200.0  # v0.8.6: '생각 중' 말풍선 최대 유지(Drive 실행 제한 180초보다 길게)
+THINKING_BUBBLE_TTL_S = 30.0   # v0.9.0: 단계 말풍선 안전 상한(단계마다 show_stage(ttl=...) 로 갱신·연장)
 MAX_BUBBLE_WIDTH = 420
 PADDING = 14
 LINE_HEIGHT = 23
@@ -133,6 +133,7 @@ class OverlayState:
         self.thinking_visible = False
         self.thinking_text = ""
         self.thinking_start: float | None = None
+        self.thinking_ttl = float(THINKING_BUBBLE_TTL_S)
         self._fade_done = False
         self._last_sig = None
 
@@ -144,6 +145,11 @@ class OverlayState:
             return 0
         frac = ((t - self.thinking_start) % THINKING_SPINNER_S) / THINKING_SPINNER_S
         return int(frac * 360.0) % 360
+
+    def _thinking_elapsed(self, t: float) -> int:
+        if not self.thinking_visible or self.thinking_start is None:
+            return 0
+        return int(max(0.0, t - self.thinking_start))
 
     def _reveal(self, full: str, start: float, t: float, speed: float = CHAR_REVEAL_S) -> int:
         if not full:
@@ -197,7 +203,7 @@ class OverlayState:
                 self.text = ""
             changed = True
         if (self.thinking_visible and self.thinking_start is not None
-                and t - self.thinking_start >= THINKING_BUBBLE_TTL_S):
+                and t - self.thinking_start >= float(self.thinking_ttl or THINKING_BUBBLE_TTL_S)):
             self.thinking_visible = False
             self.thinking_text = ""
             self.thinking_start = None
@@ -317,7 +323,8 @@ class OverlayState:
                 self._user_revealed(t) if self.user_visible else 0,
                 self._assistant_revealed(t) if self.assistant_visible else 0,
                 round(self._assistant_alpha(t), 2), self.badge, bool(self.hint), self.text,
-                self._thinking_angle(t) if self.thinking_visible else 0)
+                self._thinking_angle(t) if self.thinking_visible else 0,
+                self._thinking_elapsed(t) if self.thinking_visible else 0)
 
     def snapshot(self, now: float | None = None) -> dict:
         t = self._now(now)
@@ -339,7 +346,8 @@ class OverlayState:
                               "revealed": self._assistant_revealed(t) if a_vis else 0,
                               "kind": self.assistant_kind, "alpha": a_alpha},
                 "thinking": {"visible": th_vis, "text": self.thinking_text if th_vis else "",
-                             "angle": self._thinking_angle(t) if th_vis else 0},
+                             "angle": self._thinking_angle(t) if th_vis else 0,
+                             "elapsed_s": self._thinking_elapsed(t) if th_vis else 0},
             }
 
     # ── v0.8.2 두 말풍선 API ────────────────────────────────
@@ -413,8 +421,9 @@ class OverlayState:
             self._last_sig = self._sig(t)
             self.version += 1
 
-    def show_thinking(self, text: str = THINKING_TEXT, now: float | None = None) -> None:
-        """음성 인식 뒤 작업·AI 실행 중 좌측 말풍선에 '콜리가 생각 중이에요' + 스피너(v0.8.3)."""
+    def show_thinking(self, text: str = THINKING_TEXT, now: float | None = None,
+                      ttl: float | None = None) -> None:
+        """작업 중 좌측 말풍선에 단계 문구 + 스피너(v0.8.3). ttl 을 주면 그 시간 뒤 자동으로 닫힌다."""
         t = self._now(now)
         with self._lock:
             self.user_visible = False
@@ -425,10 +434,23 @@ class OverlayState:
             self.thinking_visible = True
             self.thinking_text = str(text or THINKING_TEXT)
             self.thinking_start = t
+            self.thinking_ttl = float(ttl) if ttl is not None else float(THINKING_BUBBLE_TTL_S)
             self.text = self.thinking_text
             self.visible = True
             self.hold = False
             self.expires = 0.0
+            self._last_sig = self._sig(t)
+            self.version += 1
+
+    def update_thinking(self, text: str, now: float | None = None) -> None:
+        """보이는 단계 말풍선의 글자만 바꾼다(스피너 시작 시각은 유지)."""
+        t = self._now(now)
+        value = str(text or "")
+        with self._lock:
+            if not self.thinking_visible or self.thinking_text == value:
+                return
+            self.thinking_text = value
+            self.text = value
             self._last_sig = self._sig(t)
             self.version += 1
 
@@ -507,9 +529,23 @@ def show_ai_text(text: str) -> None:
             _native.notify()
 
 
-def show_thinking(text: str = THINKING_TEXT) -> None:
-    """음성 인식 완료 뒤 작업 중 스피너 말풍선(v0.8.3)."""
-    _state.show_thinking(text)
+def show_thinking(text: str = THINKING_TEXT, ttl: float | None = None) -> None:
+    """작업 중 단계 말풍선(+스피너). ttl 초 뒤 자동으로 닫힌다."""
+    _state.show_thinking(text, ttl=ttl)
+    _to_sink()
+    with _native_lock:
+        if _native is not None:
+            _native.notify()
+
+
+def show_stage(text: str, ttl: float | None = None) -> None:
+    """v0.9.0: 진행 단계 말풍선(인식 중 / 화면 확인 중 / 실행 중 …)."""
+    show_thinking(text, ttl=ttl)
+
+
+def update_thinking(text: str) -> None:
+    """보이는 단계 말풍선의 글자만 바꾼다."""
+    _state.update_thinking(text)
     _to_sink()
     with _native_lock:
         if _native is not None:
@@ -628,6 +664,9 @@ def _render_bubble_image(snap: dict, max_width: int = 360, scale: float = 1.0):
     alpha_a = float(assistant.get("alpha", 1.0)) if assistant.get("visible") else 0.0
     th_text = str(thinking.get("text") or "") if thinking.get("visible") else ""
     th_angle = int(thinking.get("angle") or 0)
+    th_elapsed = int(thinking.get("elapsed_s") or 0)
+    if th_text and th_elapsed >= 1:
+        th_text = f"{th_text} · {th_elapsed}초"
     badge_text = str(snap.get("badge_text") or "") if snap.get("badge") else ""
     hint_text = str(snap.get("hint") or "")
 
@@ -1018,7 +1057,7 @@ __all__ = [
     "TOP_MARGIN", "CHAR_REVEAL_S", "FADE_S", "ESC_HINT",
     "THINKING_TEXT", "THINKING_SPINNER_S", "BADGE_GAP",
     "OverlayState", "WinBubble", "wrap_bubble_text", "bubble_layout", "_render_bubble_image",
-    "set_sink", "show_text", "show_ai_text", "show_thinking", "show_badge", "show_listening",
+    "set_sink", "show_text", "show_ai_text", "show_thinking", "show_stage", "update_thinking", "show_badge", "show_listening",
     "update_listening", "set_hint", "clear_badge", "hide", "snapshot", "reset_for_tests",
     "ensure_native", "shutdown_native",
 ]

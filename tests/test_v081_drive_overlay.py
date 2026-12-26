@@ -87,7 +87,7 @@ def make_controller():
 
 def test_drive_tools_registered_and_count():
     names = [t.name for t in all_tools()]
-    assert len(names) == 44
+    assert len(names) == 45  # v0.9.0: app_recipe 추가
     for n in ("drive_screenshot", "drive_mouse", "drive_keys", "drive_type", "drive_wait",
               "drive_find", "drive_verify"):
         assert n in names and get_tool(n) is not None

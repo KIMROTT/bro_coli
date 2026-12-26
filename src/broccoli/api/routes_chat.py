@@ -55,7 +55,7 @@ def _run_result_files(conn, run_id: str) -> list[dict]:
 
 def register(app: FastAPI, settings: Settings) -> None:
     @app.post("/api/sessions")
-    async def create_session(payload: dict | None = None):
+    def create_session(payload: dict | None = None):
         conn = connect(settings.db_path)
         try:
             return repo.create_session(conn, str((payload or {}).get("title") or "새 대화"))
@@ -63,7 +63,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.get("/api/sessions")
-    async def list_sessions(limit: int = 50):
+    def list_sessions(limit: int = 50):
         conn = connect(settings.db_path)
         try:
             return repo.list_sessions(conn, limit=limit)
@@ -71,7 +71,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.get("/api/search")
-    async def search_conversations(q: str = "", limit: int = 20):
+    def search_conversations(q: str = "", limit: int = 20):
         """대화 검색 — 제목 + 메시지 내용(FTS5 접두 매칭, 실패 시 LIKE). Ctrl+K 팔레트가 쓴다."""
         conn = connect(settings.db_path)
         try:
@@ -81,7 +81,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"query": q.strip(), "count": len(results), "results": results}
 
     @app.patch("/api/sessions/{session_id}")
-    async def patch_session(session_id: str, payload: dict):
+    def patch_session(session_id: str, payload: dict):
         data = payload or {}
         title = data.get("title")
         if title is not None:
@@ -101,7 +101,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.delete("/api/sessions/{session_id}")
-    async def delete_session(session_id: str):
+    def delete_session(session_id: str):
         conn = connect(settings.db_path)
         try:
             files = repo.list_attachments(conn, session_id)  # M3-7: 세션의 첨부 파일도 함께 지운다
@@ -114,7 +114,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             policy.clear_session_allow(session_id)
 
     @app.get("/api/sessions/{session_id}/notes")
-    async def session_notes(session_id: str):
+    def session_notes(session_id: str):
         """다시 열었을 때 재생할 스킬 향상 노트 — 저장된 skill_updated 이벤트(M3-8 D4)."""
         conn = connect(settings.db_path)
         try:
@@ -126,7 +126,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.get("/api/sessions/{session_id}/tool-steps")
-    async def session_tool_steps(session_id: str):
+    def session_tool_steps(session_id: str):
         """M4-2 D7: 다시 열었을 때 도구 단계 칩 그룹을 재생할 이벤트(step·skill_used) — run 별로 묶어 돌려준다."""
         conn = connect(settings.db_path)
         try:
@@ -159,7 +159,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.get("/api/sessions/{session_id}/messages")
-    async def session_messages(session_id: str, limit: int = 200):
+    def session_messages(session_id: str, limit: int = 200):
         conn = connect(settings.db_path)
         try:
             if repo.get_session(conn, session_id) is None:
@@ -188,7 +188,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         return f"첨부 {images + files}개"
 
     @app.post("/api/sessions/{session_id}/messages")
-    async def post_message(session_id: str, payload: dict):
+    def post_message(session_id: str, payload: dict):
         data = payload or {}
         content = str(data.get("content") or "").strip()
         raw_ids = data.get("attachment_ids") or []
@@ -261,7 +261,7 @@ def register(app: FastAPI, settings: Settings) -> None:
                 "attachments": [attachments.public_meta(a) for a in atts]}
 
     @app.get("/api/runs/{run_id}")
-    async def get_run(run_id: str):
+    def get_run(run_id: str):
         conn = connect(settings.db_path)
         try:
             repo.expire_stale(conn)
@@ -295,7 +295,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.post("/api/runs/{run_id}/cancel")
-    async def cancel_run(run_id: str):
+    def cancel_run(run_id: str):
         conn = connect(settings.db_path)
         try:
             repo.expire_stale(conn)
@@ -350,7 +350,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.post("/api/runs/{run_id}/rollback")
-    async def rollback_run(run_id: str):
+    def rollback_run(run_id: str):
         """이번 실행에서 바꾼 파일을 작업 전 상태로 되돌린다(체크포인트 복원)."""
         conn = connect(settings.db_path)
         try:
@@ -369,7 +369,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.post("/api/runs/{run_id}/undo-moves")
-    async def undo_run_moves(run_id: str):
+    def undo_run_moves(run_id: str):
         """M5-1: 이번 실행에서 정리(이동)한 파일을 원래 자리로 되돌린다(원래 자리에 같은 이름이 있으면 덮어쓰지 않고 실패)."""
         conn = connect(settings.db_path)
         try:
@@ -389,7 +389,7 @@ def register(app: FastAPI, settings: Settings) -> None:
             conn.close()
 
     @app.post("/api/runs/{run_id}/continue")
-    async def continue_run(run_id: str):
+    def continue_run(run_id: str):
         """단계 상한(max_steps_exceeded)으로 멈춘 실행을 같은 run 으로 이어서 진행한다(다음 60단계 예산 추가)."""
         conn = connect(settings.db_path)
         try:
@@ -418,7 +418,7 @@ def register(app: FastAPI, settings: Settings) -> None:
                 "plan_total": int(new_limit) if run.get("goal_mode") else 0}
 
     @app.post("/api/runs/{run_id}/allow-folder")
-    async def allow_run_folder(run_id: str, payload: dict | None = None):
+    def allow_run_folder(run_id: str, payload: dict | None = None):
         """허용 폴더 밖 접근 카드에서 [이 폴더 허용하고 계속] — 폴더를 허용 목록에 넣고 같은 run 을 이어 간다."""
         import json as _json
         import os as _os
@@ -473,17 +473,17 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"ok": True, "path": str(folder), "allowed_folders": current}
 
     @app.get("/api/sessions/{session_id}/session-allows")
-    async def list_session_allows(session_id: str):
+    def list_session_allows(session_id: str):
         allows = policy.session_allow_for(session_id)
         return {"allows": [{"key": k, "label": policy.session_scope_label(k)} for k in sorted(allows)]}
 
     @app.delete("/api/sessions/{session_id}/session-allows")
-    async def clear_session_allows(session_id: str):
+    def clear_session_allows(session_id: str):
         policy.clear_session_allow(session_id)
         return {"ok": True}
 
     @app.post("/api/runs/{run_id}/approvals")
-    async def decide_run_approval(run_id: str, payload: dict):
+    def decide_run_approval(run_id: str, payload: dict):
         decision = str((payload or {}).get("decision") or "")
         approval_id = str((payload or {}).get("approval_id") or "")
         if decision not in ("approved", "rejected"):
@@ -612,7 +612,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"ok": True, "run_status": "queued"}
 
     @app.post("/api/runs/{run_id}/input")
-    async def answer_run_question(run_id: str, payload: dict):
+    def answer_run_question(run_id: str, payload: dict):
         answer = str((payload or {}).get("answer") or "").strip()
         if not answer:
             raise HTTPException(422, "답변이 비어 있습니다.")
@@ -691,46 +691,79 @@ def register(app: FastAPI, settings: Settings) -> None:
             after = 0
 
         async def generate():
-            conn = connect(settings.db_path)
+            # v0.9.0: SQLite 폴링은 전용 스레드 1개에서 한다(이벤트 루프를 막아 UI·다른 API 가 멈추는 것 방지).
+            from concurrent.futures import ThreadPoolExecutor
+            loop = asyncio.get_running_loop()
+            executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sse-run")
+            state: dict = {"conn": None}
+
+            def poll(last_id: int, expire_at: float, terminal_at: float | None):
+                conn = state.get("conn")
+                if conn is None:
+                    conn = connect(settings.db_path)
+                    state["conn"] = conn
+                now = time.monotonic()
+                if now - expire_at >= 1.0:  # v0.5.5: 50ms 루프마다 expire_stale 를 돌리지 않는다
+                    repo.expire_stale(conn)
+                    expire_at = now
+                events = repo.list_events(conn, run_id, after_id=last_id)
+                run = repo.get_run(conn, run_id)
+                more = bool(events)
+                if run is not None and (run["status"] in repo.TERMINAL_RUN_STATUSES
+                                        or run["status"] in ("waiting_approval", "waiting_input")):
+                    if not more:
+                        more = bool(repo.list_events(conn, run_id, after_id=last_id))
+                return {"events": events, "run": dict(run) if run is not None else None,
+                        "more": more, "expire_at": expire_at, "now": now}
+
             last = after
             deadline = time.monotonic() + SSE_TIMEOUT_S
             terminal_since = None
             last_expire = 0.0
             try:
                 while True:
-                    now = time.monotonic()
-                    if now - last_expire >= 1.0:  # v0.5.5: 50ms 루프마다 expire_stale 를 돌리지 않는다
-                        repo.expire_stale(conn)
-                        last_expire = now
-                    events = repo.list_events(conn, run_id, after_id=last)
-                    for event in events:
+                    res = await loop.run_in_executor(executor, poll, last, last_expire, terminal_since)
+                    last_expire = float(res["expire_at"])
+                    now = float(res["now"])
+                    for event in res["events"]:
                         last = event["id"]
                         payload = json.dumps(event["data"], ensure_ascii=False)
                         yield f"id: {event['id']}\nevent: {event['type']}\ndata: {payload}\n\n"
-                    run = repo.get_run(conn, run_id)
+                    run = res["run"]
                     if run is None:
                         break
                     waiting = run["status"] in ("waiting_approval", "waiting_input")
                     if run["status"] in repo.TERMINAL_RUN_STATUSES or waiting:
-                        if repo.list_events(conn, run_id, after_id=last):
+                        if res["more"]:
                             continue  # 남은 이벤트를 다 보낸 뒤에 끝낸다
                         # M3-8 D4: 완료 뒤 백그라운드 정리(스킬 향상·기억) 이벤트를 최대 POST_RUN_GRACE_S 초까지 기다린다.
                         # 이 스트림은 화면을 막지 않는 관찰용(post_run=1)이라 사용자는 그동안 바로 다음 입력을 할 수 있다.
                         if post_run and run["status"] == "completed":
                             if terminal_since is None:
-                                terminal_since = time.monotonic()
-                            if time.monotonic() - terminal_since < POST_RUN_GRACE_S:
+                                terminal_since = now
+                            if now - terminal_since < POST_RUN_GRACE_S:
                                 if await request.is_disconnected():
                                     break
                                 await asyncio.sleep(0.05)
                                 continue
                         break
-                    if time.monotonic() > deadline or await request.is_disconnected():
+                    if now > deadline or await request.is_disconnected():
                         break
                     # v0.5.6: 승인 카드·도구 이벤트를 SSE 로 최대한 빨리 내보낸다(20ms).
                     await asyncio.sleep(0.02)
             finally:
-                conn.close()
+                def _close() -> None:
+                    conn = state.get("conn")
+                    if conn is not None:
+                        try:
+                            conn.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                try:
+                    await loop.run_in_executor(executor, _close)
+                except Exception:  # noqa: BLE001
+                    pass
+                executor.shutdown(wait=False)
 
         return StreamingResponse(generate(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

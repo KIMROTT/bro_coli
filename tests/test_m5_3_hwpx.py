@@ -403,7 +403,7 @@ def test_m53_tools_registered_contracts_and_args():
     from broccoli.tools import hwpx as hwpx_tools
 
     names = sorted(s.name for s in all_tools())
-    assert len(names) == 44  # v0.8.6: drive_find·drive_verify 추가
+    assert len(names) == 45  # v0.9.0: app_recipe 추가
     for n in hwpx_tools.TOOL_NAMES:
         assert n in names
         spec = get_tool(n)

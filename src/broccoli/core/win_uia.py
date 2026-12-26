@@ -60,8 +60,38 @@ try {
 """
 
 
-def list_elements(timeout: float = QUERY_TIMEOUT_S) -> list[dict]:
-    """지금 앞 창에서 보이는 UIA 요소 목록. 실패하면 빈 목록."""
+def _host_elements(timeout: float) -> list[dict]:
+    """v0.9.0: 상주 UIA 호스트 우선. 처음 뜰 때는 프로세스 시작이 필요해 시간을 넉넉히 준다."""
+    try:
+        from . import uia_host
+    except Exception:  # noqa: BLE001
+        return []
+    try:
+        host = uia_host.shared()
+    except Exception:  # noqa: BLE001
+        return []
+    warm = bool(getattr(host, "starts", 0))
+    wait = float(timeout) if warm else max(float(timeout), 3.0)
+    try:
+        snap = host.snapshot(timeout=wait)
+    except Exception:  # noqa: BLE001
+        return []
+    if not snap.get("ok"):
+        return []
+    return [el for el in (snap.get("elements") or []) if isinstance(el, dict)]
+
+
+def host_invoke(token: str, index: int, action: str = "invoke", value: str = "") -> dict:
+    """상주 UIA 호스트의 스냅샷 요소에 동작(Invoke/SetValue/Toggle/Select)을 보낸다(호출부가 H-1 가드를 먼저 거친다)."""
+    try:
+        from . import uia_host
+        return uia_host.invoke_element(token, index, action=action, value=value, timeout=2.0)
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "error": "failed"}
+
+
+def _legacy_elements(timeout: float) -> list[dict]:
+    """v0.8.6 방식(호출마다 PowerShell 실행) — 상주 호스트가 실패했을 때만 쓴다."""
     if sys.platform != "win32":
         return []
     try:
@@ -93,6 +123,16 @@ def list_elements(timeout: float = QUERY_TIMEOUT_S) -> list[dict]:
         return []
 
 
+def list_elements(timeout: float = QUERY_TIMEOUT_S) -> list[dict]:
+    """지금 앞 창에서 보이는 UIA 요소 목록. 상주 호스트 → 실패 시 기존 일회성 스크립트 순서."""
+    if sys.platform != "win32":
+        return []
+    els = _host_elements(timeout)
+    if els:
+        return els[:MAX_ELEMENTS]
+    return _legacy_elements(timeout)
+
+
 def find_elements(text: str, *, exact: bool = False, timeout: float = QUERY_TIMEOUT_S) -> list[dict]:
     """앞 창 요소 중 이름이 text 와 (부분)일치하는 것 — 호출부가 유사 매칭까지 거른다."""
     want = str(text or "").strip().casefold()
@@ -108,4 +148,4 @@ def find_elements(text: str, *, exact: bool = False, timeout: float = QUERY_TIME
     return out
 
 
-__all__ = ["MAX_ELEMENTS", "QUERY_TIMEOUT_S", "list_elements", "find_elements"]
+__all__ = ["MAX_ELEMENTS", "QUERY_TIMEOUT_S", "list_elements", "find_elements", "host_invoke"]

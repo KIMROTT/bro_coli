@@ -92,6 +92,8 @@ USER_SETTING_KEYS = frozenset({
     "voice.input_device",
     # v0.8.4: 로컬 Whisper 모델 선택(Small/Large) · Drive·음성 명령 전용 빠른 모델
     "voice.local_model", "drive.fast_model",
+    # v0.9.0: 말하는 중간 글자 미리 보기(auto/on/off) · 짧은 확인음 TTS(기본 꺼짐)
+    "voice.live_preview_partial", "voice.tts_ack_enabled",
 })
 # M3-2 목록 설정 — 문자열 목록(공백 정리, 빈 항목 제거)
 LIST_SETTING_KEYS = frozenset({"approvals.deny", "command_allowlist", "skills.external_dirs", "shell_autonomy_prefixes",
@@ -152,6 +154,8 @@ BOOL_SETTING_KEYS = frozenset({
     "voice.ai_fallback", "voice.close_to_tray", "drive.enabled",
     # v0.8.2: PC 마이크 선택
     "voice.input_device",
+    # v0.9.0: 짧은 확인음 TTS(기본 꺼짐)
+    "voice.tts_ack_enabled",
 })
 APPROVAL_MODES = ("smart", "ask", "yolo", "readonly", "approve", "autonomy")  # approve/autonomy=옛 별칭
 UI_MODES = ("simple", "developer")
@@ -218,6 +222,8 @@ def register(app: FastAPI, settings: Settings) -> None:
         user.setdefault("voice.input_device", "")
         user.setdefault("voice.local_model", "small")  # v0.8.4: small | large
         user.setdefault("drive.fast_model", None)      # v0.8.4: null 또는 {provider, model}
+        user.setdefault("voice.live_preview_partial", "auto")  # v0.9.0: auto | on | off
+        user.setdefault("voice.tts_ack_enabled", False)        # v0.9.0: 짧은 확인음(기본 꺼짐)
         user.setdefault("browser.default_browser", "edge")  # v0.5.4: 기본 브라우저(Edge 1순위)
         if not str(user.get("updates.repo") or "").strip():
             user["updates.repo"] = updates.DEFAULT_REPO  # 빈 값 저장분도 기본 배포 저장소로 해석

@@ -27,6 +27,7 @@
     ["overlay_enabled", "voice-opt-overlay", "우측 상단 말풍선 오버레이 보여 주기"],
     ["ai_fallback", "voice-opt-ai", "목록에 없는 말은 AI가 화면을 보며 조작(Drive)"],
     ["drive_enabled", "voice-opt-drive", "AI 화면 조작 도구 사용"],
+    ["tts_ack_enabled", "voice-opt-tts", "짧은 확인음을 소리로 듣기 (기본 꺼짐 · 개인정보·메일 본문은 읽지 않아요)"],
     ["close_to_tray", "voice-opt-tray", "PTT가 켜져 있을 때 창을 닫으면 트레이에 남기기"]
   ];
 
@@ -116,6 +117,10 @@
       '  <div class="voice-block">',
       '    <h3 class="voice-h">동작 세부 설정</h3>',
       '    <div class="voice-opts">' + toggles + '</div>',
+      '    <div class="field-row voice-partial-row"><label for="voice-opt-partial">말하는 중간 글자 미리 보기</label>',
+      '      <select class="input" id="voice-opt-partial" aria-label="중간 글자 미리 보기">',
+      '        <option value="auto">자동 (대형 모델만)</option><option value="on">켜기</option><option value="off">끄기</option></select>',
+      '      <p class="field-hint">대형 모델은 0.5초마다 최근 8초를 미리 읽고, CPU 소형 모델은 자동으로 꺼 둬요.</p></div>',
       '  </div>',
       '  <p class="field-hint">OpenAI 음성 인식은 말한 내용이 OpenAI로 전송돼요. 요금이 걱정되면 로컬 whisper.cpp 를 고르세요.</p>',
       '</div>'
@@ -176,6 +181,10 @@
     if (micRecBtn) micRecBtn.addEventListener("click", onMicRecord);
     var cmdBtn = byId("voice-cmd-open");
     if (cmdBtn) cmdBtn.addEventListener("click", openCommandsModal);
+    var partialSel = byId("voice-opt-partial");
+    if (partialSel) partialSel.addEventListener("change", function () {
+      saveConfig({ live_preview_partial: String(partialSel.value || "auto") });
+    });
     document.querySelectorAll("[data-voice-field]").forEach(function (chk) {
       chk.addEventListener("change", function () {
         var field = chk.getAttribute("data-voice-field");
@@ -296,6 +305,8 @@
       if (item[0] === "drive_enabled") chk.checked = !!st.drive_enabled;
       else chk.checked = !!st[item[0]];
     });
+    var partialSel = byId("voice-opt-partial");
+    if (partialSel) partialSel.value = String(st.live_preview_partial || "auto");
     paintFastModelStatus(st);
     // 테스트 강조 유지
     applyHighlight(S.testHighlight);

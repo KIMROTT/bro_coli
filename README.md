@@ -27,8 +27,9 @@
 - **한국형 PII 가림** — 외부 AI로 보내기 전에 주민등록번호·전화번호·카드번호·계좌번호를 `[PII_종류_N]` 토큰으로 가리고, 응답은 로컬 메모리 매핑으로 복원합니다(DB·로그·파일에 저장하지 않습니다).
 - **Google Gemini 무료 키로 1분 시작** — 온보딩·설정 › AI 연결 맨 위의 Google Gemini(카드 없이 무료 · 1분 완료)를 고르면 3단계 마법사가 안내합니다. Google AI Studio 열기와 단계별 이미지 가이드, 마법사가 열려 있는 동안 클립보드에서 `AIza…`/`AQ.…` 키 감지, 연결 확인 후 기본 모델(메인 Gemini Flash · 보조 Flash-Lite) 자동 설정까지 마치며, 키는 내 PC의 DPAPI 금고에만 암호화해 저장합니다.
 
-## 지금 상태 (v0.8.6)
+## 지금 상태 (v0.9.0)
 
+- **v0.9.0**: 음성·화면 조작 구조를 비동기로 다시 짰습니다. 말하는 것(마이크·인식·단계 말풍선)과 일하는 것(Drive·브라우저·문서 실행)을 분리해 작업 중에도 대화와 취소가 멈추지 않습니다. Shift 를 먼저 떼도 PTT 가 끝나지 않던 잠김 버그, PTT 키 입력이 진행 중 조작을 일시정지로 실패시키던 충돌, 창 제목만 보고 실패로 단정하던 확인 오판을 근본 수정했습니다. 화면 조작은 상주 UI Automation(좌표 없이 버튼 실행)과 브라우저 DOM/CDP 를 먼저 쓰고, 유튜브 타임라인 이동·재생, Gmail 작성, 최근 문서·한글 문서 열기는 LLM 없이 바로 실행하는 단골 앱 레시피로 처리합니다. 짧은 확인음(TTS, 기본 꺼짐)과 말하는 동안 중간 글자 미리 보기(대형 모델 0.5초 간격), 상시 모드 무음 0.6초 끝점 검출을 더했습니다.
 - **v0.8.6**: 긴급 안정화·보안 패치입니다. 음성 인식 실패·시간 초과와 화면 조작 실패 때 말풍선이 멈춰 있던 문제를 고치고, 두 대화가 동시에 마이크·화면을 쓰지 못하게 전역 락을 걸었습니다. 화면 조작은 단축키·글자 찾기 → 좌표 클릭 → 2회 실패 시 정지 순서로 바뀌었고, 빈 홈 화면에는 [새 대화 시작하기] 버튼과 음성 PC 조작 안내가 생겼습니다. Whisper가 이미 설치돼 있으면 다시 내려받지 않고, 보안 감사에서 나온 Win+R·실행 창 입력 차단, 화면 캡처 오염 처리, 업데이트 주소 제한, 자체 데이터 폴더 보호를 반영했습니다.
 - **v0.8.5**: v0.8.4.1 핫픽스와 같은 내용을 3자리 버전으로 다시 올렸습니다. 기존 v0.8.4 앱은 3자리 버전만 비교하므로, 이제 v0.8.4 사용자도 인앱 업데이트 알림으로 v0.8.5를 받습니다. Drive 마지막 스크린샷 뒤 모델이 빈 응답을 3번 보내도 실패로 끝내지 않고 완료된 도구 단계 기반 요약으로 정상 완료합니다. 빈 응답 원인(`finish_reason`, `http_status`, `model`, `response_chars`, `completion_tokens`)은 실행 진단 이벤트와 warning 로그에 남깁니다.
 - **음성 인식 개선** — 로컬 Whisper **Small(CPU 전용)** 과 **Large-v3-turbo-q5_0(GPU 전용·CUDA)** 를 설정과 최초 음성 설정 모달에서 고르고, Large 선택 시 NVIDIA 그래픽 카드 스캔 결과를 확인한 뒤 설치합니다. 한국어 기본 명령어와 자주 쓰는 영문 앱·기능 용어를 `initial_prompt` 힌트로 넣어 한·영 혼합 발화를 인식하고, 무음·환각 필터와 구어체 정규화는 그대로 유지합니다. Large(GPU) 서버는 백그라운드에서 0.5초 무음으로 미리 예열해 첫 발화 지연을 줄입니다.
@@ -36,12 +37,12 @@
 - **Drive 복구·브라우저 검색** — 연속 스크린샷은 모델 요청에 최신 1장만 유지하고 이전 캡처는 짧은 텍스트로 바꿉니다. 빈 응답이 오면 이미지를 축소·PNG↔WebP 변환하고 단축키·텍스트 안내 힌트를 붙여 재시도하며 원인을 로그에 남깁니다. "현재 브라우저 검색창에 ~ 검색해줘"·"주소창에 ~ 쳐줘"는 마우스 좌표 클릭 대신 브라우저 포커스 확인 후 `Ctrl+L` → 입력 → `Enter`로 처리합니다.
 - **UI 다듬기** — 테마 전환은 클릭한 버튼 중심에서 화면 끝까지 둥글게 퍼지는 0.5초 애니메이션으로 바꾸고 잔상·늦게 바뀌는 타이틀바·클릭 후 포커스 테두리를 정리했습니다. 전역 단축키 모달은 안내 박스를 클릭한 뒤 단축키를 받고, `Ctrl+Space`·`Shift+F9`·마우스 측면 버튼 지정을 안내합니다.
 - **이어지는 기능** — 무료 즉시 명령 130개, PTT 선점과 말풍선, 10분 주기 업데이트 알림, PC 마이크 선택·레벨/녹음 테스트, Whisper 무음·환각 차단, 내 PC Edge/Chrome 연동, 한글(.hwpx) 문서 도구.
-- **규모** — 내장 도구 **44개**(Drive 7종 포함) · 기본 스킬 **43종** · 세부 설정 **141개** · 테스트 **1489 passed · 1 skipped** (2026-12-26, 네트워크 없이)
-- 릴리스 노트: [`docs/RELEASE-0.8.6.md`](docs/RELEASE-0.8.6.md) (이전 노트: [`docs/RELEASE-0.8.5.md`](docs/RELEASE-0.8.5.md) · 핫픽스 기록: [`docs/archive/releases/RELEASE-0.8.4.1.md`](docs/archive/releases/RELEASE-0.8.4.1.md))
+- **규모** — 내장 도구 **45개**(Drive 7종 · 단골 앱 레시피 1종 포함) · 기본 스킬 **43종** · 세부 설정 **143개** · 테스트 **1575 passed · 1 skipped** (2026-12-26, 네트워크 없이)
+- 릴리스 노트: [`docs/RELEASE-0.9.0.md`](docs/RELEASE-0.9.0.md) · 설계 문서: [`docs/PLAN-v0.9.0.md`](docs/PLAN-v0.9.0.md) (이전 노트: [`docs/RELEASE-0.8.6.md`](docs/RELEASE-0.8.6.md) · [`docs/RELEASE-0.8.5.md`](docs/RELEASE-0.8.5.md))
 
 ## 실행 (개발) & 다운로드
 
-**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.8.6.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.8.6.exe)를 내려받아 실행합니다. Release [v0.8.6](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.8.6.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
+**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.9.0.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.9.0.exe)를 내려받아 실행합니다. Release [v0.9.0](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.9.0.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
 
 **소스에서 실행**
 
@@ -55,7 +56,7 @@ uv run python -m broccoli --no-browser
 
 - 테스트: `uv run pytest -p no:warnings` → **1472 passed · 1 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
 - 데이터 폴더(개발): `BROCCOLI_DATA_DIR=.\data` (`scripts/dev.ps1`이 설정해 줍니다)
-- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.8.6.zip` · (`-Installer`) `dist\Broccoli-Setup-0.8.6.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
+- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.9.0.zip` · (`-Installer`) `dist\Broccoli-Setup-0.9.0.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
 - 공개 배포: 소개 페이지 **https://kimrott.github.io/bro_coli/** (저장소 `KIMROTT/bro_coli`의 루트 `index.html`·`assets/`가 소개 페이지이고, 앱 소스·테스트·문서도 MIT로 함께 공개합니다) · 앱 업데이트 확인 기본 저장소(`updates.repo`)도 `KIMROTT/bro_coli`입니다.
 
 ## 기여하기

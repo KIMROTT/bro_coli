@@ -562,7 +562,7 @@ def test_browser_blocked_hint_and_disabled(fake_browser, tmp_path):
         assert v == policy.VERDICT_DENY and "꺼져 있어요" in reason
         names = [t.name for t in runner.available_tools({"browser_enabled": False})]
         assert not any(n.startswith("browser_") for n in names)
-        assert len(runner.available_tools({"browser_enabled": True})) == 37  # v0.8.0: hwpx_expense_batch 추가(메타 도구 2종 포함)
+        assert len(runner.available_tools({"browser_enabled": True})) == 38  # v0.9.0: app_recipe 추가(메타 도구 2종 포함)
     finally:
         conn.close()
 

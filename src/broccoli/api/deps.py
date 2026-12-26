@@ -14,8 +14,10 @@ def get_settings(request: Request) -> Settings:
 
 
 def _is_sse_events_path(path: str) -> bool:
-    """SSE 이벤트 스트림 경로(/api/runs/<id>/events)만 쿼리 토큰을 허용한다."""
+    """SSE 이벤트 스트림 경로(/api/runs/<id>/events, /api/voice/events)만 쿼리 토큰을 허용한다."""
     parts = [p for p in str(path or "").split("/") if p]
+    if parts == ["api", "voice", "events"]:
+        return True
     return len(parts) == 4 and parts[0] == "api" and parts[1] == "runs" and parts[3] == "events"
 
 

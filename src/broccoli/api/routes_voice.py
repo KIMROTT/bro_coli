@@ -7,13 +7,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import json
 import threading
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
 from ..config import Settings
-from ..core import drive, freefall, overlay, stt, voice, win_audio, win_hooks
+from ..core import drive, freefall, overlay, stt, tts, voice, win_audio, win_hooks
 from ..db import repo
 from ..db.connection import connect
 
@@ -24,6 +27,8 @@ _CONFIG_KEYS = {
     "stt_backend": "voice.stt_backend",
     "local_model": "voice.local_model",
     "live_preview": "voice.live_preview",
+    "live_preview_partial": "voice.live_preview_partial",
+    "tts_ack_enabled": "voice.tts_ack_enabled",
     "confirm_danger": "voice.confirm_danger",
     "overlay_enabled": "voice.overlay_enabled",
     "ai_fallback": "voice.ai_fallback",
@@ -31,7 +36,7 @@ _CONFIG_KEYS = {
     "drive_enabled": "drive.enabled",
     "input_device": "voice.input_device",
 }
-_BOOL_FIELDS = ("enabled", "live_preview", "confirm_danger", "overlay_enabled", "ai_fallback",
+_BOOL_FIELDS = ("enabled", "live_preview", "tts_ack_enabled", "confirm_danger", "overlay_enabled", "ai_fallback",
                 "close_to_tray", "drive_enabled")
 
 
@@ -40,11 +45,73 @@ def register(app: FastAPI, settings: Settings) -> None:
         return repo.get_setting(conn, key, default)
 
     @app.get("/api/voice/status")
-    async def get_voice_status():
+    def get_voice_status():
         return voice.voice_status(settings)
 
+    @app.get("/api/voice/tts")
+    def get_voice_tts():
+        # v0.9.0 Phase 4: SAPI 상주 워커 상태(음성 이름·가용 여부·켜짐 여부)
+        return tts.status(settings)
+
+    @app.post("/api/voice/tts/test")
+    def post_voice_tts_test():
+        """짧은 확인음 테스트 — 고정 문장만 읽는다(임의 문장 읽기 기능 아님)."""
+        if not tts.tts_enabled(settings):
+            return {"ok": False, "message": "설정에서 '짧은 확인음 소리로 듣기'를 먼저 켜 주세요."}
+        ok = tts.speak(settings, "네, 이렇게 들려요.", rate=1)
+        if not ok:
+            return {"ok": False, "message": "이 PC에서 Windows 한국어 음성을 찾지 못했어요."}
+        return {"ok": True, "message": "짧은 확인음을 재생했어요."}
+
+    @app.get("/api/voice/events")
+    async def voice_events(request: Request):
+        """v0.9.0: 음성 잡 단계(인식 중 / 실행 중 …) 실시간 스트림(SSE). 변경이 없으면 15초마다 ping."""
+        bus = voice.bus_for(settings)
+        q: "asyncio.Queue" = asyncio.Queue(maxsize=32)
+        loop = asyncio.get_running_loop()
+
+        def put(item) -> None:
+            try:
+                if q.full():
+                    try:
+                        q.get_nowait()
+                    except Exception:  # noqa: BLE001
+                        pass
+                q.put_nowait(item)
+            except Exception:  # noqa: BLE001
+                pass
+
+        def on_change(snap) -> None:
+            try:
+                loop.call_soon_threadsafe(put, snap)
+            except Exception:  # noqa: BLE001 — 루프가 닫힌 뒤의 알림은 무시
+                pass
+
+        unsub = bus.subscribe(on_change)
+
+        async def generate():
+            try:
+                snap = bus.snapshot()
+                yield "event: job\ndata: " + json.dumps(snap, ensure_ascii=False) + "\n\n"
+                while True:
+                    try:
+                        item = await asyncio.wait_for(q.get(), timeout=15.0)
+                    except asyncio.TimeoutError:
+                        if await request.is_disconnected():
+                            break
+                        yield ": ping\n\n"
+                        continue
+                    yield "event: job\ndata: " + json.dumps(item, ensure_ascii=False) + "\n\n"
+                    if await request.is_disconnected():
+                        break
+            finally:
+                unsub()
+
+        return StreamingResponse(generate(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
     @app.put("/api/voice/config")
-    async def put_voice_config(payload: dict):
+    def put_voice_config(payload: dict):
         if not isinstance(payload, dict):
             raise HTTPException(422, "설정 형식이 올바르지 않습니다.")
         updates: dict = {}
@@ -84,6 +151,11 @@ def register(app: FastAPI, settings: Settings) -> None:
                     if raw and (not raw.isdigit() or len(raw) > 5):
                         raise HTTPException(422, "마이크 장치 값이 올바르지 않습니다.")
                     updates[key] = raw
+                elif field == "live_preview_partial":
+                    mode_val = str(value or "auto").strip().lower()
+                    if mode_val not in ("auto", "on", "off"):
+                        raise HTTPException(422, "중간 글자 미리 보기는 auto, on, off 중 하나여야 합니다.")
+                    updates[key] = mode_val
                 elif field == "hotkey":
                     raw = str(value or "").strip().lower()
                     if raw:
@@ -133,7 +205,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         return rec.record(threading.Event(), max_seconds=max(0.05, float(seconds)))
 
     @app.get("/api/voice/mic/devices")
-    async def get_mic_devices():
+    def get_mic_devices():
         conn = connect(settings.db_path)
         try:
             selected = str(_read(conn, "voice.input_device", "") or "")
@@ -142,7 +214,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"ok": True, "devices": win_audio.list_input_devices(), "selected": selected}
 
     @app.post("/api/voice/mic/level")
-    async def post_mic_level(payload: dict | None = None):
+    def post_mic_level(payload: dict | None = None):
         data = payload or {}
         conn = connect(settings.db_path)
         try:
@@ -162,7 +234,7 @@ def register(app: FastAPI, settings: Settings) -> None:
                             else "잘 들려요.")}
 
     @app.post("/api/voice/mic/record")
-    async def post_mic_record(payload: dict | None = None):
+    def post_mic_record(payload: dict | None = None):
         data = payload or {}
         conn = connect(settings.db_path)
         try:
@@ -189,16 +261,16 @@ def register(app: FastAPI, settings: Settings) -> None:
                             else "녹음을 마쳤어요. 들어 보세요.")}
 
     @app.get("/api/voice/commands")
-    async def get_voice_commands():
+    def get_voice_commands():
         return {"ok": True, **freefall.command_catalog()}
 
     @app.post("/api/voice/hotkey/validate")
-    async def post_hotkey_validate(payload: dict):
+    def post_hotkey_validate(payload: dict):
         raw = str((payload or {}).get("hotkey") or "")
         return win_hooks.validate_hotkey(raw)
 
     @app.post("/api/voice/stt/test")
-    async def post_stt_test(_payload: dict | None = None):
+    def post_stt_test(_payload: dict | None = None):
         info = stt.scan_stt(settings)
         status = stt.install_status(settings)
         if info["openai_key"] and info["local_installed"]:
@@ -213,12 +285,12 @@ def register(app: FastAPI, settings: Settings) -> None:
                 "highlight": info["highlight"]}
 
     @app.post("/api/voice/stt/gpu-scan")
-    async def post_stt_gpu_scan(_payload: dict | None = None):
+    def post_stt_gpu_scan(_payload: dict | None = None):
         """Large 모델 설치 전 NVIDIA 그래픽 카드(CUDA) 사용 가능 여부를 확인한다."""
         return {"ok": True, **stt.scan_gpu()}
 
     @app.post("/api/voice/stt/install")
-    async def post_stt_install(payload: dict | None = None):
+    def post_stt_install(payload: dict | None = None):
         data = payload if isinstance(payload, dict) else {}
         model = str(data.get("model") or stt.selected_model(settings) or "small").strip().lower()
         if model not in stt.LOCAL_MODELS:
@@ -244,11 +316,11 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"ok": True, **status}
 
     @app.get("/api/voice/stt/install/status")
-    async def get_stt_install_status():
+    def get_stt_install_status():
         return {"ok": True, **stt.install_status(settings)}
 
     @app.post("/api/voice/dispatch")
-    async def post_voice_dispatch(payload: dict):
+    def post_voice_dispatch(payload: dict):
         data = payload or {}
         text = str(data.get("text") or "").strip()
         if not text:
@@ -265,7 +337,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"ok": True, "dry_run": False, **result}
 
     @app.post("/api/voice/confirm")
-    async def post_voice_confirm(payload: dict):
+    def post_voice_confirm(payload: dict):
         data = payload or {}
         rt = voice.runtime_for(settings)
         if bool(data.get("cancel")):
@@ -273,7 +345,7 @@ def register(app: FastAPI, settings: Settings) -> None:
         return {"ok": True, **rt.engine.confirm_pending(force=bool(data.get("force")))}
 
     @app.post("/api/voice/ptt")
-    async def post_voice_ptt(payload: dict):
+    def post_voice_ptt(payload: dict):
         """테스트·자동화용 PTT 누름/떼기(실제 훅 대신)."""
         action = str((payload or {}).get("action") or "").lower()
         rt = voice.runtime_for(settings)
