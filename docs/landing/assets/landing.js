@@ -56,22 +56,33 @@
     }
   });
 
-  /* ── 소개 영상(티저): 음소거 자동재생 보정 ───────────────── */
+  /* ── 소개 영상(티저): 음소거 자동재생 보정 + 좁은 화면 세로 영상 ── */
   var teaser = document.getElementById("teaser-video");
   if (teaser) {
     var reducedMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    var teaserFrame = teaser.closest ? teaser.closest(".teaser-frame") : null;
+    var playTeaser = function () {
+      if (reducedMotion || !teaser.paused) return;
+      try {
+        var p = teaser.play();
+        if (p && typeof p.catch === "function") { p.catch(function () {}); }
+      } catch (e) {}
+    };
+    /* 좁은 화면에서는 글자가 잘 보이는 세로 영상(9:16)으로 바꿔 재생 */
+    var setTeaserSource = function (vertical) {
+      var src = vertical ? "assets/teaser-mobile.mp4?v=084" : "assets/teaser.mp4?v=084";
+      if (teaser.getAttribute("src") === src) return;
+      teaser.setAttribute("src", src);
+      teaser.setAttribute("poster", vertical ? "assets/teaser-mobile-poster.jpg?v=084" : "assets/teaser-poster.jpg?v=084");
+      if (teaserFrame) teaserFrame.classList.toggle("is-vertical", vertical);
+      try { teaser.load(); } catch (e) {}
+      playTeaser();
+    };
     if (reducedMotion) {
       /* 모션 최소화 설정이면 자동재생하지 않고 포스터만 보여 줌 (사용자가 재생 버튼을 누르면 재생) */
       teaser.removeAttribute("autoplay");
       try { teaser.pause(); } catch (e) {}
     } else {
-      var playTeaser = function () {
-        if (!teaser.paused) return;
-        try {
-          var p = teaser.play();
-          if (p && typeof p.catch === "function") { p.catch(function () {}); }
-        } catch (e) {}
-      };
       /* 자동재생이 막힌 환경(저전력 모드·정책)에서도 준비되면 한 번 더 시도 */
       teaser.addEventListener("loadeddata", playTeaser);
       teaser.addEventListener("canplay", playTeaser);
@@ -80,6 +91,13 @@
       });
       teaser.addEventListener("pause", function () { teaser.dataset.userPaused = "1"; });
       teaser.addEventListener("play", function () { delete teaser.dataset.userPaused; });
+    }
+    var narrowScreen = window.matchMedia ? window.matchMedia("(max-width: 640px)") : null;
+    if (narrowScreen) {
+      setTeaserSource(narrowScreen.matches);
+      if (narrowScreen.addEventListener) {
+        narrowScreen.addEventListener("change", function (ev) { setTeaserSource(ev.matches); });
+      }
     }
   }
 
@@ -160,7 +178,7 @@
         }
         input.value = url; input.focus(); input.select();
       }
-      toast("자동 복사가 안 돼요 — 표시된 주소를 길게 눌러 복사해 주세요.");
+      toast("자동 복사가 안 돼요. 표시된 주소를 길게 눌러 복사해 주세요.");
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(done).catch(legacy);
