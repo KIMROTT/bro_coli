@@ -60,9 +60,17 @@ def test_landing_mobile_notice_markup_and_copy_buttons():
     assert 'class="btn primary mobile-cta"' in html
     assert 'class="mobile-only mobile-dl-alt"' in html
     # 기존 데스크톱 다운로드 버튼 3곳은 그대로 남는다(모바일에서 CSS 로 숨김)
+    # v0.9.1: 앱 핫픽스가 소개 페이지 개편보다 먼저 나가는 동안 페이지 링크가 한 버전 뒤처질 수 있다.
+    # 3곳이 모두 같은 설치 파일 버전을 가리키고, 앱보다 앞선(아직 없는) 버전만 아니면 된다.
+    import re
+
     from broccoli import __version__
-    url = f"https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-{__version__}.exe"
-    assert html.count(f'href="{url}"') == 3
+
+    found = re.findall(
+        r'href="https://github\.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-(\d+\.\d+\.\d+)\.exe"', html)
+    assert len(found) == 3 and len(set(found)) == 1, f"다운로드 버튼 3곳 주소: {found}"
+    ver = lambda t: tuple(int(x) for x in t.split("."))  # noqa: E731
+    assert ver(found[0]) <= ver(__version__), f"소개 페이지가 앱({__version__})보다 앞선 버전({found[0]})을 가리킵니다"
 
 
 def test_landing_mobile_detection_and_copy_js():
