@@ -319,6 +319,13 @@ liquid-glass:not(:defined) [glass] {
 .safe-card h3 { margin: 8px 0 10px; font-family: var(--title); font-weight: 700; font-size: clamp(1.2rem, 1.7vw, 1.45rem); line-height: 1.35; color: #fff; }
 .safe-card p { margin: 0; font-size: 0.93rem; line-height: 1.75; color: #c6d3cb; }
 .disclaimer { margin: 20px 0 0; font-size: 0.84rem; color: var(--faint); line-height: 1.7; }
+.safe-more { margin: 12px 0 0; }
+.safe-more a {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 0.93rem; font-weight: 600;
+  color: var(--green-2); text-decoration: none; padding: 6px 0; border-bottom: 1px solid rgba(126, 231, 135, 0.32);
+}
+.safe-more a:hover { color: #eafff0; border-bottom-color: var(--green-2); }
+.safe-more a:hover .learn-arrow { transform: translateX(3px); }
 
 /* ── 시작하기 ─────────────────────────────────────────── */
 .start-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 34px; align-items: start; }
