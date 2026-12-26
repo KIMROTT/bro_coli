@@ -372,14 +372,15 @@ def stop(settings) -> None:
         pass
 
 
-def status(settings) -> dict:
+def status(settings, *, enabled: bool | None = None) -> dict:
+    """워커 상태. enabled 를 넘기면 설정을 다시 읽지 않는다(호출부가 이미 읽은 값을 재사용)."""
     try:
         with _workers_lock:
             w = _workers.get(_key(settings))
         base = w.status() if w is not None else {"available": bool(IS_WINDOWS), "started": False, "voice": ""}
     except Exception:  # noqa: BLE001
         base = {"available": bool(IS_WINDOWS), "started": False, "voice": ""}
-    base["enabled"] = tts_enabled(settings)
+    base["enabled"] = bool(tts_enabled(settings)) if enabled is None else bool(enabled)
     return base
 
 

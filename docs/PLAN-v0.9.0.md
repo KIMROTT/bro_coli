@@ -134,7 +134,8 @@
 | 무작위 PTT 200회(직렬 큐·직접 호출 혼합) | 200회 모두 처리, 잠김 0회, 1.98초 |
 | PTT 중 Drive 선점 취소 5회 | 0.5~0.8ms (기준 1초 이내) |
 | 강제 오류(마이크 열기 실패·전사 예외·전사 타임아웃) | 각각 즉시 상태 해제, 다음 발화 정상 |
-| 전사 중 `/api/voice/status` | 첫 요청 워밍업 후 전사 중 3회 중앙값 16.6~28.9ms, 전용 측정 20회 p50 18.8ms·최대 38.4ms (기준 100ms 이내). CI 러너 첫 요청 콜드 스타트(182.9ms)가 측정에 섞이지 않게 테스트에서 워밍업 후 중앙값으로 판정 |
+| 전사 중 `/api/voice/status` | 첫 요청 워밍업 후 전사 중 3회 중앙값 16.6~28.9ms, 전용 측정 20회 p50 18.8ms·최대 38.4ms (기준 100ms 이내) |
+| 상태 조회 DB 연결 수(CI 원인 수정) | CI 러너에서 상태 조회가 175~183ms로 느렸던 원인은 요청 1번에 SQLite 연결을 최대 6개 열던 것(`stt.selected_model`·`install_status`·`tts.status` 등). `voice_status` 가 연 1개 연결을 재사용하도록 `scan_stt/install_status/tts.status` 에 선택 인자를 추가해 **연결 1개**로 줄임(실측 1회). 테스트는 워밍업 후 전사 중 3회 중앙값과 `/api/health` 기준값을 함께 기록 |
 | SSE `/api/voice/events` 첫 이벤트 | `event: job`, 10.2ms |
 
 ### 8.2 Phase 2a — 상주 UIA (WPF 테스트 창, 실제 PowerShell 자동화)

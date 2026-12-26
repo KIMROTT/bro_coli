@@ -1577,7 +1577,7 @@ def reset_runtimes() -> None:
 def _tts_status_safe(settings, enabled: bool) -> dict:
     try:
         from . import tts as tts_core
-        info = dict(tts_core.status(settings))
+        info = dict(tts_core.status(settings, enabled=enabled))
     except Exception:  # noqa: BLE001
         info = {"available": False, "started": False, "voice": ""}
     info["enabled"] = bool(enabled)
@@ -1609,12 +1609,17 @@ def voice_status(settings) -> dict:
                 fast_ready = False
         live_preview_partial = str(get("voice.live_preview_partial", "auto") or "auto")
         tts_ack_enabled = bool(get("voice.tts_ack_enabled", False))
+        selected_local_model = str(get("voice.local_model", "small") or "small").strip().lower()
+        if selected_local_model not in stt.LOCAL_MODELS:
+            selected_local_model = "small"
     finally:
         conn.close()
     fast_note = "" if (not fast_cfg or fast_ready) else (
         "음성·화면 조작 전용 빠른 모델의 API 키가 없어 일반 대화 모델로 진행해요.")
     check = win_hooks.validate_hotkey(hotkey) if hotkey else {"ok": False, "display": "", "message": ""}
-    scan = stt.scan_stt(settings)
+    # v0.9.0: 상태 조회 한 번에 SQLite 연결을 1개만 연다(CI 처럼 디스크가 느린 곳에서 100ms 넘던 원인).
+    scan = stt.scan_stt(settings, selected=selected_local_model)
+    install_info = stt.install_status(settings, selected=selected_local_model)
     ctl = drive.controller_for(settings)
     key = str(getattr(settings, "data_dir", "") or "default")
     with _runtime_lock:
@@ -1638,9 +1643,9 @@ def voice_status(settings) -> dict:
         "fast_model": fast_cfg, "fast_model_ready": fast_ready, "fast_model_note": fast_note,
         "openai_ready": bool(scan["openai_key"]), "openai_last4": scan["openai_last4"],
         "local_installed": bool(scan["local_installed"]), "local_ready": bool(scan["local_ready"]),
-        "local_model": str(scan.get("local_model") or "small"),
+        "local_model": selected_local_model,
         "small_installed": bool(scan.get("small_installed")), "large_installed": bool(scan.get("large_installed")),
-        "install": stt.install_status(settings),
+        "install": install_info,
         "recording": recording_now,
         "hook_running": bool(rt and rt.hook and rt.hook.running), "hook_error": (rt.hook_error if rt else ""),
         "drive_running": bool(ctl.drive_running), "badge": bool(ctl.badge),

@@ -470,6 +470,9 @@ def test_status_stays_fast_while_transcribing(settings):
         # v0.9.0 CI 안정화: 첫 HTTP 요청·FastAPI 스레드풀 기동 비용을 빼고 "전사 중" 지연만 잰다.
         warm = httpx.get(base + "/api/voice/status", headers=headers, timeout=5.0)
         assert warm.status_code == 200
+        t_h = time.perf_counter()
+        assert httpx.get(base + "/api/health", headers=headers, timeout=5.0).status_code == 200
+        health_ms = (time.perf_counter() - t_h) * 1000.0  # HTTP 기본 비용(핸들러 없음) 진단용
         up_result = {}
 
         def call_up():
@@ -491,7 +494,7 @@ def test_status_stays_fast_while_transcribing(settings):
             assert r.status_code == 200
         elapsed_ms = sorted(samples)[len(samples) // 2]  # 중앙값(CI 러너 지터 완화)
         print(f"[v090] 전사 중 /api/voice/status 3회(ms)={[round(x, 1) for x in samples]}, "
-              f"median={elapsed_ms:.1f}ms, job={r.json()['job']['stage']}")
+              f"median={elapsed_ms:.1f}ms, job={r.json()['job']['stage']}, http 기준(/api/health)={health_ms:.1f}ms")
         assert elapsed_ms < 100.0, f"전사 중 상태 조회 중앙값이 {elapsed_ms:.1f}ms 로 느림 (샘플 {samples})"
         job = r.json()["job"]
         assert job["stage"] == bus_core.TRANSCRIBING

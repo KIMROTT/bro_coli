@@ -131,14 +131,20 @@ def whisper_models() -> dict:
     return {m: model_spec(m) for m in LOCAL_MODELS}
 
 
-def selected_model(settings) -> str:
-    """설정 voice.local_model (기본 small). DB 를 못 읽으면 small."""
+def selected_model(settings, conn=None) -> str:
+    """설정 voice.local_model (기본 small). DB 를 못 읽으면 small.
+
+    conn 을 주면 새 연결을 열지 않고 그 연결로 읽는다(v0.9.0: 상태 조회에서 연결 반복 열기 제거).
+    """
     try:
-        conn = connect(settings.db_path)
+        own = conn is None
+        if own:
+            conn = connect(settings.db_path)
         try:
             value = str(repo.get_setting(conn, "voice.local_model", DEFAULT_LOCAL_MODEL) or DEFAULT_LOCAL_MODEL).strip().lower()
         finally:
-            conn.close()
+            if own:
+                conn.close()
     except Exception:  # noqa: BLE001
         value = DEFAULT_LOCAL_MODEL
     return value if value in LOCAL_MODELS else DEFAULT_LOCAL_MODEL
@@ -234,9 +240,9 @@ def whisper_model_installed(settings, model: str = "small") -> bool:
     return False
 
 
-def whisper_installed(settings) -> bool:
+def whisper_installed(settings, selected: str | None = None) -> bool:
     """지금 선택된 로컬 모델(voice.local_model)이 설치됐는지 확인한다."""
-    return whisper_model_installed(settings, selected_model(settings))
+    return whisper_model_installed(settings, str(selected or selected_model(settings)))
 
 
 # ── NVIDIA GPU(CUDA) 스캔 (v0.8.4) ──────────────────────────
@@ -334,10 +340,10 @@ def openai_key_state(settings) -> tuple[bool, str]:
         return False, ""
 
 
-def scan_stt(settings) -> dict:
+def scan_stt(settings, *, selected: str | None = None) -> dict:
     """OpenAI 키와 로컬 whisper.cpp 설치 상태를 스캔해 화면에 보여 줄 선택지를 만든다."""
     has_key, last4 = openai_key_state(settings)
-    selected = selected_model(settings)
+    selected = str(selected or selected_model(settings))
     small_installed = whisper_model_installed(settings, "small")
     large_installed = whisper_model_installed(settings, "large")
     installed = small_installed if selected == "small" else large_installed
@@ -723,7 +729,7 @@ def effective_stt_backend(settings, conn) -> str:
     if raw in ("local", "openai"):
         return raw
     try:
-        if whisper_model_installed(settings, selected_model(settings)):
+        if whisper_model_installed(settings, selected_model(settings, conn)):
             has_key, _ = openai_key_state(settings)
             if not has_key:
                 return "local"
@@ -1051,14 +1057,15 @@ def start_install(settings, *, model: str | None = None, background: bool = True
     return dict(state)
 
 
-def install_status(settings) -> dict:
+def install_status(settings, *, selected: str | None = None) -> dict:
     key = str(settings.data_dir)
     with _install_lock:
         state = dict(_install_jobs.get(key) or {})
     if not state:
         state = {"status": "idle", "stage": "", "progress": 0, "message": ""}
-    state["installed"] = whisper_installed(settings)
-    state.setdefault("model", selected_model(settings))
+    sel = str(selected or selected_model(settings))
+    state["installed"] = whisper_installed(settings, selected=sel)
+    state.setdefault("model", sel)
     try:
         state["small_installed"] = whisper_model_installed(settings, "small")
         state["large_installed"] = whisper_model_installed(settings, "large")
