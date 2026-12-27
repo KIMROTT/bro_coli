@@ -7,9 +7,9 @@
 
 <p align="center">
   <a href="https://github.com/KIMROTT/bro_coli/releases/latest"><img alt="최신 릴리스" src="https://img.shields.io/github/v/release/KIMROTT/bro_coli?display_name=tag&style=flat-square"></a>
-  <img alt="라이선스: MIT" src="https://img.shields.io/badge/license-MIT-1F9D55?style=flat-square">
+  <img alt="라이선스: MIT" src="https://img.shields.io/badge/license-MIT-22C55E?style=flat-square">
   <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%2F11-0078D4?style=flat-square">
-  <img alt="한국어" src="https://img.shields.io/badge/한국어-Korean-1F9D55?style=flat-square">
+  <img alt="한국어" src="https://img.shields.io/badge/한국어-Korean-22C55E?style=flat-square">
 </p>
 
 # 브로콜리 (Broccoli)
@@ -27,8 +27,9 @@
 - **한국형 PII 가림** — 외부 AI로 보내기 전에 주민등록번호·전화번호·카드번호·계좌번호를 `[PII_종류_N]` 토큰으로 가리고, 응답은 로컬 메모리 매핑으로 복원합니다(DB·로그·파일에 저장하지 않습니다).
 - **Google Gemini 무료 키로 1분 시작** — 온보딩·설정 › AI 연결 맨 위의 Google Gemini(카드 없이 무료 · 1분 완료)를 고르면 3단계 마법사가 안내합니다. Google AI Studio 열기와 단계별 이미지 가이드, 마법사가 열려 있는 동안 클립보드에서 `AIza…`/`AQ.…` 키 감지, 연결 확인 후 기본 모델(메인 Gemini Flash · 보조 Flash-Lite) 자동 설정까지 마치며, 키는 내 PC의 DPAPI 금고에만 암호화해 저장합니다.
 
-## 지금 상태 (v0.9.3)
+## 지금 상태 (v0.9.4)
 
+- **v0.9.4**: 로고를 새 미니멀 벡터 로고(오디오 파형)로 바꿨습니다. 어두운 타일(#0A0F0C) 위에 둥근 막대 5개(#22C55E)가 선 오디오 파형 모양이고, 앱 아이콘(16~256px 9프레임)·트레이 아이콘(흰색/먹색)·파비콘·앱 사이드바·실행 로딩·소개 페이지 헤더와 히어로·공유 배너까지 한 모양으로 맞췄습니다. 작은 크기(16~48px)는 막대 사이 간격이 뭉개지지 않도록 정수 픽셀 기준으로 따로 그려 16px에서도 막대 5개가 분리되어 보입니다. 기능·음성·보안 로직은 바뀐 것이 없습니다.
 - **v0.9.3**: 속도·알람음·UX 패치입니다. "스크롤 좀 많이 내려줘"·"좀만 더"·"위로 올려줘" 같은 단순 스크롤과 직전 명령 이어받기를 LLM 없이 바로 실행하고, "네이버 열어줘, 네이버."처럼 반복·구어체가 섞인 단순 사이트 열기도 즉시 URL로 엽니다. 화면 조작에서는 요청하지 않은 클릭을 막고 목표 사이트가 열리면 바로 끝내며, 캡처 1장으로 키·문자 입력을 연속 3동작까지 할 수 있게 해 불필요한 캡처와 모델 왕복을 줄였습니다. 세션이 없을 때 전역 단축키로 단순 명령을 내려도 새 대화가 몰래 생기지 않고, 외부 TTS 대신 완료·승인 필요·오류 때만 0.18~0.25초짜리 로컬 알람음이 울립니다(설정에서 끄기 가능). 말풍선은 짧은 답변도 한 줄로 자연스럽게 보이게 다듬고 시스템 응답 문구를 "~했어요"체로 통일했습니다.
 - **v0.9.2**: 보안·안정성 패치입니다. 다운로드·첨부·메일에서 읽은 파일 내용이 이어지는 간접 인젝션을 막도록 파일 읽기를 오염원으로 넣고, 오염 상태에서 터미널·파일 쓰기·삭제·외부 전송·브라우저 조작은 승인 카드를 거치게 했습니다. 승인 카드에는 어떤 파일·출처의 문구에 따라 호출됐는지 함께 보여 줍니다. 보기만 하기에서도 주소·검색어에 긴 문장·비밀값·base64·16진 토큰·잘게 나눈 토큰이 실리면 막습니다. 모델이 다른 도구 문법(DSML)을 쓰거나 JSON 이 잘리거나 action 을 틀리면 형식 오류로 분류해 한 번만 다시 요청하고, 빈 응답의 `finish_reason` 과 형식 오류율·유형을 상태와 로그에 남깁니다. 비밀값을 가려 보여 준 경우에는 답변 끝에 안내를 자동으로 붙이고, 설정 화면의 즉시 명령 수 표기도 실제 130개로 맞췄습니다.
 - **v0.9.1**: 전역 단축키 핫픽스입니다. v0.9.0에서 어떤 단축키를 눌러도 아무 반응이 없던 문제를 고쳤습니다. 원인은 전역 키 감지 코드에서 시간 모듈을 불러오지 않아 실제 키 이벤트마다 오류가 나고, 그 오류가 조용히 묻히던 것이었습니다. 이제 어떤 조합으로 바꿔도 즉시 동작하고, 단축키 등록 실패·처리 오류·훅 중단은 설정 화면의 음성 상태 줄과 `logs\voice.log` 파일에 함께 남습니다.
@@ -41,11 +42,11 @@
 - **UI 다듬기** — 테마 전환은 클릭한 버튼 중심에서 화면 끝까지 둥글게 퍼지는 0.5초 애니메이션으로 바꾸고 잔상·늦게 바뀌는 타이틀바·클릭 후 포커스 테두리를 정리했습니다. 전역 단축키 모달은 안내 박스를 클릭한 뒤 단축키를 받고, `Ctrl+Space`·`Shift+F9`·마우스 측면 버튼 지정을 안내합니다.
 - **이어지는 기능** — 무료 즉시 명령 130개, PTT 선점과 말풍선, 10분 주기 업데이트 알림, PC 마이크 선택·레벨/녹음 테스트, Whisper 무음·환각 차단, 내 PC Edge/Chrome 연동, 한글(.hwpx) 문서 도구.
 - **규모** — 내장 도구 **45개**(Drive 7종 · 단골 앱 레시피 1종 포함) · 기본 스킬 **43종** · 세부 설정 **144개** · 테스트 **1614 passed · 2 skipped** (2026-12-27, 네트워크 없이; 실제 Windows 훅 테스트 1개는 환경변수를 켤 때만 실행)
-- 릴리스 노트: [`docs/RELEASE-0.9.3.md`](docs/RELEASE-0.9.3.md) · [`docs/RELEASE-0.9.2.md`](docs/RELEASE-0.9.2.md) · [`docs/RELEASE-0.9.1.md`](docs/RELEASE-0.9.1.md) · [`docs/RELEASE-0.9.0.md`](docs/RELEASE-0.9.0.md) · 설계 문서: [`docs/PLAN-v0.9.0.md`](docs/PLAN-v0.9.0.md) (이전 노트: [`docs/RELEASE-0.8.6.md`](docs/RELEASE-0.8.6.md) · [`docs/RELEASE-0.8.5.md`](docs/RELEASE-0.8.5.md))
+- 릴리스 노트: [`docs/RELEASE-0.9.4.md`](docs/RELEASE-0.9.4.md) · [`docs/RELEASE-0.9.3.md`](docs/RELEASE-0.9.3.md) · [`docs/RELEASE-0.9.2.md`](docs/RELEASE-0.9.2.md) · [`docs/RELEASE-0.9.1.md`](docs/RELEASE-0.9.1.md) · [`docs/RELEASE-0.9.0.md`](docs/RELEASE-0.9.0.md) · 설계 문서: [`docs/PLAN-v0.9.0.md`](docs/PLAN-v0.9.0.md) (이전 노트: [`docs/RELEASE-0.8.6.md`](docs/RELEASE-0.8.6.md) · [`docs/RELEASE-0.8.5.md`](docs/RELEASE-0.8.5.md))
 
 ## 실행 (개발) & 다운로드
 
-**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.9.3.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.9.3.exe)를 내려받아 실행합니다. Release [v0.9.3](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.9.3.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
+**바로 실행 (Windows 10/11)** — [Broccoli-Setup-0.9.4.exe](https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.9.4.exe)를 내려받아 실행합니다. Release [v0.9.4](https://github.com/KIMROTT/bro_coli/releases/latest)에 `Broccoli-Setup-0.9.4.exe.sha256`가 함께 있습니다. 사용자 단위 설치라 관리자 권한이 필요 없고, 제거해도 데이터(`%LOCALAPPDATA%\Broccoli`)는 보존됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 [추가 정보] → [실행]을 눌러 주세요.
 
 **소스에서 실행**
 
@@ -59,7 +60,7 @@ uv run python -m broccoli --no-browser
 
 - 테스트: `uv run pytest -p no:warnings` → **1614 passed · 2 skipped** (가짜 공급자·가짜 MCP 서버·가짜 CDP 서버, 네트워크 없이)
 - 데이터 폴더(개발): `BROCCOLI_DATA_DIR=.\data` (`scripts/dev.ps1`이 설정해 줍니다)
-- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.9.3.zip` · (`-Installer`) `dist\Broccoli-Setup-0.9.3.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
+- 포장(선택): `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]` → `dist\Broccoli\Broccoli.exe`(창 모드, 인자 없이 실행) · `dist\Broccoli-portable-0.9.4.zip` · (`-Installer`) `dist\Broccoli-Setup-0.9.4.exe`. 창 모드 강제 `--window`, 끄기 `--no-window`. 라이선스 고지 `THIRD_PARTY_NOTICES.md`·`LICENSE`·`licenses/`가 배포 폴더 최상위와 `_internal` 양쪽에 들어갑니다.
 - 공개 배포: 소개 페이지 **https://kimrott.github.io/bro_coli/** (저장소 `KIMROTT/bro_coli`의 루트 `index.html`·`assets/`가 소개 페이지이고, 앱 소스·테스트·문서도 MIT로 함께 공개합니다) · 앱 업데이트 확인 기본 저장소(`updates.repo`)도 `KIMROTT/bro_coli`입니다.
 
 ## 기여하기
@@ -104,7 +105,7 @@ dist/                 빌드 산출물 (git 제외, scripts/build.ps1 로 재생
 | `kb.js` / `cron.js` / `gemini_wizard.js` / `api_help.js` / `bell.js` / `vault_ux.js` / `modal.js` / `motion.js` | 내 자료 · 예약 · Google Gemini 키 마법사 · API 키 도움말 · 완료 알림음 · 키 금고 UX · 모달 · 모션 |
 | `assets/api-guide/` | Google Gemini 무료 키 발급 단계별 안내 이미지 6장 (`gemini-step1~6.webp`) |
 | `fonts/` | Paperlogy · NemoBandeut · PixelKkwakchan13 글꼴 (OFL 1.1) — `fonts/README.md` |
-| `brand/` | 앱 브랜드 SVG (`broccoli-app-icon.svg` · `broccoli-symbol.svg`) |
+| `brand/` | 브랜드 SVG — 다크 타일(#0A0F0C) 위 파형 5막대(#22C55E) `broccoli-app-icon.svg` · 투명 파형 `broccoli-symbol.svg` (아이콘·파비콘 일괄 생성: `scripts/build_brand_assets.py`) |
 | `vendor/` | 오프라인 벤더링(MIT): Phosphor 스프라이트(`phosphor/phosphor-sprite.svg`, `@phosphor-icons/core` 2.1.1, 아이콘 23종) — 출처는 `vendor/README.md`에 있습니다 |
 
 - **Windows 데스크톱 전용** — 모바일/좁은 화면 레이아웃은 두지 않습니다.

@@ -1,4 +1,4 @@
-"""앱 아이콘 검증 — 브랜드 키트 v1.1의 assets/broccoli.ico 를 그대로 쓴다(새로 그리지 않는다).
+"""앱 아이콘 검증 — scripts/build_brand_assets.py 가 만든 assets/broccoli.ico 를 그대로 쓴다(새로 그리지 않는다).
 
 사용: uv run python scripts/make_icon.py  →  assets/broccoli.ico 존재·ICO 형식 확인
 """

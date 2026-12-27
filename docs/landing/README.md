@@ -24,7 +24,7 @@ python -m http.server 8795 --bind 127.0.0.1
 | `assets/landing.js` | 라이트박스 · 소개 영상 음소거 자동재생 보정 · 스크롤 등장 · 주요 기능 Before/After 슬라이더(마우스·터치·키보드) · 숫자 Count Up · 다운로드 자석 호버(±4px) · 더보기 화살표 호버(의존성 없음) |
 | `assets/teaser.mp4` | **30초 소개 영상**(1920×1080 · 60fps · H.264/AAC · 약 13.8MB) — `promo-video/out/broccoli-teaser-16x9.mp4` 를 복사한 파일. 앱/EXE 패키징에는 포함되지 않음 |
 | `assets/teaser-poster.jpg` | 소개 영상 포스터(1280×720, 로딩 전 표시) — `promo-video/out/poster-16x9.png` 에서 변환 |
-| `assets/og-image.png` | 링크 공유(Open Graph · Twitter/X · 스레드·카톡) 배너 1200×630 — `promo-video` 의 `OgImage` 컴포지션(`npm run og`)으로 렌더. `<head>` 의 `og:image`·`twitter:image` 가 이 파일(절대 URL)을 가리킴 |
+| `assets/og-image.png` | 링크 공유(Open Graph · Twitter/X · 스레드·카톡) 배너 1200×630 — 원래 `promo-video` 의 `OgImage` 컴포지션으로 렌더했고, 로고 교체 뒤에는 `scripts/build_brand_assets.py` 가 왼쪽 타일 자리만 새 라이트 타일 로고로 바꿉니다. `<head>` 의 `og:image`·`twitter:image` 가 이 파일(절대 URL)을 가리킴 |
 | `assets/fonts/` | `NemoBandeut-Regular.ttf`(OFL 1.1, 제목) · `Paperlogy-*.ttf`(OFL 1.1, 본문) + 라이선스 전문 — 앱과 같은 파일 |
 | `assets/vendor/liquid-glass.js` | [liquid-glass](https://github.com/MuhammadaliMS/liquid-glass) (MIT, © 2026 zerowing) + `LICENSE-liquid-glass.txt` |
 | `assets/shots/` | 주요 기능 Before/After 슬라이더 이미지 3쌍 — `hwpx-before/after.png`(한글 양식 수정 전·후), `folder-before/after.png`(폴더 정리 전·후), `brows-search-before/after.png`(요청·답신, 산타 카리나 직캠 검색). 두 장은 같은 캔버스 크기로 맞추고, 슬라이더는 `clip-path`로 전 이미지를 가리며 후 이미지를 드러냅니다. 한글 문서 이미지의 계좌번호 줄은 불투명 검은 박스로 가렸습니다. |
@@ -39,8 +39,14 @@ python -m http.server 8795 --bind 127.0.0.1
 ## 링크 공유 메타 (`<head>`)
 
 - `og:type/site_name/locale/url/title/description/image(+type·width·height·alt)` 와 `twitter:card=summary_large_image` · `twitter:title/description/image/image:alt` 를 넣었습니다. 이미지 주소는 `https://kimrott.github.io/bro_coli/assets/og-image.png`(절대 URL)입니다.
-- 배너 다시 만들기: `cd promo-video && npm run og` → `promo-video/out/og-image.png`(1200×630) → `docs/landing/assets/og-image.png` 로 복사.
+- 배너 다시 만들기: 레이아웃을 새로 그릴 때는 `cd promo-video && npm run og` → `promo-video/out/og-image.png`(1200×630) → `docs/landing/assets/og-image.png` 로 복사. 로고만 바뀌었을 때는 `python scripts/build_brand_assets.py` 가 타일 자리만 갱신합니다.
 - 카톡·스레드는 캐시가 있어서, 이미지를 바꾼 뒤에는 공유 디버거(카카오 Developers → 도구 → 공유 디버거)나 `?v=2` 같은 쿼리를 붙여 새로 긁히게 해야 바로 반영될 수 있습니다.
+
+## 브랜드 로고 (A. 오디오 파형)
+
+- 기준 도형은 100 그리드예요. 타일 100×100 · 둥글기 22 · `#0A0F0C`, 파형 막대 5개(폭 9 · 둥글기 4.5 · `#22C55E`), 라이트 타일은 `#F5F7F5` 입니다.
+- 어두운 배경(헤더·히어로·공유 배너)에는 **라이트 타일** 로고(`assets/brand-mark-64.png` · `assets/broccoli-clay-tile-1024.png`), 앱과 파비콘은 **다크 타일 / 투명 파형**을 씁니다.
+- 아이콘·파비콘·트레이 아이콘·락업·공유 배너를 한 번에 다시 만들 때는 저장소 루트에서 `python scripts/build_brand_assets.py` 를 실행하세요. 작은 크기(16~48px)는 막대 사이 간격이 뭉개지지 않도록 정수 픽셀 기준으로 따로 그립니다.
 
 ## 숫자·목록의 출처 (바뀌면 이 페이지도 갱신)
 
@@ -50,7 +56,7 @@ python -m http.server 8795 --bind 127.0.0.1
 - **내장 도구 33개**, **검수 8종**, **표준 템플릿 4종**: M5-3 구현 기준.
 - **내 자료 형식·OCR**: v0.5.0 확장 1차 — KB 는 PDF·MD·TXT·DOCX·XLSX·PPTX·HTML·CSV·HWPX, 이미지·글자층 없는 PDF 는 Windows 내장 OCR.
 - 다운로드 버튼(상단 내비 · 히어로 · 하단 카드)은 GitHub Releases 최신 설치 파일 직통 주소
-  `https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.7.2.exe` 로 연결됩니다.
+  `https://github.com/KIMROTT/bro_coli/releases/latest/download/Broccoli-Setup-0.9.4.exe` 로 연결됩니다.
   버전을 올리면 설치 파일명·이 주소를 함께 갱신하세요.
 - 공개 배포 저장소는 `KIMROTT/bro_coli` — 이 페이지는 GitHub Pages(`main` 브랜치 `/` 루트, https://kimrott.github.io/bro_coli/)로 열리고,
   저장소 루트의 `index.html`·`assets/` 가 소개 페이지이고, 앱 소스(`src/`·`tests/`·`packaging/`·`scripts/`)와 문서(`docs/`), `licenses/` 도 MIT 라이선스로 함께 공개합니다. `docs/landing/` 은 같은 소개 페이지의 사본입니다.

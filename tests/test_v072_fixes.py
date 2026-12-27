@@ -225,11 +225,13 @@ def test_window_icon_sidebar_and_splash_use_brand_v11_logo():
     spec = (ROOT / "packaging" / "broccoli.spec").read_text(encoding="utf-8")
     assert '(str(ROOT / "assets" / "broccoli.ico"), "assets")' in spec
     brand_svg = WEB / "brand" / "broccoli-app-icon.svg"
-    assert brand_svg.is_file() and "#1F9D55" in brand_svg.read_text(encoding="utf-8")
+    assert brand_svg.is_file()
+    brand_text = brand_svg.read_text(encoding="utf-8")
+    assert "#22C55E" in brand_text and brand_text.count("<rect") == 6  # 타일 1 + 파형 막대 5
     srv = app_mod._SplashServer()
     try:
         import urllib.request
         svg = urllib.request.urlopen(srv.url + "brand/broccoli-app-icon.svg", timeout=3).read()
-        assert b"<svg" in svg and b"#1F9D55" in svg
+        assert b"<svg" in svg and b"#22C55E" in svg
     finally:
         srv.close()
