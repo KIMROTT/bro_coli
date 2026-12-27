@@ -14,7 +14,7 @@ from broccoli.db.connection import connect
 from broccoli.tools import ToolContext, get_tool
 from broccoli.tools import browser as TB
 from broccoli.tools import fs as fs_tools
-from m37_helpers import new_session, plan, png_bytes, post_message, setup_provider, wait_run
+from m37_helpers import TERMINAL, new_session, plan, png_bytes, post_message, setup_provider, wait_run
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = "https://mail.google.com/mail/u/0/#inbox?compose=new"
@@ -158,7 +158,23 @@ def test_fixed_receipt_path_end_to_end_creates_both_docs(client, auth, fake_llm,
     r = post_message(client, auth, sid, content=goal)
     assert r.status_code == 200, r.text
     run_id = r.json()["run_id"]
-    st = wait_run(client, auth, run_id, timeout=25.0)
+    # v0.9.2 P1-1: 영수증 파일(fs_read)을 읽은 뒤의 hwpx 쓰기는 승인 게이트를 거친다
+    for _ in range(4):
+        st = wait_run(client, auth, run_id, TERMINAL + ("waiting_approval",), timeout=25.0)
+        if st["status"] != "waiting_approval":
+            break
+        conn = connect(settings.db_path)
+        try:
+            row = conn.execute(
+                "SELECT a.id FROM approvals a JOIN tool_calls t ON t.id = a.tool_call_id "
+                "WHERE t.run_id = ? AND a.decision = 'pending' ORDER BY a.rowid DESC LIMIT 1",
+                (run_id,)).fetchone()
+        finally:
+            conn.close()
+        assert row is not None, st
+        resp = client.post(f"/api/runs/{run_id}/approvals", headers=auth,
+                           json={"approval_id": row["id"], "decision": "approved"})
+        assert resp.status_code == 200, resp.text
     assert st["status"] == "completed", st
 
     assert hwpx_path.is_file() and xlsx_path.is_file()

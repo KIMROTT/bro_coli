@@ -325,6 +325,12 @@ APPROVAL_MODE_LABELS = {
     "yolo": "확인 없이 알아서 실행",
     "readonly": "보기만 하기",
 }
+# v0.9.2 P1-2: 보기만 하기 모드 설명과 실제 GET/검색 값 검사 정책을 맞춘다.
+READONLY_MODE_NOTE = (
+    "## 보기만 하기 안내\n"
+    "지금은 파일 쓰기·삭제·터미널 실행·외부로 데이터를 보내는 요청을 할 수 없다. "
+    "주소나 검색어에 긴 내용·비밀값·토큰처럼 보이는 값을 실어 보내는 읽기 요청도 막힌다."
+)
 
 
 def build_system_prompt(*, soul: str = "", memory_summary: str = "", skills_index: str = "",
@@ -418,6 +424,8 @@ def build_system_prompt(*, soul: str = "", memory_summary: str = "", skills_inde
         dynamic_mutable.append(goal_note.strip())
     if extra_notes.strip():
         dynamic_mutable.append(extra_notes.strip())
+    if str(approval_mode or "").strip().lower() == "readonly":
+        dynamic_mutable.append(READONLY_MODE_NOTE)
     dynamic = [
         *dynamic_mutable,
         "## 지금 상황\n"
@@ -434,4 +442,4 @@ __all__ = ["APPROVAL_MODE_LABELS", "DEFAULT_PRESET", "SOUL_PRESETS", "PRESET_ORD
            "KB_RULES", "SKILL_RULES", "GUIDANCE_BLOCKS", "GUIDANCE_ORDER", "TASK_COMPLETION_GUIDANCE",
            "TOOL_USE_ENFORCEMENT", "EXECUTION_GUIDANCE", "VERIFY_GUIDANCE", "PARALLEL_GUIDANCE",
            "IMAGE_GUIDE", "FOLLOWUP_RULES", "CRON_RUN_NOTE", "goal_mode_note", "preset_list", "build_system_prompt",
-           "SYSTEM_DYNAMIC_MARKER"]
+           "SYSTEM_DYNAMIC_MARKER", "READONLY_MODE_NOTE"]

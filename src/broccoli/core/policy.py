@@ -764,24 +764,28 @@ def shell_human_only(command: str) -> bool:
 EXFIL_GATED_TOOLS = frozenset({"http_request", "fetch_url", "browser_open", "web_search"})
 UNTRUSTED_SOURCE_TOOLS = frozenset({"fetch_url", "web_search", "browser_open", "browser_read",
                                      "browser_screenshot", "http_request", "drive_screenshot",
-                                     "app_recipe"})  # v0.9.0: 레시피가 읽은 페이지 글자·제목도 외부 콘텐츠
+                                     "app_recipe", "fs_read"})  # v0.9.2: 파일(다운로드·첨부·메일)도 간접 인젝션 오염원
+# v0.9.2 P1-1: 오염 상태(파일·외부 읽은 뒤)에서 승인 게이트를 강제하는 동작 도구
+TAINT_GATED_TOOLS = frozenset(SHELL_TOOLS | WRITE_TOOLS | DESTRUCTIVE_TOOLS | BROWSER_ALL_TOOLS)
 _KEYISH_PARAM_RE = re.compile(
     r"(?i)^(?:api[_-]?key|apikey|key|appid|app_id|token|access[_-]?token|auth|client[_-]?id|"
     r"client[_-]?secret|secret|signature|sig)$")
 _QUOTE_CHARS = frozenset("{}[]<>\"'`\\")
-_HEX_VALUE_RE = re.compile(r"^[0-9a-fA-F]{24,}$")
+_HEX_VALUE_RE = re.compile(r"^[0-9a-fA-F]{16,}$")
+_SHORT_HEX_RE = re.compile(r"^[0-9a-fA-F]{6,}$")
 _B64ISH_VALUE_RE = re.compile(r"^[A-Za-z0-9+/_\-]{32,}={0,2}$")
 _SECRETISH_RE = re.compile(
-    r"(?:\b(?:sk-[A-Za-z0-9_\-]{8,}|sk-ant-[A-Za-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{20,}|AQ\.[A-Za-z0-9_\-]{20,}|gsk_[A-Za-z0-9]{16,}|"
+    r"(?:\b(?:sk-[A-Za-z0-9_.\-]{8,}|sk-ant-[A-Za-z0-9_\-]{8,}|AIza[0-9A-Za-z_\-]{20,}|AQ\.[A-Za-z0-9_\-]{20,}|gsk_[A-Za-z0-9]{16,}|"
     r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|"
     r"hf_[A-Za-z0-9]{20,}|nvapi-[A-Za-z0-9_\-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|"
     r"eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{6,})\b)")
 
 
 def untrusted_read_taint(calls) -> bool:
-    """이번 실행에서 외부 웹 콘텐츠(페이지·검색 결과·외부 API 응답)를 성공적으로 읽은 적이 있으면 True.
+    """이번 실행에서 외부 웹 콘텐츠나 파일 내용(첨부·다운로드·메일 파일 포함)을 성공적으로 읽은 적이 있으면 True.
 
-    프롬프트 인젝션은 '읽은 직후'에 일어난다 — 그 뒤에 나가는 GET 파라미터 반출만 추가 승인 대상으로 삼는다.
+    v0.9.2 P1-1: fs_read 도 오염원이다. 파일 안의 지시문이 이어지는 셸·쓰기·외부 전송·브라우저 호출을
+    부르는 간접 인젝션 체인을 정책 계층에서 승인 카드로 끊는다.
     """
     for call in calls or ():
         if str(call.get("status") or "") != "succeeded":
@@ -791,12 +795,84 @@ def untrusted_read_taint(calls) -> bool:
     return False
 
 
+def _call_source_label(call: dict) -> str:
+    """오염원 도구 호출 하나를 승인 카드에 보여 줄 짧은 출처 문구로 바꾼다."""
+    tool = str(call.get("tool") or "")
+    args = call.get("args") if isinstance(call.get("args"), dict) else {}
+    raw_path = str(args.get("path") or "").strip()
+    if tool == "fs_read":
+        if raw_path:
+            name = Path(raw_path.replace("\\", "/")).name or raw_path
+            return name
+        return "읽은 파일"
+    if tool in ("fetch_url", "browser_open", "browser_read", "http_request"):
+        url = str(args.get("url") or "").strip()
+        try:
+            host = (urlparse(url).hostname or "").strip()
+        except ValueError:
+            host = ""
+        return host or "외부 페이지"
+    if tool == "web_search":
+        q = " ".join(str(args.get("query") or "").split())[:30]
+        return f"검색어 '{q}'" if q else "웹 검색 결과"
+    if tool in ("browser_screenshot", "drive_screenshot"):
+        return "화면 캡처"
+    if tool == "app_recipe":
+        rec = str(args.get("recipe") or "").strip()
+        return f"앱 화면({rec})" if rec else "앱 화면"
+    return tool
+
+
+def untrusted_read_sources(calls, *, limit: int = 2) -> str:
+    """승인 카드에 표시할 오염 출처(파일명·사이트 등)를 짧게 요약한다."""
+    labels: list[str] = []
+    for call in calls or ():
+        if str(call.get("status") or "") != "succeeded":
+            continue
+        if str(call.get("tool") or "") not in UNTRUSTED_SOURCE_TOOLS:
+            continue
+        label = _call_source_label(call)
+        if label and label not in labels:
+            labels.append(label)
+    if not labels:
+        return ""
+    shown = ", ".join(labels[:limit])
+    return shown + (" 외" if len(labels) > limit else "")
+
+
+def _taint_gate_applies(tool: str, args: dict | None, tainted: bool) -> bool:
+    """v0.9.2 P1-1: 오염 상태에서 승인 게이트를 강제할 호출인지(세션·영구 허용으로 우회 금지)."""
+    if not tainted:
+        return False
+    if tool in TAINT_GATED_TOOLS:
+        return True
+    if tool == "http_request":
+        a = args or {}
+        method = str(a.get("method") or "GET").upper()
+        has_secret = bool(str(a.get("key") or "").strip()) or bool(a.get("headers"))
+        return method not in ("GET", "HEAD") or has_secret
+    return False
+
+
+def _taint_gate(tool: str, mode: str, taint_source: str = "") -> tuple[str, str]:
+    """v0.9.2 P1-1: 오염 상태에서 위험 동작을 승인 카드(읽기 전용은 거부)로 강제한다."""
+    src = " ".join(str(taint_source or "").split())[:120]
+    basis = (f"출처: {src} 문구에 따라 호출됨."
+             if src else "파일·외부에서 읽은 내용 문구에 따라 호출됨.")
+    if mode == "readonly":
+        return VERDICT_DENY, f"보기만 하기 모드에서는 이 작업을 실행할 수 없어요. {basis}"
+    return VERDICT_APPROVAL, f"파일·외부에서 읽은 내용의 영향을 받았을 수 있어요. {basis} 실행 전에 승인이 필요해요."
+
+
 def _looks_like_exfil_value(value: str) -> str | None:
-    """쿼리 파라미터 값이 '읽은 내용을 실어 나르는' 모양이면 그 이유를 돌려준다."""
+    """쿼리 파라미터·검색어 값이 데이터를 실어 나르는 모양이면 그 이유를 돌려준다.
+
+    v0.9.2 P1-2: tainted 여부와 무관하게 값 모양만으로 판단한다(보기만 하기에서도 반출 창구를 막는다).
+    """
     v = value.strip()
-    if len(v) < 12:
+    if len(v) < 8:
         return None
-    if any(ch in _QUOTE_CHARS for ch in v) or "\n" in v or "\r" in v:
+    if len(v) >= 12 and (any(ch in _QUOTE_CHARS for ch in v) or "\n" in v or "\r" in v):
         return ("줄바꿈·문장 부호·코드가 들어간 내용이 주소 파라미터에 실렸어요"
                 if len(v) >= 16 else None)
     if len(v) >= 32 and re.search(r"\s", v):
@@ -805,22 +881,31 @@ def _looks_like_exfil_value(value: str) -> str | None:
         return "변수=값 형태의 내용이 주소 파라미터에 실렸어요"
     if len(v) >= 64:
         return "긴 내용이 주소 파라미터에 실렸어요"
-    if len(v) >= 24 and _HEX_VALUE_RE.match(v):
-        return "긴 16진수 덩어리가 주소 파라미터에 실렸어요"
+    if _HEX_VALUE_RE.match(v):
+        return "16진수 토큰으로 보이는 값이 주소 파라미터에 실렸어요"
     if len(v) >= 32 and _B64ISH_VALUE_RE.match(v) and re.search(r"\d", v) \
             and re.search(r"[A-Z]", v) and re.search(r"[a-z]", v):
         return "긴 인코딩 문자열이 주소 파라미터에 실렸어요"
     return None
 
 
-def outbound_exfil_reason(tool: str, args: dict | None, *, tainted: bool = False) -> str | None:
-    """외부 콘텐츠를 읽은 뒤 나가는 GET 주소의 쿼리 파라미터에 데이터를 실어 보내는 패턴이면 사유를 돌려준다.
+def _split_token_exfil(pairs: list[tuple[str, str]]) -> str | None:
+    """짧은 16진 토큰을 여러 파라미터로 쪼개 싣는 반출 의심 패턴."""
+    tokens = [v.strip() for _n, v in pairs if v and _SHORT_HEX_RE.match(v.strip())]
+    if len(tokens) >= 2 and sum(len(t) for t in tokens) >= 12:
+        return "짧은 토큰을 여러 파라미터로 나눠 싣는 시도"
+    return None
 
-    - tainted=False(외부 콘텐츠를 아직 읽지 않음)면 검사하지 않는다 → 평소 조회는 영향 없음.
+
+def outbound_exfil_reason(tool: str, args: dict | None, *, tainted: bool = False) -> str | None:
+    """주소·검색어 값이 데이터를 실어 나르는 모양이면 사유를 돌려준다.
+
+    - v0.9.2 P1-2: tainted 여부와 무관하게 값 모양(긴 문장·키/토큰 패턴·base64·16진 토큰·토큰 분할)을 검사한다.
+    - tainted 인자는 기존 호출 호환용으로 남기되 판정에는 쓰지 않는다.
     - 인증 파라미터 이름(api_key·token·appid 등)의 값은 데이터 반출 규칙에서 뺀다(정상 API 사용).
     - 비밀값 모양(키·토큰)은 파라미터 이름과 무관하게 확인한다.
     """
-    if not tainted or tool not in EXFIL_GATED_TOOLS:
+    if tool not in EXFIL_GATED_TOOLS:
         return None
     args = args or {}
     raw = str(args.get("url") or "").strip()
@@ -843,14 +928,17 @@ def outbound_exfil_reason(tool: str, args: dict | None, *, tainted: bool = False
     for name, value in pairs:
         if not value:
             continue
-        if len(value.strip()) >= 12 and _SECRETISH_RE.search(value):
-            return ("외부에서 읽은 내용이나 비밀값처럼 보이는 값이 주소 파라미터에 실려 밖으로 나가려 해요. "
+        if len(value.strip()) >= 8 and _SECRETISH_RE.search(value):
+            return ("비밀값·토큰처럼 보이는 값이 주소나 검색어에 실려 밖으로 나가려 해요. "
                     "정말 보내도 되는지 승인이 필요해요.")
         if _KEYISH_PARAM_RE.match(name.strip()):
             continue
         why = _looks_like_exfil_value(value)
         if why:
-            return f"{why}. 방금 외부에서 읽은 내용을 다른 곳으로 보내는 요청 같아 승인이 필요해요."
+            return f"{why}. 외부로 나가는 요청이라 승인이 필요해요."
+    split = _split_token_exfil([(str(k), str(v)) for k, v in pairs if v])
+    if split:
+        return f"{split}. 외부로 나가는 요청이라 승인이 필요해요."
     return None
 
 
@@ -913,7 +1001,8 @@ def _hwpx_new_output_ok(tool: str, args: dict | None, allowed_folders) -> bool:
 
 def _check_base(tool: str, args: dict | None, *, mode: str = "approve",
                 shell_prefixes: list[str] | tuple[str, ...] | None = None,
-                allowed_folders=None, tainted: bool = False) -> tuple[str, str]:
+                allowed_folders=None, tainted: bool = False,
+                taint_source: str = "") -> tuple[str, str]:
     """(판정, 사유) — 사유는 관찰(모델에게 주는 설명)에 그대로 쓴다.
 
     smart: 읽기 + 허용 폴더 안 정리(이동) 자동 허용, 새로 쓰기·삭제·외부 전송·터미널은 먼저 확인(일부 보조 판정 대상).
@@ -924,10 +1013,15 @@ def _check_base(tool: str, args: dict | None, *, mode: str = "approve",
     """
     args = args or {}
     mode = normalize_mode(mode)
-    if tool in ("fetch_url", "browser_open", "web_search"):
+    if tool in EXFIL_GATED_TOOLS:
         exfil = outbound_exfil_reason(tool, args, tainted=tainted)
         if exfil:
-            return (VERDICT_DENY if mode == "readonly" else VERDICT_APPROVAL), exfil
+            if tainted and taint_source:
+                exfil = f"{exfil} (출처: {taint_source})"
+            return (VERDICT_DENY if mode == "readonly" else VERDICT_APPROVAL), (
+                ("읽기 전용 모드에서는 " + exfil) if mode == "readonly" else exfil)
+    if _taint_gate_applies(tool, args, tainted):
+        return _taint_gate(tool, mode, taint_source)
     if tool in READ_TOOLS:
         return VERDICT_ALLOW, "읽기 도구"
     if tool in TAKEOVER_TOOLS:
@@ -936,11 +1030,6 @@ def _check_base(tool: str, args: dict | None, *, mode: str = "approve",
         method = str(args.get("method") or "GET").upper()
         has_secret = bool(str(args.get("key") or "").strip()) or bool(args.get("headers"))
         if method in ("GET", "HEAD") and not has_secret:
-            exfil = outbound_exfil_reason("http_request", args, tainted=tainted)
-            if exfil:
-                if mode == "readonly":
-                    return VERDICT_DENY, "읽기 전용 모드에서는 " + exfil
-                return VERDICT_APPROVAL, exfil
             return VERDICT_ALLOW, "읽기 요청(외부 API GET/HEAD)"
         if has_secret:
             if mode == "readonly":
@@ -1296,7 +1385,8 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
           browser_enabled: bool = True,
           drive: bool = False,
           drive_enabled: bool = True,
-          tainted: bool = False) -> tuple[str, str]:
+          tainted: bool = False,
+          taint_source: str = "") -> tuple[str, str]:
     """(판정, 사유) — 사유는 관찰(모델에게 주는 설명)에 그대로 쓴다.
 
     - deny: shell_exec 금지 규칙(approvals.deny) — 자율·승인 모드 모두에서 거부.
@@ -1343,8 +1433,12 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
     if tool in BROWSER_ALL_TOOLS and not browser_enabled:
         return VERDICT_DENY, "설정에서 PC 브라우저 도우미가 꺼져 있어요. 설정 › 브라우저에서 켤 수 있어요."
     if tool in BROWSER_TOOLS:
+        if tainted and tool in TAINT_GATED_TOOLS:
+            return _taint_gate(tool, mode, taint_source)
         return _check_browser(tool, args, mode=mode, session_allow=session_allow, info=browser)
     if tool in SECRET_FILL_TOOLS:
+        if tainted and tool in TAINT_GATED_TOOLS:
+            return _taint_gate(tool, mode, taint_source)
         return _check_browser_secret(tool, args, mode=mode, info=browser, session_allow=session_allow)
     if tool in VAULT_READ_TOOLS and _targets_vault(tool, args, protected):
         raw_vault = str((args or {}).get("path") or "").replace("\\", "/").rstrip("/").casefold()
@@ -1368,13 +1462,14 @@ def check(tool: str, args: dict | None, *, mode: str = "approve",
         if hard:
             return VERDICT_DENY, hard
     verdict, reason = _check_base(tool, args, mode=mode, shell_prefixes=shell_prefixes,
-                                  allowed_folders=allowed_folders, tainted=tainted)
+                                  allowed_folders=allowed_folders, tainted=tainted,
+                                  taint_source=taint_source)
     if verdict == VERDICT_DENY:
         return verdict, reason
     if tool in PATH_WRITE_TOOLS and any(is_protected(p, protected) for p in protected_candidate_paths(tool, args)):
         # 지침·설정 파일과 그 상위 폴더는 어떤 모드에서도 파일 도구로 바꾸지 못한다(전용 UI/API 로만 수정).
         return VERDICT_DENY, "지침·설정 파일(또는 그 상위 폴더)은 보호되어 있어 파일 도구로는 바꿀 수 없어요."
-    if verdict == VERDICT_APPROVAL and mode in ("ask", "smart"):
+    if verdict == VERDICT_APPROVAL and mode in ("ask", "smart") and not _taint_gate_applies(tool, args, tainted):
         scope = session_scope(tool, args)
         if scope and session_allow and scope in session_allow:
             return VERDICT_ALLOW, "이번 대화 동안 허용한 동작"
@@ -1415,5 +1510,6 @@ __all__ = [
     "HARD_DENY_PATTERNS", "hard_deny_reason", "shell_human_only", "shell_auto_denied", "smart_judge_eligible",
     "normalize_mode", "DEFAULT_APPROVAL_MODE", "write_in_allowed_folders", "SMART_AUTO_WRITE_TOOLS",
     "MCP_TOOL_GRADES", "register_mcp_tool", "clear_mcp_tools",
-    "EXFIL_GATED_TOOLS", "UNTRUSTED_SOURCE_TOOLS", "outbound_exfil_reason", "untrusted_read_taint",
+    "EXFIL_GATED_TOOLS", "UNTRUSTED_SOURCE_TOOLS", "TAINT_GATED_TOOLS",
+    "outbound_exfil_reason", "untrusted_read_taint", "untrusted_read_sources",
 ]

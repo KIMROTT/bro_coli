@@ -347,6 +347,59 @@ def _empty_response_diag(result: object) -> dict:
         "model": str(getattr(result, "model", "") or ""),
         "completion_tokens": int(getattr(result, "completion_tokens", 0) or 0),
     }
+
+
+# v0.9.2 P1-3: 모델 응답 형식 오류 관측(유형·오류율)과 마스킹 안내 후처리.
+FORMAT_STATS_SETTING = "llm.format_stats"
+FORMAT_ERROR_TYPES = ("empty", "dsml", "action", "json_truncated")
+MASKED_OUTPUT_NOTICE = "일부 민감한 값을 가려서 보여줬어요."
+
+
+def _record_format_stats(conn, kind: str | None = None) -> dict | None:
+    """플래너 응답 1회의 형식 오류 유형·누적 오류율을 DB 설정(llm.format_stats)에 남긴다."""
+    if conn is None:
+        return None
+    try:
+        stats = repo.get_setting(conn, FORMAT_STATS_SETTING, None)
+        if not isinstance(stats, dict):
+            stats = {}
+        types = stats.get("types") if isinstance(stats.get("types"), dict) else {}
+        total = int(stats.get("total") or 0) + 1
+        errors = int(stats.get("errors") or 0) + (1 if kind else 0)
+        if kind:
+            bucket = kind if kind in FORMAT_ERROR_TYPES else "other"
+            types[bucket] = int(types.get(bucket) or 0) + 1
+        out = {
+            "total": total,
+            "errors": errors,
+            "error_rate": round(errors / total, 4) if total else 0.0,
+            "types": types,
+        }
+        repo.set_setting(conn, FORMAT_STATS_SETTING, out)
+        return out
+    except Exception:  # noqa: BLE001 — 계측 실패가 실행을 막지 않는다
+        return None
+
+
+def _run_has_redacted_output(conn, run_id: str) -> bool:
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM run_events WHERE run_id = ? AND type = 'tool_output_redacted' LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        return row is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def append_masking_notice(conn, run_id: str, text: str) -> str:
+    """redact_obj 로 민감값을 가린 실행이면 최종 답변 끝에 안내를 결정적으로 붙인다."""
+    body = str(text or "")
+    if not _run_has_redacted_output(conn, run_id):
+        return body
+    if MASKED_OUTPUT_NOTICE in body:
+        return body
+    return (body.rstrip() + "\n\n" + MASKED_OUTPUT_NOTICE).strip()
 # v0.8.4: Drive·음성 명령 전용 빠른 모델의 키가 없을 때 일반 대화 모델로 폴백하며 남기는 안내.
 DRIVE_FAST_FALLBACK_NOTICE = "음성·화면 조작 전용 빠른 모델의 API 키가 없어 일반 대화 모델로 진행해요."
 # 파일 경로·저장·첨부가 없는 "텍스트만 정리/요약" 요청에서는 파일·스킬 탐색을 건너뛰고 바로 답하게 한다.
@@ -1353,8 +1406,19 @@ def _execute_call(settings: Settings, conn, run, call: dict, cfg: dict) -> tuple
             return f"도구 실행 실패(internal): {message}", False
     output = box.get("output")
     clean = redact_obj(output)
+    try:
+        _masked = clean != output
+    except Exception:  # noqa: BLE001
+        _masked = True
     encoded = json.dumps(clean, ensure_ascii=False)
     repo.update_tool_call(conn, call["id"], status="succeeded", output_json=encoded, error=None, finished_at=repo.now_iso())
+    if _masked:
+        try:
+            repo.add_event(conn, run["id"], "tool_output_redacted", {
+                "step_no": call.get("step_no"), "tool": spec.name, "call_id": call["id"],
+                "summary": spec.summary(call.get("args") or {})[:200]})
+        except Exception:  # noqa: BLE001
+            pass
     step_payload = {"step_no": call["step_no"], "tool": spec.name, "ok": True, "summary": spec.summary(call.get("args") or {})}
     files = result_files_for(spec.name, call.get("args") or {}, clean)
     if files:
@@ -1572,31 +1636,53 @@ def _format_batch_observation(entries: list[dict], cfg: dict) -> str:
     return "\n".join(lines)
 
 
-def _run_tool_handler(settings: Settings, run: dict, cfg: dict, spec, args: dict, call_id: str) -> tuple[str, object, str]:
-    """워커 스레드: 도구 1개를 실행하고 DB에는 쓰지 않는다 → (outcome, payload, error_class)."""
+def _run_tool_handler(settings: Settings, run: dict, cfg: dict, spec, args: dict, call_id: str) -> tuple[str, object, str, bool]:
+    """워커 스레드: 도구 1개를 실행하고 DB에는 쓰지 않는다 → (outcome, payload, error_class, masked)."""
     conn2 = connect(settings.db_path)
     try:
         ctx = _tool_context(settings, conn2, run, cfg, tool_call_id=call_id)
         try:
             output = spec.handler(dict(args or {}), ctx)
-            return "ok", redact_obj(output), ""
+            clean = redact_obj(output)
+            try:
+                masked = clean != output
+            except Exception:  # noqa: BLE001
+                masked = True
+            return "ok", clean, "", bool(masked)
         except ToolError as exc:
-            return "tool_error", redact(exc.message), exc.error_class
+            return "tool_error", redact(exc.message), exc.error_class, False
         except Exception as exc:  # noqa: BLE001
-            return "internal", redact(f"도구 안에서 문제가 생겼어요: {exc}"), "internal"
+            return "internal", redact(f"도구 안에서 문제가 생겼어요: {exc}"), "internal", False
     finally:
         conn2.close()
 
 
-def _run_external_taint(conn, run_id: str) -> bool:
-    """v0.5.7: 이 실행에서 외부 콘텐츠(웹 페이지·검색 결과·외부 API 응답)를 이미 읽었는지.
+def _run_taint_context(conn, run_id: str) -> tuple[bool, str]:
+    """(파일 오염 여부, 승인 카드에 표시할 출처 요약).
 
-    읽은 직후 나가는 의심스러운 GET 반출(정책의 outbound_exfil_reason)만 승인 카드로 돌린다.
+    v0.9.2 P1-1: 파일(fs_read)에서 읽은 내용이 이어지는 위험 동작을 부르는 간접 인젝션 체인을
+    승인 카드로 끊는다. 웹/브라우저 조회만으로는 일반 브라우저 조작·같은 세션 허용을 막지 않는다.
     """
     try:
-        return policy.untrusted_read_taint(repo.list_tool_calls(conn, run_id))
+        calls = repo.list_tool_calls(conn, run_id)
+        file_tainted = any(
+            str(c.get("status") or "") == "succeeded" and str(c.get("tool") or "") == "fs_read"
+            for c in calls)
+        if not file_tainted:
+            return False, ""
+        sources = [c for c in calls if str(c.get("tool") or "") == "fs_read"]
+        return True, policy.untrusted_read_sources(sources)
     except Exception:  # noqa: BLE001 — 조회 실패가 도구 실행 자체를 막지 않게
+        return False, ""
+
+
+def _run_external_taint(conn, run_id: str) -> bool:
+    """v0.5.7: 이 실행에서 외부 콘텐츠나 파일(fs_read)을 이미 읽었는지(정책 exfil 판정용)."""
+    try:
+        return policy.untrusted_read_taint(repo.list_tool_calls(conn, run_id))
+    except Exception:  # noqa: BLE001
         return False
+
 
 
 def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int, cfg: dict) -> tuple[str, str | None]:
@@ -1624,6 +1710,7 @@ def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int,
             # v0.9.0: 화면·브라우저 조작은 PC 하나를 공유하므로 병렬 배치로 실행하지 않는다.
             return ("병렬 도구 호출은 화면·브라우저 조작 도구를 함께 실행할 수 없어요"
                     f"({tool}). 하나씩 단일 tool 호출로 요청하세요."), None
+        _tainted, _taint_source = _run_taint_context(conn, run["id"])
         verdict, reason = policy.check(
             spec.name, args, mode=cfg["mode"], shell_prefixes=cfg["shell_prefixes"],
             allowed_folders=cfg.get("allowed_folders"),
@@ -1631,7 +1718,7 @@ def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int,
             deny=cfg["deny"], persistent_allow=cfg["persistent_allow"], protected=cfg["protected"],
             browser_enabled=cfg.get("browser_enabled", True),
             drive=bool(cfg.get("drive_mode")), drive_enabled=cfg.get("drive_enabled", True),
-            tainted=_run_external_taint(conn, run["id"]))
+            tainted=_tainted, taint_source=_taint_source)
         if verdict != policy.VERDICT_ALLOW:
             refusal = policy.security_refusal(reason)
             if refusal:
@@ -1719,8 +1806,8 @@ def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int,
                     except _RunCanceled:
                         raise
                     except Exception as exc:  # noqa: BLE001
-                        outcomes[entry_idx] = ("internal", redact(f"도구 안에서 문제가 생겼어요: {exc}"), "internal")
-        for entry_idx, (outcome, payload, err_class) in outcomes.items():
+                        outcomes[entry_idx] = ("internal", redact(f"도구 안에서 문제가 생겼어요: {exc}"), "internal", False)
+        for entry_idx, (outcome, payload, err_class, masked) in outcomes.items():
             e = entries[entry_idx]
             spec = get_tool(e["tool"])
             call = e["call"]
@@ -1738,6 +1825,10 @@ def _run_tool_batch(settings: Settings, conn, run, calls: list[dict], step: int,
                 if bremoved:
                     batch_payload["removed_files"] = bremoved
                 repo.add_event(conn, run_id, "step", batch_payload)
+                if masked:
+                    repo.add_event(conn, run_id, "tool_output_redacted", {
+                        "step_no": step, "tool": spec.name, "call_id": call["id"],
+                        "summary": spec.summary(e["args"])[:200]})
                 if spec.name == "fs_read":
                     _note_skill_read(settings, conn, run_id, step, clean if isinstance(clean, dict) else {})
                 if len(encoded) > MAX_TOOL_RESULT:
@@ -2152,11 +2243,11 @@ def _completed_work_answer(conn, run_id: str) -> str:
         calls = []
     lines: list[str] = []
     if files:
-        lines.append("작업을 마쳤어요. 생성·수정된 파일은 다음과 같아요.")
+        lines.append("작업을 마쳤어요. 완료한 작업과 생성·수정된 파일을 요약하면 다음과 같아요.")
         for f in files:
             lines.append(f"- {f.get('name') or ''} ({f.get('path') or ''})")
     else:
-        lines.append("작업을 마쳤어요.")
+        lines.append("작업을 마쳤어요. 완료한 작업을 요약하면 다음과 같아요.")
     if calls:
         briefs: list[str] = []
         for call in calls[-6:]:
@@ -2675,7 +2766,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
             # 3차: 완료된 도구·결과 파일 안내를 정상 답변으로
             if not text:
                 text = _completed_work_answer(conn, run_id)
-            text = humanize_tool_names(text, skill_name_map(conn))
+            text = append_masking_notice(conn, run_id, humanize_tool_names(text, skill_name_map(conn)))
             saved = repo.add_message(conn, run["session_id"], "assistant", text, run_id=run_id)
             repo.add_event(conn, run_id, "message", {"text": text, "message_id": saved["id"]})
             _finish(conn, run_id, "completed", None, extra={"message_id": saved["id"], "fallback": True})
@@ -2688,6 +2779,8 @@ def execute_run(settings: Settings, run_id: str) -> None:
         last_hint = ""
         invalid_count = 0  # 이번 실행에서 빈/해석 불가 플래너 응답이 나온 누적 횟수(empty_response_guard)
         empty_count = 0    # v0.8.4: 완전히 빈 응답에 대해 이미지 변환·복구 힌트를 붙여 재시도한 횟수
+        format_retry_used = False  # v0.9.2 P1-3: DSML·action 오타·JSON 절단은 1회만 재요청
+        length_retry_used = False  # v0.9.2 P1-3: 출력 한도 초과 빈 응답은 1회만 재요청
         fallback_tried = False  # 빈 응답 반복 시 폴백 모델 재시도 여부
         defer_nudges = 0  # "이어서 하겠습니다" 식 중간 종료를 막는 넛지 횟수(무한 방지 상한 2)
         login_nudges = 0  # v0.6.4: 로그인 버튼 클릭 전 종료를 막는 넛지 횟수(무한 방지 상한 1)
@@ -2831,6 +2924,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                             stream_state["active"] = True
                 try:
                     plan = planner.parse_plan(result.text)
+                    _record_format_stats(conn, None)
                 except PlannerError as err:
                     _stream_reset()  # 흘려보낸 반쪽 텍스트는 잘못된 계획이었다 → 지운다
                     raw_text = str(getattr(result, "text", "") or "")
@@ -2839,15 +2933,74 @@ def execute_run(settings: Settings, run_id: str) -> None:
                     last_has_img = bool(messages) and _message_has_images(messages[-1])
                     drive_ctx = bool(cfg.get("drive_mode"))
                     last_empty_diag: dict = {}
+                    err_kind = "empty" if empty_text else str(getattr(err, "kind", "") or "schema")
+                    metric_kind = err_kind if err_kind in FORMAT_ERROR_TYPES else "other"
+                    _record_format_stats(conn, metric_kind)
+                    finish_reason_now = str(getattr(result, "finish_reason", "") or "")
+                    if not empty_text and err_kind in ("dsml", "action", "json_truncated"):
+                        diag = {"type": err_kind, "finish_reason": finish_reason_now, "step": step}
+                        logger.warning("응답 형식 오류: %s", json.dumps(diag, ensure_ascii=False))
+                        try:
+                            repo.add_event(conn, run_id, "format_error", diag)
+                        except Exception:  # noqa: BLE001
+                            pass
+                        if not format_retry_used:
+                            format_retry_used = True
+                            if err_kind == "dsml":
+                                fix_note = ("다른 모델 전용 도구 문법(DSML·tool_call 등)을 쓰지 말고, "
+                                            "설명이나 코드펜스 없이 브로콜리 JSON 객체 하나만 다시 출력하세요.")
+                            elif err_kind == "action":
+                                fix_note = ("action 값은 tool / tool_batch / respond / ask_user 중 하나여야 해요. "
+                                            "설명이나 코드펜스 없이 JSON 객체 하나만 다시 출력하세요.")
+                            else:
+                                fix_note = ("JSON 이 중간에 잘렸어요. 내용을 줄여 완전히 닫힌 JSON 객체 하나만 다시 출력하세요.")
+                            continue
+                        logger.warning("응답 형식 오류 재요청 후에도 실패: run=%s step=%s diag=%s",
+                                       run_id, step, json.dumps(diag, ensure_ascii=False))
+                        _finish(conn, run_id, "failed", "planner_output_invalid",
+                                error=f"모델 응답 형식 오류({err_kind})가 반복돼 멈췄어요: {err}")
+                        return
                     if empty_text:
                         last_empty_diag = _empty_response_diag(result)
                         logger.warning("빈 응답 감지: %s", json.dumps(last_empty_diag, ensure_ascii=False))
                         try:
                             # v0.8.4.1: 일반 창 모드에서도 원인을 진단할 수 있게 실행 이벤트에 남긴다.
                             repo.add_event(conn, run_id, "empty_response",
-                                           {"step": step, "steps": step, "attempt": empty_count + 1, **last_empty_diag})
+                                           {"step": step, "steps": step, "attempt": empty_count + 1,
+                                            "type": "empty", **last_empty_diag})
                         except Exception:  # noqa: BLE001
                             pass
+                        length_limited = str(last_empty_diag.get("finish_reason") or "").lower() in (
+                            "length", "max_tokens", "max_output_tokens")
+                        if length_limited and not drive_ctx:
+                            if not length_retry_used:
+                                length_retry_used = True
+                                logger.warning("빈 응답(출력 한도 초과) 재요청 1회: %s",
+                                               json.dumps(last_empty_diag, ensure_ascii=False))
+                                fix_note = ("직전 응답이 출력 한도에 걸려 비었어요. 설명·코드펜스 없이 "
+                                            "짧게 핵심만 담은 JSON 객체 하나만 다시 출력하세요.")
+                                continue
+                            logger.warning("빈 응답(출력 한도 초과) 재요청 후에도 비어 있음: run=%s step=%s diag=%s",
+                                           run_id, step, json.dumps(last_empty_diag, ensure_ascii=False))
+                            has_tool_work = bool(tool_ctx or drive_ctx)
+                            if not has_tool_work:
+                                try:
+                                    has_tool_work = any(str(c.get("status") or "") == "succeeded"
+                                                        for c in repo.list_tool_calls(conn, run_id))
+                                except Exception:  # noqa: BLE001
+                                    has_tool_work = False
+                            if cfg["empty_guard"] and has_tool_work:
+                                try:
+                                    repo.add_event(conn, run_id, "empty_response_recovery",
+                                                   {"mode": "final_summary", "step": step,
+                                                    "type": "length", **last_empty_diag})
+                                except Exception:  # noqa: BLE001
+                                    pass
+                                recover_empty_final_summary()
+                                return
+                            _finish(conn, run_id, "failed", "empty_response_guard",
+                                    error="모델이 출력 한도에 걸려 빈 응답을 보내서 멈췄어요. 모델을 바꾸거나 다시 시도해 주세요.")
+                            return
                         if tool_ctx and cfg["empty_guard"] and not last_has_img and not drive_ctx:
                             # 이미지 없는 일반 도구 결과 뒤 빈 응답 — 기존 3단계 최종 요약 복구 유지
                             recover_empty_final_summary()
@@ -2946,6 +3099,8 @@ def execute_run(settings: Settings, run_id: str) -> None:
             invalid_count = 0
             empty_count = 0
             fallback_tried = False
+            format_retry_used = False
+            length_retry_used = False
 
             # 도구 완료 뒤 respond.text 가 비어 있는 경우(빈 content)도 빈 응답으로 보고 복구한다
             if (plan.action == "respond" and not str(plan.text or "").strip()
@@ -3045,7 +3200,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                         repo.update_run(conn, run_id, step_no=step)
                         _append_step(messages, nudge_json, nudge, cfg)
                         continue
-                text = humanize_tool_names(plan.text.strip(), skill_name_map(conn))
+                text = append_masking_notice(conn, run_id, humanize_tool_names(plan.text.strip(), skill_name_map(conn)))
                 # v0.7.3: 지출결의서·품의서를 둘 다 만들었으면 최종 답에 두 파일 경로가 모두 보이게 한다.
                 if wants_both_expense_docs(str(run.get("goal") or "")):
                     outs = _expense_outputs(conn, run_id)
@@ -3201,6 +3356,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
             if spec.name in policy.BROWSER_TOOLS or spec.name in policy.SECRET_FILL_TOOLS:
                 from ..tools import browser as browser_tools
                 browser_info = browser_tools.policy_context(plan.args, settings)
+            _tainted, _taint_source = _run_taint_context(conn, run["id"])
             verdict, reason = policy.check(
                 spec.name, plan.args, mode=cfg["mode"], shell_prefixes=cfg["shell_prefixes"],
                 allowed_folders=cfg.get("allowed_folders"),
@@ -3208,7 +3364,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 deny=cfg["deny"], persistent_allow=cfg["persistent_allow"], protected=cfg["protected"],
                 browser=browser_info, browser_enabled=cfg.get("browser_enabled", True),
                 drive=bool(cfg.get("drive_mode")), drive_enabled=cfg.get("drive_enabled", True),
-                tainted=_run_external_taint(conn, run["id"]))
+                tainted=_tainted, taint_source=_taint_source)
             if (verdict == policy.VERDICT_APPROVAL and cfg["mode"] == "smart"
                     and policy.smart_judge_eligible(spec.name, plan.args, verdict, reason,
                                                     protected=cfg.get("protected"))):
@@ -3463,6 +3619,7 @@ def execute_run(settings: Settings, run_id: str) -> None:
                     "approval_id": approval["id"], "tool_call_id": call["id"], "tool": spec.name,
                     "summary": spec.summary(plan.args), "args": redact_obj(plan.args), "args_hash": args_hash,
                     "expires_at": approval["expires_at"], "reason": reason,
+                    "taint_source": (_taint_source if _tainted else "") or "",
                     # 승인 모드에서 굵직한 범주(허용 폴더 파일 수정 전체·읽기 전용 셸 전체·같은 사이트 등)만 '이 대화에서 자동 허용'
                     "allow_for_session": allow_session,
                     "session_scope_label": scope_label,

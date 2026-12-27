@@ -17,7 +17,30 @@ MAX_BATCH_CALLS = 6
 
 
 class PlannerError(Exception):
-    """플래너 출력이 계약(JSON)을 어겼을 때."""
+    """플래너 출력이 계약(JSON)을 어겼을 때.
+
+    kind: 형식 오류 유형(empty · dsml · action · json_truncated · json_invalid · missing_json · schema).
+    """
+
+    def __init__(self, message: str = "", kind: str = "schema"):
+        super().__init__(message)
+        self.kind = str(kind or "schema")
+
+
+# v0.9.2 P1-3: 다른 모델 전용 도구 문법(DeepSeek DSML · tool_call 등)을 파싱 전에 감지한다.
+FOREIGN_TOOL_TOKEN_RE = re.compile(
+    r"</?\s*[|｜]\s*(?:DSML|tool[_\s▁-]*calls?|python_tag|function_call|invoke|im_start|im_end|"
+    r"start_of_turn|end_of_turn|antml)[^<>\n]*[|｜]?\s*>"
+    r"|[|｜]\s*DSML\s*[|｜]",
+    re.IGNORECASE,
+)
+
+
+def strip_foreign_tool_tokens(text: str) -> tuple[str, bool]:
+    """타 모델 전용 도구 토큰을 걷어 낸 (정리된 텍스트, 감지 여부)."""
+    raw = str(text or "")
+    found = bool(FOREIGN_TOOL_TOKEN_RE.search(raw))
+    return FOREIGN_TOOL_TOKEN_RE.sub("", raw), found
 
 
 @dataclass
@@ -126,7 +149,13 @@ def extract_json(text: str) -> str:
     """
     raw = (text or "").strip()
     if not raw:
-        raise PlannerError("JSON 객체를 찾지 못했습니다.")
+        raise PlannerError("JSON 객체를 찾지 못했습니다.", kind="empty")
+    raw, foreign = strip_foreign_tool_tokens(raw)
+    raw = raw.strip()
+    if foreign:
+        raise PlannerError("다른 모델 전용 도구 문법(DSML 등)이 섞여 있어 형식 오류입니다.", kind="dsml")
+    if not raw:
+        raise PlannerError("JSON 객체를 찾지 못했습니다.", kind="missing_json")
     first: str | None = None
     saw_open = False
     pos = 0
@@ -138,7 +167,7 @@ def extract_json(text: str) -> str:
         end = _balanced_object_end(raw, start)
         if end is None:
             if first is None:
-                raise PlannerError("JSON 객체가 닫히지 않았습니다.")
+                raise PlannerError("JSON 객체가 닫히지 않았습니다.", kind="json_truncated")
             break
         cleaned = _strip_trailing_commas(raw[start:end + 1])
         if first is None:
@@ -153,8 +182,8 @@ def extract_json(text: str) -> str:
     if first is not None:
         return first
     if saw_open:
-        raise PlannerError("JSON 객체가 닫히지 않았습니다.")
-    raise PlannerError("JSON 객체를 찾지 못했습니다.")
+        raise PlannerError("JSON 객체가 닫히지 않았습니다.", kind="json_truncated")
+    raise PlannerError("JSON 객체를 찾지 못했습니다.", kind="missing_json")
 
 
 def parse_json_object(text: str) -> dict:
@@ -163,9 +192,9 @@ def parse_json_object(text: str) -> dict:
     try:
         data = json.loads(candidate)
     except ValueError as exc:
-        raise PlannerError(f"JSON 형식이 올바르지 않습니다: {exc}") from None
+        raise PlannerError(f"JSON 형식이 올바르지 않습니다: {exc}", kind="json_invalid") from None
     if not isinstance(data, dict):
-        raise PlannerError("JSON 객체여야 합니다.")
+        raise PlannerError("JSON 객체여야 합니다.", kind="schema")
     return data
 
 
@@ -292,53 +321,54 @@ def parse_plan(text: str) -> Plan:
     try:
         data = json.loads(candidate)
     except ValueError as exc:
-        raise PlannerError(f"JSON 형식이 올바르지 않습니다: {exc}") from None
+        raise PlannerError(f"JSON 형식이 올바르지 않습니다: {exc}", kind="json_invalid") from None
     if not isinstance(data, dict):
-        raise PlannerError("JSON 객체여야 합니다.")
+        raise PlannerError("JSON 객체여야 합니다.", kind="schema")
     action = data.get("action")
     if action not in ACTIONS:
-        raise PlannerError("action 은 tool / tool_batch / respond / ask_user 중 하나여야 합니다.")
+        raise PlannerError("action 은 tool / tool_batch / respond / ask_user 중 하나여야 합니다.", kind="action")
     thought = str(data.get("thought") or "").strip()[:300]
     if action == "respond":
         content = data.get("text")
         if not isinstance(content, str) or not content.strip():
-            raise PlannerError("respond 에는 text(비어 있지 않은 문자열)가 필요합니다.")
+            raise PlannerError("respond 에는 text(비어 있지 않은 문자열)가 필요합니다.", kind="schema")
         return Plan(action="respond", text=content.strip(), thought=thought)
     if action == "ask_user":
         question = data.get("question")
         if not isinstance(question, str) or not question.strip():
-            raise PlannerError("ask_user 에는 question 이 필요합니다.")
+            raise PlannerError("ask_user 에는 question 이 필요합니다.", kind="schema")
         return Plan(action="ask_user", question=question.strip()[:500], thought=thought)
     if action == "tool_batch":
         raw_calls = data.get("calls")
         if not isinstance(raw_calls, list) or not raw_calls:
-            raise PlannerError("tool_batch 에는 calls 배열(도구 호출 1~6개)이 필요합니다.")
+            raise PlannerError("tool_batch 에는 calls 배열(도구 호출 1~6개)이 필요합니다.", kind="schema")
         if len(raw_calls) > MAX_BATCH_CALLS:
-            raise PlannerError(f"tool_batch 는 한 번에 최대 {MAX_BATCH_CALLS}개까지만 호출할 수 있습니다.")
+            raise PlannerError(f"tool_batch 는 한 번에 최대 {MAX_BATCH_CALLS}개까지만 호출할 수 있습니다.", kind="schema")
         normalized: list[dict] = []
         for item in raw_calls:
             if not isinstance(item, dict):
-                raise PlannerError("tool_batch 의 calls 항목은 {\"tool\":…,\"args\":{…}} 객체여야 합니다.")
+                raise PlannerError("tool_batch 의 calls 항목은 {\"tool\":…,\"args\":{…}} 객체여야 합니다.", kind="schema")
             tname = item.get("tool")
             if not isinstance(tname, str) or not tname.strip():
-                raise PlannerError("tool_batch 의 각 호출에는 tool 이름이 필요합니다.")
+                raise PlannerError("tool_batch 의 각 호출에는 tool 이름이 필요합니다.", kind="schema")
             targs = item.get("args")
             if targs is None:
                 targs = {}
             if not isinstance(targs, dict):
-                raise PlannerError("tool_batch 의 각 호출 args 는 JSON 객체여야 합니다.")
+                raise PlannerError("tool_batch 의 각 호출 args 는 JSON 객체여야 합니다.", kind="schema")
             normalized.append({"tool": tname.strip(), "args": targs})
         return Plan(action="tool_batch", calls=normalized, thought=thought)
     tool = data.get("tool")
     if not isinstance(tool, str) or not tool.strip():
-        raise PlannerError("tool 에는 도구 이름이 필요합니다.")
+        raise PlannerError("tool 에는 도구 이름이 필요합니다.", kind="schema")
     args = data.get("args")
     if args is None:
         args = {}
     if not isinstance(args, dict):
-        raise PlannerError("args 는 JSON 객체여야 합니다.")
+        raise PlannerError("args 는 JSON 객체여야 합니다.", kind="schema")
     return Plan(action="tool", tool=tool.strip(), args=args, thought=thought)
 
 
 __all__ = ["Plan", "PlannerError", "ACTIONS", "build_system_prompt", "extract_json", "parse_json_object",
-           "parse_plan", "partial_respond_text", "partial_respond_delta"]
+           "parse_plan", "partial_respond_text", "partial_respond_delta",
+           "FOREIGN_TOOL_TOKEN_RE", "strip_foreign_tool_tokens"]

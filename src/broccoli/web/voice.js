@@ -39,7 +39,7 @@
       '<div class="voice-panel">',
       '  <div class="panel voice-master">',
       '    <div class="voice-master-text"><strong>음성 제어 (PTT)</strong>',
-      '      <p class="field-hint" id="voice-master-hint">켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 80종 이상은 요금 없이 바로 실행돼요.</p></div>',
+      '      <p class="field-hint" id="voice-master-hint">켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 130개는 요금 없이 바로 실행돼요.</p></div>',
       '    <label class="dev-switch"><input type="checkbox" id="voice-ptt-toggle" role="switch" aria-checked="false" />',
       '      <span class="dev-switch-track" aria-hidden="true"></span><span class="dev-switch-label">켜기</span></label>',
       '  </div>',
@@ -223,7 +223,7 @@
     var hookWarn = st.enabled && st.hook_warning ? String(st.hook_warning) : "";
     var staleHotkey = !!(st.enabled && st.hook_running && st.hook_hotkey && st.hotkey && st.hook_hotkey !== st.hotkey);
     if (hint) hint.textContent = !st.enabled
-      ? "켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 80종 이상은 요금 없이 바로 실행돼요."
+      ? "켜면 전역 단축키를 누르고 말해서 컴퓨터를 제어해요. 즉시 명령 130개는 요금 없이 바로 실행돼요."
       : (st.hook_error ? ("단축키 오류: " + st.hook_error)
         : (st.hook_running ? "음성 제어가 켜져 있어요. 단축키를 누르고 말해 보세요." : "켜짐 저장됨 · 지금 앱 창이 아닌 곳에서는 훅이 제한될 수 있어요."));
     var line = byId("voice-status-line");

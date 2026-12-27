@@ -167,15 +167,20 @@ def create_app(settings: Settings) -> FastAPI:
     async def health():
         """살아있음 확인(인증 불필요). last_prune = 마지막 세션 자동 정리 결과(sessions.last_prune)."""
         last_prune = None
+        format_stats = None
         try:
             conn = connect(settings.db_path)
             try:
                 last_prune = repo.get_setting(conn, maintenance.SETTING_LAST_PRUNE, None)
+                # v0.9.2 P1-3: 모델 응답 형식 오류율·유형을 상태 응답에서도 볼 수 있게 한다
+                format_stats = repo.get_setting(conn, "llm.format_stats", None)
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 — 상태 확인이 실패해도 health 는 응답한다
             last_prune = None
-        return {"ok": True, "name": APP_NAME, "version": __version__, "port": settings.port, "last_prune": last_prune}
+            format_stats = None
+        return {"ok": True, "name": APP_NAME, "version": __version__, "port": settings.port,
+                "last_prune": last_prune, "format_stats": format_stats or {}}
 
     @app.get("/api/usage")
     async def usage(range_: str = Query("month", alias="range", pattern="^(today|month)$")):

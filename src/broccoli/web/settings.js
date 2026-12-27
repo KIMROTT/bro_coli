@@ -439,7 +439,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       seg("approval_mode", [{ value: "smart", label: "알아서 하되 되돌리기 어려운 것만 확인(추천)" }, { value: "ask", label: "바꾸는 일은 항상 확인" }, { value: "yolo", label: "확인 없이 알아서 실행" }, { value: "readonly", label: "보기만 하기" }], (mode === "approve" ? "ask" : mode === "autonomy" ? "yolo" : mode)) +
       '<p class="field-hint">추천: 읽기·정리는 바로 하고, 새로 쓰거나 삭제·외부 전송처럼 되돌리기 어려운 일만 먼저 확인해요.<br>' +
       '바꾸는 일은 항상 확인: 파일을 쓰거나 명령을 돌릴 때마다 먼저 여쭤봐요.<br>' +
-      '확인 없이 알아서 실행: 묻지 않고 실행해요. 삭제·외부 전송·보호한 파일은 그대로 막혀요. 보기만 하기: 파일을 바꾸거나 명령을 돌리지 않아요.</p></div>');
+      '확인 없이 알아서 실행: 묻지 않고 실행해요. 삭제·외부 전송·보호한 파일은 그대로 막혀요. 보기만 하기: 파일을 바꾸거나 명령을 돌리지 않고, 주소·검색어에 긴 내용이나 비밀값을 실어 보내는 요청도 막아요.</p></div>');
 
     html.push('<div class="field"><label for="set-ttl">확인을 기다리는 시간</label><div class="field-row">' +
       '<select class="input" id="set-ttl" style="max-width:200px">' + ttlOptions.map(function (sec) {

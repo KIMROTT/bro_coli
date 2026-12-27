@@ -2109,6 +2109,7 @@ window.BroccoliViews = window.BroccoliViews || {};
         ? '<div class="card-target"><strong class="card-file"></strong><span class="card-dir"></span></div>'
         : '') +
       '<div class="card-summary"></div>' +
+      '<div class="card-reason" hidden></div>' +
       '<pre class="card-preview" hidden></pre>' +
       '<div class="card-actions card-actions-approval">' +
       '<button class="btn ghost" type="button" data-act="reject">취소</button>' +
@@ -2144,6 +2145,17 @@ window.BroccoliViews = window.BroccoliViews || {};
     var summaryEl = card.querySelector(".card-summary");
     var summaryText = String(data.summary || "").trim();
     if (summaryText) summaryEl.textContent = summaryText; else summaryEl.hidden = true;
+    /* v0.9.2 P1-1: 승인 사유(오염 출처 포함)를 카드에 함께 보여 준다 */
+    var reasonEl = card.querySelector(".card-reason");
+    var reasonText = String(data.reason || "").trim();
+    if (reasonEl) {
+      if (reasonText && reasonText !== summaryText) {
+        reasonEl.hidden = false;
+        reasonEl.textContent = reasonText;
+      } else {
+        reasonEl.hidden = true;
+      }
+    }
     /* 사람이 판단할 재료(쓰기 diff·삭제 설명·실행할 명령)만 코드 블록으로 보여 준다 */
     var previewEl = card.querySelector(".card-preview");
     var previewText = data.preview ? String(data.preview) : "";
