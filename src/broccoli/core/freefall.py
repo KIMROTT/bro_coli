@@ -12,6 +12,7 @@ import time
 from urllib.parse import quote
 
 from . import keynames
+from .korean import to_hae
 
 REPEAT_WINDOW_S = 15.0
 
@@ -97,7 +98,7 @@ _ENDING_RE = re.compile(
 def _cmd(cid: str, label: str, result: str, kind: str, args: dict | None = None, *,
          guard: str | None = None, danger: bool = False, repeatable: bool = False) -> dict:
     return {
-        "id": cid, "label": label, "result": result, "kind": kind, "args": args or {},
+        "id": cid, "label": label, "result": to_hae(result), "kind": kind, "args": args or {},
         "guard": guard, "danger": bool(danger), "repeatable": bool(repeatable),
     }
 
@@ -211,9 +212,9 @@ _EXACT_ENTRIES: list[tuple[str, dict]] = [
     (r"문서\s*폴더\s*열어(?:줘)?|문서\s*열어(?:줘)?|문서\s*폴더", _cmd("open_documents", "문서 폴더", "문서 폴더를 열었습니다", "open", {"kind": "folder", "target": "documents"})),
     # 반복(15초 창은 dispatch 가 판단)
     (r"다시|한\s*번\s*더|한번\s*더|다시\s*해|또", _cmd("repeat", "반복", "실행했습니다", "repeat", {"mode": "same"}, repeatable=True)),
-    (r"계속\s*내려|더\s*내려", _cmd("repeat_down", "계속 내리기", "스크롤 내렸습니다", "repeat", {"mode": "down"}, repeatable=True)),
-    (r"계속\s*올려|더\s*올려", _cmd("repeat_up", "계속 올리기", "스크롤 올렸습니다", "repeat", {"mode": "up"}, repeatable=True)),
-    (r"조금\s*더", _cmd("repeat_little", "조금 더", "조절했습니다", "repeat", {"mode": "little"}, repeatable=True)),
+    (r"계속\s*내려|더\s*내려|좀\s*만\s*더\s*내려|좀\s*더\s*내려|조금\s*만\s*더\s*내려", _cmd("repeat_down", "계속 내리기", "스크롤 내렸습니다", "repeat", {"mode": "down"}, repeatable=True)),
+    (r"계속\s*올려|더\s*올려|좀\s*만\s*더\s*올려|좀\s*더\s*올려|조금\s*만\s*더\s*올려", _cmd("repeat_up", "계속 올리기", "스크롤 올렸습니다", "repeat", {"mode": "up"}, repeatable=True)),
+    (r"조금\s*더|좀\s*만\s*더|좀\s*더|조금\s*만\s*더|살짝\s*더", _cmd("repeat_little", "조금 더", "조절했습니다", "repeat", {"mode": "little"}, repeatable=True)),
     (r"한\s*페이지\s*더", _cmd("repeat_page", "한 페이지 더", "스크롤 내렸습니다", "repeat", {"mode": "page"}, repeatable=True)),
 ]
 
@@ -290,6 +291,24 @@ def _parse_scroll(text: str) -> dict | None:
                 {"direction": direction, "mode": mode, "amount": amount}, repeatable=True)
 
 
+def _collapse_repeated_tail(text: str) -> str:
+    """'네이버 열어줘, 네이버.'처럼 같은 대상을 쉼표로 되풀이한 꼬리를 걷어 낸다."""
+    parts = re.split(r"\s*[,，]\s*", str(text or ""))
+    if len(parts) < 2:
+        return str(text or "")
+    head = parts[0].strip()
+    head_words = set(re.findall(r"[가-힣A-Za-z0-9]+", head))
+    kept = [head]
+    for seg in parts[1:]:
+        tail = _ENDING_RE.sub("", TRAILING_RE.sub("", seg.strip())).strip()
+        words = re.findall(r"[가-힣A-Za-z0-9]+", tail)
+        if words and all(w in head_words for w in words):
+            continue
+        if seg.strip():
+            kept.append(seg.strip())
+    return ", ".join(kept)
+
+
 def normalize(text: str) -> str:
     """Whisper 인식문을 명령 규칙에 맞게 정리한다(v0.8.2 구어체 정규화).
 
@@ -301,6 +320,8 @@ def normalize(text: str) -> str:
     t = str(text or "").strip()
     t = _ELLIPSIS_RE.sub("", t)  # 말줄임표(…, ..., ⋯)는 명령에 필요 없다
     t = TRAILING_RE.sub("", t)
+    t = " ".join(t.split())
+    t = _collapse_repeated_tail(t)
     t = " ".join(t.split())
     t = _ONCE_MORE_RE.sub(_ONCE_PLACEHOLDER, t)
     prev = None

@@ -699,14 +699,15 @@ select.input { cursor: pointer; }
 
 .msg { display: flex; align-items: flex-start; gap: var(--sp-2); }
 .msg.user { justify-content: flex-end; }
-.msg.assistant > div { min-width: 0; max-width: 100%; }
+.msg.assistant > div { min-width: 0; max-width: min(86%, 720px); width: fit-content; }
 .msg.assistant .msg-tools { margin-left: 2px; }
 .bubble {
   max-width: 78%; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-lg);
   font-family: var(--font); font-size: var(--text-subhead); font-weight: var(--chat-weight); line-height: 1.58;
+  overflow-wrap: anywhere;
 }
 .msg.user .bubble { background: var(--bubble-user-bg); color: var(--bubble-user-fg); border-bottom-right-radius: var(--r-sm); white-space: pre-wrap; }
-.msg.assistant .bubble { background: var(--bubble-ai-bg); color: var(--label); border: 1px solid var(--hairline); border-bottom-left-radius: var(--r-sm); }
+.msg.assistant .bubble { max-width: 100%; width: fit-content; background: var(--bubble-ai-bg); color: var(--label); border: 1px solid var(--hairline); border-bottom-left-radius: var(--r-sm); }
 .bubble p { margin: 0 0 var(--sp-2); }
 /* 최종 답변 스트리밍(M3-3): 조각을 이어 붙이는 반쪽 버블 + 깜빡이는 커서 */
 .bubble.streaming { white-space: pre-wrap; }

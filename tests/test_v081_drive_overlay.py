@@ -102,14 +102,14 @@ def test_fresh_shot_guard_requires_capture_then_one_action():
     ctl.take_screenshot("screen")
     assert ctl.badge is True
     msg = ctl.mouse_action("click", x=120, y=130)
-    assert msg == "클릭했습니다"
+    assert msg == "클릭했어요"
     assert ("click", "left", False, 120, 130) in backend.calls
     # 한 번 조작한 뒤에는 다시 캡처해야 한다
     with pytest.raises(drive.DriveGuardError) as e2:
         ctl.type_text("안녕")
     assert e2.value.kind == "shot"
     ctl.take_screenshot("screen")
-    assert ctl.type_text("안녕") == "2자를 입력했습니다"
+    assert ctl.type_text("안녕") == "2자를 입력했어요"
 
 
 def test_fresh_shot_guard_rejects_stale_and_changed_screen():
@@ -128,14 +128,14 @@ def test_fresh_shot_guard_rejects_stale_and_changed_screen():
     assert "다시 캡처" in e2.value.message
     # 다시 캡처하면 조작할 수 있다
     ctl.take_screenshot("screen")
-    assert ctl.press_keys("ctrl+s") == "눌렀습니다"
+    assert ctl.press_keys("ctrl+s") == "눌렀어요"
     assert ("keys", ["ctrl", "s"], 1) in backend.calls
 
 
 def test_move_does_not_consume_screenshot_and_screen_bounds():
     ctl, backend, cap, clock = make_controller()
     ctl.start_drive_run()
-    assert ctl.mouse_action("move", x=50, y=60) == "마우스를 옮겼습니다"
+    assert ctl.mouse_action("move", x=50, y=60) == "마우스를 옮겼어요"
     assert ("move", 50, 60) in backend.calls
     with pytest.raises(drive.DriveGuardError) as e:
         ctl.mouse_action("move", x=2000, y=10)
@@ -143,7 +143,7 @@ def test_move_does_not_consume_screenshot_and_screen_bounds():
     ctl.take_screenshot("screen")
     # move 는 캡처를 소비하지 않는다
     ctl.mouse_action("move", x=10, y=10)
-    assert ctl.mouse_action("click", x=10, y=10) == "클릭했습니다"
+    assert ctl.mouse_action("click", x=10, y=10) == "클릭했어요"
 
 
 def test_drive_pause_on_real_user_input_and_escape_twice():
@@ -226,7 +226,7 @@ def test_local_executor_scroll_keys_open_shell_type():
     assert opened[-1] == ("folder", "downloads")
     ex.execute(freefall.parse("밝기 올려"))
     assert shelled[-1] == "brightness_up"
-    assert ex.execute(freefall.parse("창 닫아")) == "닫았습니다"
+    assert ex.execute(freefall.parse("창 닫아")) == "닫았어요"
     with pytest.raises(drive.DriveGuardError):
         ex.execute({"id": "x", "kind": "nope", "args": {}})
 

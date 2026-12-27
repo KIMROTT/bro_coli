@@ -81,12 +81,14 @@ def test_m45_setting_key_partition_is_121(client, auth):
                  "voice.close_to_tray", "drive.enabled"}
     v082_keys = {"voice.input_device"}
     v084_keys = {"voice.local_model", "drive.fast_model"}
-    # v0.9.0 신규 키(부분 인식 미리 보기 모드 · 짧은 확인음 TTS)
+    # v0.9.0 신규 키(부분 인식 미리 보기 모드 · 짧은 확인음)
     v090_keys = {"voice.live_preview_partial", "voice.tts_ack_enabled"}
+    # v0.9.3 신규 키(작은 알람음)
+    v093_keys = {"voice.alarm_enabled"}
     assert (v050_keys <= full and v054_keys <= full and v081_keys <= full and v082_keys <= full
-            and v084_keys <= full and v090_keys <= full)
-    _old = v050_keys | v054_keys | v081_keys | v082_keys | v084_keys | v090_keys
-    assert len(full) == 143 and len(full - _old) == 122
+            and v084_keys <= full and v090_keys <= full and v093_keys <= full)
+    _old = v050_keys | v054_keys | v081_keys | v082_keys | v084_keys | v090_keys | v093_keys
+    assert len(full) == 144 and len(full - _old) == 122
     allk = full - _old
     assert len(allk) == 122 and "ui.mode" in allk
     detail = allk - {"ui.mode"}

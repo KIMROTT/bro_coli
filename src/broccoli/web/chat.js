@@ -3854,11 +3854,7 @@ window.BroccoliViews = window.BroccoliViews || {};
       var ad = st && st.active_drive;
       if (!ad || !ad.run_id) return;
       if (String(ad.session_id || "") !== String(currentSessionId || "")) {
-        /* 열려 있는 대화가 없을 때만 새로 생긴 음성 대화를 연다 */
-        if (currentSessionId) return;
-        if (voiceRunSeen === ad.run_id) return;
-        voiceRunSeen = ad.run_id;
-        if (H0.openSession) H0.openSession(ad.session_id);
+        /* v0.9.3: 백그라운드 PTT 작업이 대화 화면을 몰래 바꾸지 않는다. */
         return;
       }
       if (voiceRunSeen === ad.run_id) return;

@@ -74,9 +74,25 @@ def _mod_vk(name: str) -> int:
     return int(vk_for(name) or 0)
 
 
+_last_self_input = 0.0
+
+
+def note_self_input(now: float | None = None) -> None:
+    """v0.9.3: 앱이 직접 보낸 입력 시각을 기록한다(저수준 훅 지연 콜백 오인 방지)."""
+    global _last_self_input
+    _last_self_input = float(time.monotonic() if now is None else now)
+
+
+def recent_self_input(window: float = 0.5, now: float | None = None) -> bool:
+    """방금 이 앱이 SendInput 으로 보낸 입력이 있는지."""
+    t = float(time.monotonic() if now is None else now)
+    return _last_self_input > 0.0 and 0.0 <= (t - _last_self_input) <= float(window)
+
+
 def _send(inputs: list) -> int:
     if not IS_WINDOWS or not inputs:
         return 0
+    note_self_input()
     arr = (INPUT * len(inputs))(*inputs)
     return int(user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)))
 

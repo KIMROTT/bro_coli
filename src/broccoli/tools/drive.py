@@ -98,7 +98,7 @@ def _drive_screenshot(args: dict, ctx: ToolContext) -> dict:
     image = shot.get("image") or shot.get("png") or b""
     out_fmt = shot.get("format") or "png"
     mime = shot.get("mime") or ("image/webp" if out_fmt == "webp" else "image/png")
-    note = "이 화면을 본 직후 한 번만 클릭·입력할 수 있어요. 조작 뒤에는 다시 캡처하세요. 좌표는 이 스크린샷 픽셀 기준이며 서버가 원본 화면 좌표로 변환합니다."
+    note = "이 화면을 본 직후 클릭 1회 또는 키·문자 입력을 연속 3동작까지 할 수 있어요. 클릭하거나 화면이 바뀌면 다시 캡처하세요. 좌표는 이 스크린샷 픽셀 기준이며 서버가 원본 화면 좌표로 변환합니다."
     note += " 좌표를 고를 때는 1000×1000 기준 정규화 좌표(drive_mouse 의 nx, ny)를 쓰면 해상도와 무관합니다."
     if grid:
         note += " 격자(0~1000 눈금)를 화면에 그려 보냈어요."
@@ -210,7 +210,7 @@ def _drive_keys(args: dict, ctx: ToolContext) -> dict:
         msg = ctl.press_keys(keys, repeat=args.get("repeat") or 1)
     except drive.DriveGuardError as exc:
         raise _guard(exc) from None
-    return {"ok": True, "result": msg, "note": "다음 조작 전에 drive_screenshot 으로 화면을 다시 캡처하세요."}
+    return {"ok": True, "result": msg, "note": "키·문자 입력은 이 캡처로 연속 3동작까지 이어서 할 수 있어요. 클릭하거나 화면이 바뀌었으면 drive_screenshot 으로 다시 캡처하세요."}
 
 
 def _drive_type(args: dict, ctx: ToolContext) -> dict:
@@ -224,7 +224,7 @@ def _drive_type(args: dict, ctx: ToolContext) -> dict:
         msg = ctl.type_text(text)
     except drive.DriveGuardError as exc:
         raise _guard(exc) from None
-    return {"ok": True, "result": msg, "note": "다음 조작 전에 drive_screenshot 으로 화면을 다시 캡처하세요."}
+    return {"ok": True, "result": msg, "note": "키·문자 입력은 이 캡처로 연속 3동작까지 이어서 할 수 있어요. 클릭하거나 화면이 바뀌었으면 drive_screenshot 으로 다시 캡처하세요."}
 
 
 def _drive_wait(args: dict, ctx: ToolContext) -> dict:
@@ -243,7 +243,7 @@ def register_tools() -> None:
         description="지금 PC 화면을 캡처해 모델이 직접 본다. 화면 좌표(screen)·앞 창 제목(foreground)·이미지가 함께 온다. "
                     "기본은 용량을 줄인 WebP이며 모델이 지원하지 않으면 PNG로 자동 전환된다. "
                     "이 직후 한 번만 drive_mouse(클릭)·drive_keys·drive_type 을 실행할 수 있고, "
-                    "다음 조작 전에는 반드시 다시 캡처한다. 좌표는 이 스크린샷 픽셀 또는 1000×1000 정규화(nx, ny)다. "
+                    "클릭 직전과 화면이 바뀐 뒤에만 다시 캡처한다. Ctrl+L→입력→Enter 같은 키·문자 입력은 캡처 1장으로 연속 3동작까지 가능하다. 좌표는 이 스크린샷 픽셀 또는 1000×1000 정규화(nx, ny)다. "
                     "정밀 클릭이 필요하거나 연속 실패하면 format='png'로 원본 해상도 PNG, grid=true 로 0~1000 눈금 격자를 요청한다. "
                     "화면이 모델로 가는 동안 말풍선에 표시가 뜬다. 작업 순서: ①단축키·drive_find 글자 찾기 → ②좌표 클릭 → "
                     "③연 화면은 drive_verify 로 제목 확인. 확인 없이 성공이라고 보고하지 않는다.",
@@ -260,7 +260,7 @@ def register_tools() -> None:
         name="drive_mouse",
         description="화면에서 마우스를 실제로 움직이거나 클릭·스크롤·끌기 한다. "
                     "action=move 는 캡처 없이 가능하고, click/double/right/drag/scroll 은 "
-                    "가장 최근 drive_screenshot 직후에만 1회 실행할 수 있다(오래됐거나 화면이 바뀌면 다시 캡처). "
+                    "가장 최근 drive_screenshot 직후에 1회 실행할 수 있다(오래됐거나 화면이 바뀌면 다시 캡처). "
                     "좌표는 스크린샷 픽셀(x, y) 또는 1000×1000 정규화 좌표(nx, ny, 0~1000) 중 하나로 준다. "
                     "글자로 누를 수 있는 요소는 먼저 drive_find(text, click=true)를 시도한다.",
         input_schema={"type": "object", "properties": {
@@ -306,7 +306,7 @@ def register_tools() -> None:
     register(ToolSpec(
         name="drive_keys",
         description="키 조합을 실제 키보드로 누른다(예: 'ctrl+s', 'enter', 'alt+left', 'ctrl+l'). "
-                    "가장 최근 drive_screenshot 직후에만 1회 실행할 수 있다. "
+                    "가장 최근 drive_screenshot 직후에 1회 실행할 수 있다. 키·문자 입력은 캡처 1장으로 연속 3동작까지 이어서 할 수 있다(클릭 뒤에는 다시 캡처). "
                     "Win 키 조합(win+r·win+x 등)은 거부되고, 터미널·실행 창이 앞에 있으면 입력이 차단된다. "
                     "주소창 Ctrl+L, 유튜브 검색 '/' 같은 단축기를 좌표 클릭보다 먼저 쓴다.",
         input_schema={"type": "object", "properties": {
@@ -319,7 +319,7 @@ def register_tools() -> None:
     register(ToolSpec(
         name="drive_type",
         description="글자를 실제 키보드로 입력한다(한글 포함, 최대 2000자). "
-                    "가장 최근 drive_screenshot 직후에만 1회 실행할 수 있다. 비밀번호는 입력하지 않는다.",
+                    "가장 최근 drive_screenshot 직후에 1회 실행할 수 있다. 키·문자 입력은 캡처 1장으로 연속 3동작까지 이어서 할 수 있다(클릭 뒤에는 다시 캡처). 비밀번호는 입력하지 않는다.",
         input_schema={"type": "object", "properties": {
             "text": {"type": "string", "maxLength": 2000},
         }, "required": ["text"]},
@@ -328,7 +328,7 @@ def register_tools() -> None:
     ))
     register(ToolSpec(
         name="drive_wait",
-        description="화면이 바뀔 시간을 잠깐 기다린다(0~5000ms). 기다린 뒤에는 화면을 다시 캡처한다.",
+        description="화면이 바뀔 시간을 잠깐 기다린다(0~5000ms). 기다린 뒤 화면이 바뀌었으면 drive_screenshot 으로 다시 캡처한다.",
         input_schema={"type": "object", "properties": {
             "ms": {"type": "integer", "minimum": 0, "maximum": 5000},
         }, "required": ["ms"]},

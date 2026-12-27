@@ -419,10 +419,10 @@ def test_ptt_records_transcribes_and_executes_local(settings):
     engine, ex, shown, holds, _ = make_engine(settings, text="아래로 내려")
     assert engine.start_recording() is True
     res = engine.finish_recording()
-    assert res["ok"] and res["route"] == "local" and res["result"] == "스크롤 내렸습니다"
+    assert res["ok"] and res["route"] == "local" and res["result"] == "스크롤 내렸어요"
     assert ex.calls and ex.calls[0]["id"] == "scroll_down"
     assert any("듣는 중" in h for h in holds)
-    assert "스크롤 내렸습니다" in shown  # v0.8.3: 인식문 대신 스피너 뒤 결과가 표시된다
+    assert "스크롤 내렸어요" in shown  # v0.8.3: 인식문 대신 스피너 뒤 결과가 표시된다
 
 
 def test_ptt_guard_sends_to_ai_when_not_browser(settings):
@@ -473,7 +473,7 @@ def test_ptt_danger_command_needs_confirm_and_can_cancel(settings):
     assert any("1초" in s for s in shown)
     assert engine.confirm_pending(force=False).get("ok") is False
     out = engine.confirm_pending(force=True)
-    assert out["ok"] and out["result"] == "닫았습니다" and ex.calls[0]["id"] == "win_close"
+    assert out["ok"] and out["result"] == "닫았어요" and ex.calls[0]["id"] == "win_close"
 
     engine2, ex2, _s2, _h2, _ = make_engine(settings, text="화면 잠궈")
     engine2.start_recording()
@@ -624,7 +624,7 @@ def test_voice_dispatch_dry_run_and_confirm_endpoint(client, auth):
     r = client.post("/api/voice/dispatch", headers=auth, json={"text": "아래로 내려", "dry_run": True, "foreground": "other"})
     data = r.json()
     assert data["ok"] and data["dry_run"] and data["route"] == "local"
-    assert data["result"] == "스크롤 내렸습니다"
+    assert data["result"] == "스크롤 내렸어요"
     r = client.post("/api/voice/dispatch", headers=auth, json={"text": "찾기", "dry_run": True, "foreground": "other"})
     assert r.json()["route"] == "ai" and r.json()["reason"] == "guard"
     r = client.post("/api/voice/dispatch", headers=auth, json={"text": "크롬 열고 다크모드 켜줘", "dry_run": True})

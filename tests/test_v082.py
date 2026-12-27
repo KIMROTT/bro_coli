@@ -318,7 +318,7 @@ def test_drive_keys_win_combos_blocked_and_dedupe():
         ctl.press_keys("win+l")
     assert not backend.keys
     ctl.take_screenshot("screen")  # 실패한 키 입력은 캡처를 소모하지 않지만, 테스트 화면이 바뀐 뒤라 다시 캡처
-    assert ctl.press_keys("ctrl+l") == "눌렀습니다"
+    assert ctl.press_keys("ctrl+l") == "눌렀어요"
     assert backend.keys[-1][0] == ["ctrl", "l"]
     # 조작 없는 같은 화면 재캡처 → unchanged(새 캡처 없음)
     ctl2 = drive.DriveController(backend=FakeBackend(), capture=lambda t: Image.new("RGB", (64, 36), (5, 5, 5)),

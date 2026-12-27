@@ -1,4 +1,4 @@
-"""v0.9.0 Phase 4 회귀 테스트 — 부분 인식 창/간격, 상시 모드 무음 0.6초 끝점, SAPI TTS 워커·확인음·barge-in·설정 API."""
+"""v0.9.0~0.9.3 음성 회귀 테스트 — 부분 인식 창/간격, 상시 모드 무음 0.6초 끝점, 로컬 알람음·barge-in·설정 API."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from broccoli.core import overlay, tts, voice, win_audio
+from broccoli.core import alarm, overlay, tts, voice, win_audio
 from broccoli.db import repo
 from broccoli.db.connection import connect
 
@@ -205,82 +205,54 @@ def test_trim_leading_silence_and_always_endpoint_helper():
     settings = None  # process_always_audio 는 settings 를 쓰지 않는다(순수 판정)
 
 
-# ── 3. TTS 워커 프로토콜·문장 정리 ────────────────────────────────────────────────
-class _FakeProc:
-    def __init__(self, lines=None):
-        self.stdout = io.BytesIO(b"".join((json.dumps(x, ensure_ascii=False) + "\n").encode("utf-8") for x in (lines or [])))
-        self.stdin = io.BytesIO()
-        self.returncode = None
-        self.terminated = False
-
-    def poll(self):
-        return self.returncode
-
-    def terminate(self):
-        self.terminated = True
-        self.returncode = 0
-
-    def wait(self, timeout=None):
-        self.returncode = 0 if self.returncode is None else self.returncode
-        return 0
-
-    def kill(self):
-        self.returncode = -9
+# ── 3. 로컬 알람음(외부 TTS 없음) ────────────────────────────────────────────
+def test_alarm_wav_is_local_short_and_three_kinds():
+    import wave
+    for kind in alarm.KINDS:
+        raw = alarm.wav_bytes(kind)
+        assert raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"
+        with wave.open(io.BytesIO(raw), "rb") as wf:
+            assert wf.getframerate() == alarm.SAMPLE_RATE
+            dur = wf.getnframes() / float(wf.getframerate())
+        assert 0.1 <= dur <= alarm.MAX_DURATION_S, (kind, dur)
+        assert alarm.pattern_duration(kind) == pytest.approx(sum(x[1] for x in alarm._PATTERNS[kind]))
+    assert alarm.wav_bytes("error") != alarm.wav_bytes("done")
 
 
-def test_tts_worker_protocol_sanitizes_and_supports_stop():
-    proc = _FakeProc([
-        {"ok": True, "ready": True, "voice": "Microsoft Heami Desktop", "count": 3},
-        {"ok": True, "voice": "Microsoft Heami Desktop"},
-        {"ok": True, "stopped": True},
-        {"ok": True, "voice": "Microsoft Heami Desktop", "speaking": False},
-    ])
-    worker = tts.TtsWorker(popen=lambda args: proc)
-    assert worker.speak("네,  알겠어요.\n지금 할게요") is True
-    assert worker._voice == "Microsoft Heami Desktop"
-    worker.stop()
-    proc.stdout  # noqa: B018
-    sent = [json.loads(x) for x in proc.stdin.getvalue().decode("utf-8").splitlines() if x.strip()]
-    assert sent[0] == {"op": "say", "text": "네, 알겠어요. 지금 할게요", "rate": 1, "volume": 100}
-    assert sent[1] == {"op": "stop"}
-    assert worker.speak("") is False  # 빈 문장은 보내지 않는다
-    assert len(sent) == 2
-    worker.close()
+def test_alarm_plays_only_when_enabled_and_uses_local_player(settings):
+    played = []
+    alarm.set_player_for_tests(lambda kind, data: played.append((kind, len(data))) or True)
+    _set(settings, "voice.alarm_enabled", False)
+    assert alarm.play(settings, "done") is False and played == []
+    _set(settings, "voice.alarm_enabled", True)
+    assert alarm.play(settings, "approval") is True and played and played[-1][0] == "approval"
+    st = alarm.status(settings)
+    assert st["enabled"] is True and st["local_generated"] is True and st["max_duration_s"] <= 0.3
 
 
-def test_tts_sanitize_limits_length_and_control_chars():
-    out = tts.sanitize_text("가" * 200)
-    assert len(out) <= tts.MAX_TEXT_CHARS and out.endswith("…")
-    assert tts.sanitize_text("a\x00b\nc\td") == "a b c d"
-    assert tts.sanitize_text("") == ""
+def test_tts_module_has_no_sapi_and_is_compat_alias():
+    from pathlib import Path
+    root = Path(alarm.__file__).resolve().parent
+    for name in ("alarm.py", "tts.py"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "System.Speech" not in text and "SpeechSynthesizer" not in text and "edge_tts" not in text
+    assert tts.play is alarm.play and tts.wav_bytes("done") == alarm.wav_bytes("done")
 
 
-def test_tts_worker_unavailable_when_sapi_missing():
-    proc = _FakeProc([{"ok": False, "error": "no_sapi"}])
-    worker = tts.TtsWorker(popen=lambda args: proc)
-    assert worker.speak("네") is False
-    assert "available" in worker.status()
-
-
-# ── 4. 확인음 게이트·barge-in·API ──────────────────────────────────────────────
-def test_tts_ack_only_when_enabled_and_short(settings):
-    spoken = []
-    engine, _ex, _shown, _rec = _engine(settings, tts_speak=lambda t: spoken.append(t))
+# ── 4. 알람음 게이트·barge-in·API ─────────────────────────────────────────────
+def test_alarm_not_played_for_every_say_only_key_moments(settings):
+    alarms = []
+    engine, _ex, _shown, _rec = _engine(settings, tts_speak=lambda kind: alarms.append(kind))
     engine._say("메모장을 열었어요.")
-    assert spoken == []  # 기본 꺼짐
-    _set(settings, "voice.tts_ack_enabled", True)
-    engine._say("메모장을 열었어요.")
-    assert spoken == ["메모장을 열었어요."]
-    engine._say("가" * 61)
-    engine._say("자세한 오류: 무언가 잘못됐어요")
-    engine._say("주소 https://example.com 열었어요")
-    engine._say("두 줄\n문장이에요")
-    assert spoken == ["메모장을 열었어요."]  # 긴 문장·오류 상세·주소·줄바꿈은 읽지 않는다
-    engine._say("")
-    assert len(spoken) == 1
+    assert alarms == []  # 말풍선 표시만으로는 알람을 울리지 않는다
+    engine._alarm("done")
+    assert alarms == ["done"]
+    _set(settings, "voice.alarm_enabled", False)
+    engine._alarm("error")
+    assert alarms == ["done"]
 
 
-def test_ptt_press_stops_current_tts_barge_in(settings):
+def test_ptt_press_stops_current_alarm_barge_in(settings):
     stops = []
     engine, _ex, _shown, rec = _engine(settings, tts_stop=lambda: stops.append(1))
     assert engine.start_recording() is True
@@ -288,54 +260,34 @@ def test_ptt_press_stops_current_tts_barge_in(settings):
     engine.cancel_recording()
 
 
-def test_runtime_wires_tts_speak_and_stop(settings, monkeypatch):
+def test_runtime_wires_alarm_play_and_stop(settings, monkeypatch):
     calls = []
-    monkeypatch.setattr(tts, "speak", lambda s, text, rate=1: calls.append(("say", text)) or True)
-    monkeypatch.setattr(tts, "stop", lambda s: calls.append(("stop", "")))
-    _set(settings, "voice.tts_ack_enabled", True)
+    monkeypatch.setattr(alarm, "play", lambda s, kind="done": calls.append(("play", kind)) or True)
+    monkeypatch.setattr(alarm, "stop", lambda s=None: calls.append(("stop", "")))
+    _set(settings, "voice.alarm_enabled", True)
     rt = voice.runtime_for(settings)
-    rt.engine._say("열었어요.")
-    assert calls == [("say", "열었어요.")]
-    rt.engine._tts_cut()
+    rt.engine._alarm("approval")
+    assert calls == [("play", "approval")]
+    rt.engine._alarm_cut()
     assert calls[-1] == ("stop", "")
 
 
-class FakeTts:
-    def __init__(self):
-        self.said = []
-        self.stops = 0
-        self.closed = 0
-
-    def speak(self, text, rate=1, volume=100):
-        self.said.append((text, rate))
-        return True
-
-    def stop(self):
-        self.stops += 1
-
-    def status(self):
-        return {"available": True, "started": True, "voice": "Microsoft Heami Desktop", "idle_stop_s": 300.0}
-
-    def close(self):
-        self.closed += 1
-
-
-def test_tts_api_and_status_fields(settings, client, auth):
-    fake = FakeTts()
-    tts.set_factory_for_tests(lambda: fake)
+def test_alarm_api_and_status_fields(settings, client, auth):
+    played = []
+    alarm.set_player_for_tests(lambda kind, data: played.append(kind) or True)
     st = client.get("/api/voice/status", headers=auth).json()
-    assert st["tts_ack_enabled"] is False and st["live_preview_partial"] == "auto" and "tts" in st
-    # 꺼져 있으면 테스트 재생 거부
-    r = client.post("/api/voice/tts/test", headers=auth)
-    assert r.json()["ok"] is False and fake.said == []
+    assert st["alarm_enabled"] is True and st["live_preview_partial"] == "auto" and "alarm" in st
+    # 끄면 테스트 재생 거부
+    assert client.put("/api/voice/config", headers=auth, json={"alarm_enabled": False}).status_code == 200
+    r = client.post("/api/voice/alarm/test", headers=auth)
+    assert r.json()["ok"] is False and played == []
     # 설정에서 켜기
-    r2 = client.put("/api/voice/config", headers=auth, json={"tts_ack_enabled": True, "live_preview_partial": "on"})
+    r2 = client.put("/api/voice/config", headers=auth, json={"alarm_enabled": True, "live_preview_partial": "on"})
     assert r2.status_code == 200
     st2 = r2.json()["status"]
-    assert st2["tts_ack_enabled"] is True and st2["live_preview_partial"] == "on"
-    r3 = client.post("/api/voice/tts/test", headers=auth)
-    assert r3.json()["ok"] is True and fake.said == [("네, 이렇게 들려요.", 1)]
-    g = client.get("/api/voice/tts", headers=auth).json()
-    assert g["enabled"] is True and g["voice"] == "Microsoft Heami Desktop"
-    # 잘못된 값은 422
+    assert st2["alarm_enabled"] is True and st2["live_preview_partial"] == "on"
+    r3 = client.post("/api/voice/alarm/test", headers=auth)
+    assert r3.json()["ok"] is True and played == ["done"]
+    g = client.get("/api/voice/alarm", headers=auth).json()
+    assert g["enabled"] is True and g["local_generated"] is True
     assert client.put("/api/voice/config", headers=auth, json={"live_preview_partial": "sometimes"}).status_code == 422

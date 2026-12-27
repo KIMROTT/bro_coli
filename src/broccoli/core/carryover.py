@@ -233,8 +233,8 @@ def previous_turn_note(conn, session_id: str, current_run_id: str, *, current_go
         if action != "tool":
             continue
         tool = str(plan.get("tool") or "")
-        if tool in _FACT_SKIP_TOOLS:
-            continue
+        if tool in _FACT_SKIP_TOOLS or tool.startswith("drive_"):
+            continue  # v0.9.3: 화면 캡처·조작 기록은 다음 턴 프롬프트에 쌓지 않는다
         obs = str(row["observation"] or "").strip()
         if not obs or obs.startswith(_SKIP_OBS_PREFIXES):
             continue

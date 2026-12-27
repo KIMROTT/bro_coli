@@ -121,7 +121,7 @@ def test_downscaled_screenshot_click_maps_back_to_screen_coordinates():
     assert shot["coord"] == {"orig_w": 2560, "orig_h": 1440, "out_w": 1600, "out_h": 900,
                              "origin_x": 100, "origin_y": 50}
     # 이미지 좌표 (400, 225) -> 화면 100+400*1.6=740, 50+225*1.6=410
-    assert ctl.mouse_action("click", x=400, y=225) == "클릭했습니다"
+    assert ctl.mouse_action("click", x=400, y=225) == "클릭했어요"
     assert ("click", "left", False, 740, 410) in backend.calls
 
 
@@ -131,7 +131,7 @@ def test_drag_maps_both_points_and_rejects_out_of_image_bounds():
                                 now_fn=Clock(), screen_size_fn=backend.screen_rect)
     ctl.start_drive_run()
     ctl.take_screenshot("screen", max_width=1600)
-    assert ctl.mouse_action("drag", x=0, y=0, to_x=800, to_y=450) == "끌었습니다"
+    assert ctl.mouse_action("drag", x=0, y=0, to_x=800, to_y=450) == "끌었어요"
     assert ("drag", 0, 0, 1280, 720, "left") in backend.calls
 
     ctl.take_screenshot("screen", max_width=1600)
@@ -149,7 +149,7 @@ def test_window_capture_origin_maps_click_with_window_offset(monkeypatch):
     shot = ctl.take_screenshot("window", max_width=320)
     assert shot["width"] == 320 and shot["height"] == 200
     assert shot["coord"]["origin_x"] == 200 and shot["coord"]["origin_y"] == 100
-    assert ctl.mouse_action("click", x=160, y=100) == "클릭했습니다"
+    assert ctl.mouse_action("click", x=160, y=100) == "클릭했어요"
     assert ("click", "left", False, 520, 300) in backend.calls
 
 

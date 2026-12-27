@@ -280,7 +280,7 @@ def test_drive_blocks_win_combos_and_terminal_or_run_dialog_foreground():
         with pytest.raises(drive.DriveGuardError):
             ctl.press_keys(combo)
     assert not backend.calls
-    assert ctl.press_keys("ctrl+l") == "눌렀습니다"
+    assert ctl.press_keys("ctrl+l") == "눌렀어요"
     assert backend.calls[-1][0] == "keys" and backend.calls[-1][1] == ["ctrl", "l"]
 
 

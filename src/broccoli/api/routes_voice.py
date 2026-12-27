@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from ..config import Settings
-from ..core import drive, freefall, overlay, stt, tts, voice, win_audio, win_hooks
+from ..core import alarm, drive, freefall, overlay, stt, voice, win_audio, win_hooks
 from ..db import repo
 from ..db.connection import connect
 
@@ -28,7 +28,8 @@ _CONFIG_KEYS = {
     "local_model": "voice.local_model",
     "live_preview": "voice.live_preview",
     "live_preview_partial": "voice.live_preview_partial",
-    "tts_ack_enabled": "voice.tts_ack_enabled",
+    "alarm_enabled": "voice.alarm_enabled",
+    "tts_ack_enabled": "voice.alarm_enabled",
     "confirm_danger": "voice.confirm_danger",
     "overlay_enabled": "voice.overlay_enabled",
     "ai_fallback": "voice.ai_fallback",
@@ -36,8 +37,8 @@ _CONFIG_KEYS = {
     "drive_enabled": "drive.enabled",
     "input_device": "voice.input_device",
 }
-_BOOL_FIELDS = ("enabled", "live_preview", "tts_ack_enabled", "confirm_danger", "overlay_enabled", "ai_fallback",
-                "close_to_tray", "drive_enabled")
+_BOOL_FIELDS = ("enabled", "live_preview", "alarm_enabled", "tts_ack_enabled", "confirm_danger",
+                "overlay_enabled", "ai_fallback", "close_to_tray", "drive_enabled")
 
 
 def register(app: FastAPI, settings: Settings) -> None:
@@ -48,20 +49,22 @@ def register(app: FastAPI, settings: Settings) -> None:
     def get_voice_status():
         return voice.voice_status(settings)
 
+    @app.get("/api/voice/alarm")
     @app.get("/api/voice/tts")
-    def get_voice_tts():
-        # v0.9.0 Phase 4: SAPI 상주 워커 상태(음성 이름·가용 여부·켜짐 여부)
-        return tts.status(settings)
+    def get_voice_alarm():
+        # v0.9.3: 로컬 생성 알람음 상태(음성 합성 없음). 예전 /tts 경로도 호환 유지.
+        return alarm.status(settings)
 
+    @app.post("/api/voice/alarm/test")
     @app.post("/api/voice/tts/test")
-    def post_voice_tts_test():
-        """짧은 확인음 테스트 — 고정 문장만 읽는다(임의 문장 읽기 기능 아님)."""
-        if not tts.tts_enabled(settings):
-            return {"ok": False, "message": "설정에서 '짧은 확인음 소리로 듣기'를 먼저 켜 주세요."}
-        ok = tts.speak(settings, "네, 이렇게 들려요.", rate=1)
+    def post_voice_alarm_test():
+        """작은 알람음 테스트 — 작업 완료 소리를 한 번 재생한다."""
+        if not alarm.alarm_enabled(settings):
+            return {"ok": False, "message": "설정에서 '작은 알람음'을 먼저 켜 주세요."}
+        ok = alarm.play(settings, "done")
         if not ok:
-            return {"ok": False, "message": "이 PC에서 Windows 한국어 음성을 찾지 못했어요."}
-        return {"ok": True, "message": "짧은 확인음을 재생했어요."}
+            return {"ok": False, "message": "알람음을 재생하지 못했어요."}
+        return {"ok": True, "message": "작은 알람음을 재생했어요."}
 
     @app.get("/api/voice/events")
     async def voice_events(request: Request):

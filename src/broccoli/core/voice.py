@@ -17,6 +17,7 @@ from ..db.connection import connect
 from ..llm import fallback as llm_fallback
 from ..llm import registry
 from ..secrets.vault import Vault
+from . import alarm as alarm_core
 from . import command_bus as bus_core
 from . import drive, freefall, overlay as overlay_core, presence, stt, win_hooks, win_input
 from . import win_audio
@@ -194,12 +195,14 @@ class VoiceEngine:
                  overlay_show=None, overlay_hold=None, overlay_hide=None, executor=None,
                  ai_starter=None, foreground_fn=None, auto_timers: bool = False, now_fn=None,
                  overlay_thinking=None, overlay_clear_badge=None, transcribe_timeout: float | None = None,
-                 tts_speak=None, tts_stop=None):
+                 tts_speak=None, tts_stop=None, alarm_play=None, alarm_stop=None):
         self.settings = settings
         self.transcribe_timeout = float(transcribe_timeout if transcribe_timeout is not None else TRANSCRIBE_TIMEOUT_S)
-        # v0.9.0 Phase 4: 짧은 확인음(TTS) 훅. 기본 None(테스트·TTS 끔). 실제 연결은 VoiceRuntime 이 한다.
-        self.tts_speak = tts_speak
-        self.tts_stop = tts_stop
+        # v0.9.3: 음성 합성(TTS)을 제거하고 짧은 알람음 훅만 둔다(예전 인자 이름은 호환용).
+        self.alarm_play = alarm_play or tts_speak
+        self.alarm_stop = alarm_stop or tts_stop
+        self.tts_speak = self.alarm_play
+        self.tts_stop = self.alarm_stop
         self.recorder_factory = recorder_factory or (
             lambda: win_audio.WinRecorder(device_id=self._setting("voice.input_device", "")))
         self.transcribe_fn = transcribe_fn or self._default_transcribe
@@ -283,26 +286,35 @@ class VoiceEngine:
             self.overlay_show(text)
         except Exception:  # noqa: BLE001
             pass
-        self._speak_ack(text)
 
-    def _speak_ack(self, text: str) -> None:
-        """짧은 확인 문장만 소리로 읽는다(설정이 켜져 있을 때). 개인정보·긴 문장·오류 상세는 읽지 않는다."""
-        fn = self.tts_speak
-        if fn is None:
-            return
-        msg = str(text or "").strip()
-        if not msg or len(msg) > 60 or "\n" in msg or "http" in msg.lower() or "오류" in msg:
+    def _alarm_enabled(self) -> bool:
+        try:
+            val = self._setting("voice.alarm_enabled", None)
+            if val is None:
+                val = self._setting("voice.tts_ack_enabled", True)
+            if isinstance(val, str):
+                return val.strip().lower() not in ("0", "false", "off", "no", "")
+            return bool(val)
+        except Exception:  # noqa: BLE001
+            return True
+
+    def _alarm(self, kind: str) -> None:
+        """핵심 순간(완료·승인 필요·오류)에만 짧은 알람음을 울린다(말소리 없음)."""
+        fn = self.alarm_play
+        if fn is None or not self._alarm_enabled():
             return
         try:
-            if not bool(self._setting("voice.tts_ack_enabled", False)):
-                return
-            fn(msg)
+            fn(str(kind or "done"))
         except Exception:  # noqa: BLE001
             pass
 
+    # 예전 이름 호환
     def _tts_cut(self) -> None:
-        """PTT 를 누르면 지금 말하는 확인음을 즉시 끊는다(barge-in)."""
-        fn = self.tts_stop
+        """PTT 를 누르면 지금 울리는 알람음을 즉시 끊는다(barge-in)."""
+        self._alarm_cut()
+
+    def _alarm_cut(self) -> None:
+        fn = self.alarm_stop
         if fn is None:
             return
         try:
@@ -441,6 +453,7 @@ class VoiceEngine:
                         self._confirm_timer.cancel()
                     token = object()
                     self.pending_confirm = {"action": action, "deadline": t + CONFIRM_SECONDS, "token": token}
+                self._alarm("approval")
                 self._say(out["message"])
                 self._record_quick_turn(session_id, text, str(out.get("message") or ""))
                 self.bus.finish(job_id, bus_core.DONE, message=str(out.get("message") or ""))
@@ -506,8 +519,9 @@ class VoiceEngine:
                                         session_id=str(session_id or ""))
         res = recipes_pkg.execute(call, ctx)
         msg = str(res.message or ("했어요." if res.ok else "하지 못했어요."))
+        self._alarm("done" if res.ok else "error")
         self._say(msg)
-        self._record_quick_turn(session_id, text, msg)
+        self._record_quick_turn(session_id, text, msg, create=True)
         if res.ok:
             self.bus.finish(job_id, bus_core.DONE, message=msg)
         else:
@@ -529,12 +543,17 @@ class VoiceEngine:
             pass
         self._update_thinking_text(text)
 
-    def _record_quick_turn(self, session_id: str | None, text: str, answer: str) -> None:
-        """즉시 명령·실패 안내도 대화 기록에 남긴다(발화가 조용히 사라지지 않게)."""
+    def _record_quick_turn(self, session_id: str | None, text: str, answer: str, *, create: bool = False) -> None:
+        """즉시 명령·실패 안내도 대화 기록에 남긴다(발화가 조용히 사라지지 않게).
+
+        v0.9.3: 세션이 0개일 때 단순 즉시 명령은 새 대화를 만들지 않는다(create=True 는 레시피 기록용).
+        """
         try:
             conn = connect(self.settings.db_path)
             try:
-                sid = _ensure_voice_session(conn, str(session_id or ""))
+                sid = _ensure_voice_session(conn, str(session_id or ""), create=create)
+                if not sid:
+                    return
                 repo.add_message(conn, sid, "user", str(text or ""))
                 if answer:
                     repo.add_message(conn, sid, "assistant", str(answer))
@@ -906,6 +925,7 @@ class VoiceEngine:
     def _finish_error(self, error_kind: str, msg_kind: str, detail: str = "", *, job_id: str = "") -> dict:
         """실패 안내를 말풍선에 짧게 띄운다(자동 닫힘) + 잡 상태를 실패로 마감한다."""
         msg = voice_error_message(msg_kind, detail)
+        self._alarm("error")
         try:
             self._say(msg)
         except Exception:  # noqa: BLE001
@@ -1210,8 +1230,11 @@ def _live_session(conn, session_id: str) -> str:
     return str(row["id"]) if row is not None and row["id"] else ""
 
 
-def _ensure_voice_session(conn, preferred_session_id: str = "") -> str:
-    """현재 열려 있는 채팅 세션이 있으면 그 세션을 쓰고, 없을 때만 새 대화를 만든다(v0.8.2)."""
+def _ensure_voice_session(conn, preferred_session_id: str = "", *, create: bool = True) -> str:
+    """현재 열려 있는 채팅 세션이 있으면 그 세션을 쓰고, 없을 때만 새 대화를 만든다(v0.8.2).
+
+    v0.9.3: create=False 면 세션이 0개일 때 세션을 새로 만들지 않는다(전역 단축키가 조용히 동작).
+    """
     explicit = _live_session(conn, preferred_session_id)
     if explicit:
         return explicit
@@ -1229,6 +1252,8 @@ def _ensure_voice_session(conn, preferred_session_id: str = "") -> str:
     ).fetchone()
     if row is not None and row["id"]:
         return str(row["id"])
+    if not create:
+        return ""
     return str(repo.create_session(conn, VOICE_SESSION_TITLE)["id"])
 
 
@@ -1439,28 +1464,34 @@ class VoiceRuntime:
 
     def __init__(self, settings):
         self.settings = settings
-        # v0.9.0 Phase 4: 짧은 확인음(TTS)은 설정이 켜졌을 때만 엔진이 _say 에서 읽는다(barge-in 지원).
+        # v0.9.3: 짧은 알람음만 핵심 순간에 재생한다(음성 합성 없음, barge-in 지원).
         self.engine = VoiceEngine(settings, auto_timers=True,
-                                  tts_speak=self._tts_speak, tts_stop=self._tts_stop)
+                                  alarm_play=self._alarm_play, alarm_stop=self._alarm_stop)
         self.hook: win_hooks.HookThread | None = None
         self.hook_error = ""
         self._lock = threading.RLock()
         drive.set_overlay_sink(lambda text, badge=False: (overlay_core.show_badge(text) if badge
                                                            else overlay_core.show_text(text)))
 
-    def _tts_speak(self, text: str) -> None:
+    def _alarm_play(self, kind: str = "done") -> None:
         try:
-            from . import tts as tts_core
-            tts_core.speak(self.settings, text)
+            alarm_core.play(self.settings, kind)
         except Exception:  # noqa: BLE001
             pass
 
-    def _tts_stop(self) -> None:
+    def _alarm_stop(self) -> None:
         try:
-            from . import tts as tts_core
-            tts_core.stop(self.settings)
+            alarm_core.stop(self.settings)
         except Exception:  # noqa: BLE001
             pass
+
+    # 예전 이름 호환
+    def _tts_speak(self, text: str = "", kind: str = "done") -> None:
+        del text
+        self._alarm_play(kind)
+
+    def _tts_stop(self) -> None:
+        self._alarm_stop()
 
     def _read(self, key: str, default):
         conn = connect(self.settings.db_path)
@@ -1512,6 +1543,12 @@ class VoiceRuntime:
                 # v0.9.0: 듣는 중이거나 PTT 키 입력이면 Drive 를 일시정지시키지 않는다(선점이 취소를 맡는다).
                 if self.engine.recording:
                     return
+                # v0.9.3: 방금 앱이 보낸 SendInput 콜백이 늦게 와도 사용자 입력으로 오인하지 않는다.
+                try:
+                    if win_input.recent_self_input(0.5):
+                        return
+                except Exception:  # noqa: BLE001
+                    pass
                 ctl = drive.controller_for(self.settings)
                 if ctl.drive_running:
                     ctl.note_user_input()
@@ -1645,12 +1682,11 @@ def reset_runtimes() -> None:
     reset_buses()
 
 
-def _tts_status_safe(settings, enabled: bool) -> dict:
+def _alarm_status_safe(settings, enabled: bool) -> dict:
     try:
-        from . import tts as tts_core
-        info = dict(tts_core.status(settings, enabled=enabled))
+        info = dict(alarm_core.status(settings, enabled=enabled))
     except Exception:  # noqa: BLE001
-        info = {"available": False, "started": False, "voice": ""}
+        info = {"available": False, "enabled": bool(enabled)}
     info["enabled"] = bool(enabled)
     return info
 
@@ -1679,7 +1715,11 @@ def voice_status(settings) -> dict:
             except Exception:  # noqa: BLE001
                 fast_ready = False
         live_preview_partial = str(get("voice.live_preview_partial", "auto") or "auto")
-        tts_ack_enabled = bool(get("voice.tts_ack_enabled", False))
+        alarm_raw = get("voice.alarm_enabled", None)
+        if alarm_raw is None:
+            alarm_raw = get("voice.tts_ack_enabled", True)
+        tts_ack_enabled = bool(alarm_raw) if not isinstance(alarm_raw, str) else (
+            alarm_raw.strip().lower() not in ("0", "false", "off", "no", ""))
         selected_local_model = str(get("voice.local_model", "small") or "small").strip().lower()
         if selected_local_model not in stt.LOCAL_MODELS:
             selected_local_model = "small"
@@ -1707,8 +1747,10 @@ def voice_status(settings) -> dict:
         "enabled": enabled, "mode": mode, "hotkey": hotkey, "hotkey_valid": bool(check.get("ok")),
         "hotkey_display": str(check.get("display") or ""), "hotkey_message": str(check.get("message") or ""),
         "stt_backend": stt_backend, "confirm_danger": confirm_danger, "live_preview": live_preview,
-        "live_preview_partial": live_preview_partial, "tts_ack_enabled": tts_ack_enabled,
-        "tts": _tts_status_safe(settings, tts_ack_enabled),
+        "live_preview_partial": live_preview_partial,
+        "alarm_enabled": tts_ack_enabled, "tts_ack_enabled": tts_ack_enabled,
+        "alarm": _alarm_status_safe(settings, tts_ack_enabled),
+        "tts": _alarm_status_safe(settings, tts_ack_enabled),
         "overlay_enabled": overlay_enabled, "ai_fallback": ai_fallback, "close_to_tray": close_to_tray,
         "drive_enabled": drive_enabled, "input_device": input_device,
         "fast_model": fast_cfg, "fast_model_ready": fast_ready, "fast_model_note": fast_note,

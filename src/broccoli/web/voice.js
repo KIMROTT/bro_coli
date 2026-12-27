@@ -27,7 +27,7 @@
     ["overlay_enabled", "voice-opt-overlay", "우측 상단 말풍선 오버레이 보여 주기"],
     ["ai_fallback", "voice-opt-ai", "목록에 없는 말은 AI가 화면을 보며 조작(Drive)"],
     ["drive_enabled", "voice-opt-drive", "AI 화면 조작 도구 사용"],
-    ["tts_ack_enabled", "voice-opt-tts", "짧은 확인음을 소리로 듣기 (기본 꺼짐 · 개인정보·메일 본문은 읽지 않아요)"],
+    ["alarm_enabled", "voice-opt-alarm", "작업 완료·승인 필요·오류 때 작은 알람음 듣기"],
     ["close_to_tray", "voice-opt-tray", "PTT가 켜져 있을 때 창을 닫으면 트레이에 남기기"]
   ];
 

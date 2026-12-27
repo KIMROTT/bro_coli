@@ -302,7 +302,7 @@ def test_voice_finish_shows_thinking_then_result_and_follow_run_keeps_spinner(se
     res = engine.finish_recording()
     assert res["ok"] and res["route"] == "local"
     assert thinking and thinking[0] == "인식 중…"
-    assert shown and shown[-1] == "열었습니다"
+    assert shown and shown[-1] == "열었어요"
 
     # AI 진행 중에는 단계 문구 대신 스피너를 유지하고 마지막 답변만 shown 에 들어간다
     conn = connect(settings.db_path)

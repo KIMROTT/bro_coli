@@ -17,6 +17,7 @@ import threading
 import time
 
 from . import keynames, win_input
+from .korean import to_hae
 from .leases import LeaseBusyError as _LeaseBusyError, LeaseManager as _LeaseManager
 
 SHOT_MAX_AGE_S = 20.0
@@ -26,6 +27,7 @@ FP_SIZE = (32, 18)
 WEBP_QUALITY = 80
 WEBP_METHOD = 6
 FULL_PNG_FAILURE_STREAK = 2   # v0.8.4: 조작 뒤 화면이 이만큼 연속 그대로면 원본 PNG 로 재시도
+SHOT_ACTION_CHAIN_LIMIT = 3   # v0.9.3: 캡처 1장으로 키·문자 입력을 연속 3동작까지 허용
 IMAGE_FORMATS = ("auto", "webp", "png")
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
@@ -363,7 +365,7 @@ class LocalExecutor:
         else:
             raise DriveGuardError("실행할 수 없는 동작이에요.", "args")
         self.history.append({"id": action.get("id"), "kind": kind})
-        return str(action.get("result") or "실행했습니다")
+        return to_hae(str(action.get("result") or "실행했습니다"))
 
 
 def _draw_grid_overlay(img):
@@ -427,6 +429,8 @@ class DriveController:
         self.badge = False
         self.last_shot: dict | None = None
         self.action_since_shot = False
+        self.action_chain_kind = ""
+        self.action_chain_count = 0
         self.failure_streak = 0
         self.verify_streak = 0
         self.last_verify: dict | None = None
@@ -450,6 +454,8 @@ class DriveController:
             self.stopped = False
             self.last_shot = None
             self.action_since_shot = True
+            self.action_chain_kind = ""
+            self.action_chain_count = 0
             self.failure_streak = 0
             self.verify_streak = 0
             self.last_verify = None
@@ -465,6 +471,8 @@ class DriveController:
             self.drive_running = False
             self.paused = False
             self.action_since_shot = True
+            self.action_chain_kind = ""
+            self.action_chain_count = 0
         self.clear_badge()
 
     def reset(self) -> None:
@@ -479,6 +487,8 @@ class DriveController:
             self.stopped = False
             self.last_shot = None
             self.action_since_shot = True
+            self.action_chain_kind = ""
+            self.action_chain_count = 0
             self.failure_streak = 0
             self.verify_streak = 0
             self.last_verify = None
@@ -493,6 +503,12 @@ class DriveController:
     # ── 안전장치 ──
     def note_user_input(self) -> bool:
         """실제 사용자 입력(주입 아님)이 들어오면 진행 중인 조작을 멈춘다."""
+        # v0.9.3: 방금 보낸 자체 입력(SendInput)의 저수준 훅 콜백이 늦게 도착해도 일시정지하지 않는다.
+        try:
+            if self.backend is win_input and win_input.recent_self_input(0.5):
+                return False
+        except Exception:  # noqa: BLE001
+            pass
         with self._lock:
             if not self.drive_running or self.stopped:
                 return False
@@ -500,7 +516,7 @@ class DriveController:
                 return True
             self.paused = True
         self.log.append("user_pause")
-        _overlay("사용자 입력을 감지해 멈췄습니다")
+        _overlay("사용자 입력을 감지해 멈췄어요")
         return True
 
     def note_escape(self, now: float | None = None) -> bool:
@@ -518,7 +534,7 @@ class DriveController:
                 hit = False
         if hit:
             self.log.append("emergency_stop")
-            _overlay("긴급 정지했습니다")
+            _overlay("긴급 정지했어요")
         return hit
 
     def _check_alive(self) -> None:
@@ -597,6 +613,8 @@ class DriveController:
             use_webp = (not force_full_png) and bool(allow_webp) and fmt != "png"
             self.last_shot = {"time": now, "fingerprint": fp, "target": target}
             self.action_since_shot = False
+            self.action_chain_kind = ""
+            self.action_chain_count = 0
             self.badge = True
         width, height = img.size
         out_img = img
@@ -646,12 +664,21 @@ class DriveController:
         except Exception:  # noqa: BLE001
             pass
 
-    def require_fresh_shot(self) -> None:
-        """가장 최근 스크린샷 직후의 첫 조작인지 확인한다(오래됐거나 바뀐 화면 방지)."""
+    def require_fresh_shot(self, *, allow_chain: str = "") -> None:
+        """가장 최근 스크린샷 직후의 조작인지 확인한다(오래됐거나 바뀐 화면 방지).
+
+        v0.9.3: 클릭은 여전히 캡처 직후 1회만 허용하지만, Ctrl+L→입력→Enter처럼
+        키·문자 입력은 같은 캡처로 연속 3동작까지 허용해 불필요한 재캡처 LLM 왕복을 줄인다.
+        """
         self._check_alive()
         with self._lock:
             shot = dict(self.last_shot) if self.last_shot else None
             used = self.action_since_shot
+            chain_ok = bool(
+                allow_chain in ("keys", "type") and used
+                and self.action_chain_kind in ("keys", "type")
+                and int(self.action_chain_count or 0) < SHOT_ACTION_CHAIN_LIMIT
+            )
         # v0.8.6: 다른 대화가 PC 를 점유 중이면 이 실행은 조작할 수 없다.
         owner = pc_lock_owner()
         if owner and self.owner_run_id and owner.get("owner") != self.owner_run_id:
@@ -659,7 +686,7 @@ class DriveController:
                 "다른 대화에서 음성/화면 조작 중이에요. 그 작업을 멈추거나 끝낸 뒤에 다시 시도해 주세요.", "busy")
         if not shot:
             raise DriveGuardError("먼저 drive_screenshot 으로 화면을 캡처한 뒤 조작해 주세요.", "shot")
-        if used:
+        if used and not chain_ok:
             raise DriveGuardError("마지막 화면 캡처 뒤에 이미 조작했어요. 화면을 다시 캡처한 뒤 진행해 주세요.", "shot")
         if self.now() - float(shot.get("time") or 0.0) > SHOT_MAX_AGE_S:
             raise DriveGuardError("화면을 캡처한 지 오래됐어요. 화면을 다시 캡처한 뒤 진행해 주세요.", "shot")
@@ -671,8 +698,15 @@ class DriveController:
         if diff > SHOT_DIFF_LIMIT:
             raise DriveGuardError("화면이 캡처 이후에 바뀌었어요. 화면을 다시 캡처한 뒤 진행해 주세요.", "changed")
 
-    def _mark_action(self) -> None:
+    def _mark_action(self, kind: str = "") -> None:
         with self._lock:
+            seq_kind = "keys" if kind == "keys" else ("type" if kind == "type" else "")
+            if seq_kind and self.action_since_shot and self.action_chain_kind in ("keys", "type"):
+                self.action_chain_kind = "keys"
+                self.action_chain_count = int(self.action_chain_count or 0) + 1
+            else:
+                self.action_chain_kind = seq_kind
+                self.action_chain_count = 1 if seq_kind else 0
             self.action_since_shot = True
 
     def _foreground(self) -> dict:
@@ -775,14 +809,14 @@ class DriveController:
             except Exception:  # noqa: BLE001
                 res = {"ok": False}
             if isinstance(res, dict) and res.get("ok"):
-                self._mark_action()
+                self._mark_action("click")
                 out.update({"clicked": True, "method": "uia_" + action,
-                            "result": f"「{out['matched']}」를 실행했습니다"})
+                            "result": to_hae(f"「{out['matched']}」를 실행했습니다")})
                 return out
         xi, yi = self._check_point(cx, cy)
         self.backend.mouse_click(button="left", double=False, x=xi, y=yi)
-        self._mark_action()
-        out.update({"clicked": True, "method": "click", "result": f"「{out['matched']}」를 눌렀습니다"})
+        self._mark_action("click")
+        out.update({"clicked": True, "method": "click", "result": to_hae(f"「{out['matched']}」를 눌렀습니다")})
         return out
 
     def _verify_evidence_texts(self) -> list[str]:
@@ -974,7 +1008,7 @@ class DriveController:
             self._check_alive()
             xi, yi = self._check_point(x, y)
             self.backend.mouse_move(xi, yi)
-            return "마우스를 옮겼습니다"
+            return to_hae("마우스를 옮겼습니다")
         self.require_fresh_shot()
         if action in ("click", "double", "right"):
             if nx is not None or ny is not None:
@@ -982,26 +1016,26 @@ class DriveController:
             xi, yi = self._map_shot_point(x, y)
             btn = "right" if action == "right" else (button or "left")
             self.backend.mouse_click(button=btn, double=(action == "double"), x=xi, y=yi)
-            self._mark_action()
-            return {"click": "클릭했습니다", "double": "더블 클릭했습니다", "right": "우클릭했습니다"}[action]
+            self._mark_action("click")
+            return to_hae({"click": "클릭했습니다", "double": "더블 클릭했습니다", "right": "우클릭했습니다"}[action])
         if action == "scroll":
             try:
                 amt = int(amount if amount is not None else -3)
             except (TypeError, ValueError):
                 raise DriveGuardError("스크롤 양이 숫자가 아니에요.", "args") from None
             self.backend.mouse_wheel(max(-30, min(30, amt)))
-            self._mark_action()
-            return "스크롤했습니다"
+            self._mark_action("scroll")
+            return to_hae("스크롤했습니다")
         if action == "drag":
             x1, y1 = self._map_shot_point(x, y)
             x2, y2 = self._map_shot_point(to_x, to_y)
             self.backend.mouse_drag(x1, y1, x2, y2, button=button or "left")
-            self._mark_action()
-            return "끌었습니다"
+            self._mark_action("drag")
+            return to_hae("끌었습니다")
         raise DriveGuardError("모르는 마우스 동작이에요.", "args")
 
     def press_keys(self, keys: str, repeat: int = 1) -> str:
-        self.require_fresh_shot()
+        self.require_fresh_shot(allow_chain="keys")
         self._guard_input_foreground()
         combo = keynames.parse_combo(keys)
         if not combo:
@@ -1014,18 +1048,18 @@ class DriveController:
         except (TypeError, ValueError):
             rep = 1
         self.backend.send_keys(combo, repeat=rep)
-        self._mark_action()
-        return "눌렀습니다"
+        self._mark_action("keys")
+        return to_hae("눌렀습니다")
 
     def type_text(self, text: str) -> str:
-        self.require_fresh_shot()
+        self.require_fresh_shot(allow_chain="type")
         self._guard_input_foreground()
         value = str(text or "")
         if len(value) > 2000:
             raise DriveGuardError("한 번에 2000자까지만 입력할 수 있어요.", "args")
         self.backend.type_text(value)
-        self._mark_action()
-        return f"{len(value)}자를 입력했습니다"
+        self._mark_action("type")
+        return to_hae(f"{len(value)}자를 입력했습니다")
 
     def wait(self, ms: int) -> str:
         self._check_alive()
@@ -1034,7 +1068,7 @@ class DriveController:
         except (TypeError, ValueError):
             delay = 0
         time.sleep(delay / 1000.0)
-        return f"{delay}ms 기다렸습니다"
+        return to_hae(f"{delay}ms 기다렸습니다")
 
 
 # ── 설정별 컨트롤러 (러너 도구와 음성 파이프라인이 같은 상태를 본다) ──

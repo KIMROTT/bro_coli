@@ -38,8 +38,8 @@ from ..tools import (TOOL_GROUPS, TOOL_GROUP_IDS, ToolContext, ToolError, all_to
                      validate_args)
 from pathlib import Path
 
-from . import (attachments, carryover, compression, cron, goals, guardrails, instructions, kb, memory, planner, policy,
-               prompts, reflection, skills, soul, web_policy)
+from . import (alarm, attachments, carryover, compression, cron, freefall, goals, guardrails, instructions, kb,
+               memory, planner, policy, prompts, reflection, skills, soul, web_policy)
 from .planner import PlannerError
 
 logger = logging.getLogger("broccoli.runner")
@@ -209,8 +209,9 @@ DRIVE_MODE_NOTE = (
     "null 을 실패로 단정하거나 같은 글자로 계속 재시도하지 말고, 화면 내용(영상 제목·주소·보이는 글자)을 확인해 성공 여부를 정직하게 알려 주세요. "
     "영상 채널명처럼 창 제목에 안 나오는 말로 verify 하지 말고 영상 제목·주소로 확인하세요. "
     "false 가 두 번 연속이면 도구가 자동으로 멈추니 지금 화면 제목과 함께 실패를 솔직히 알려 주세요. "
-    "한 번에 한 동작씩(캡처 → 클릭/입력 → 다시 캡처) 조작하고, 방금 본 화면이 그대로면 drive_screenshot 을 다시 부르지 말고 바로 조작하세요. "
-    "가장 최근 스크린샷 직후에만 클릭·입력이 되고, 화면이 바뀌었으면 다시 캡처해야 합니다. "
+    "캡처는 클릭 직전과 화면이 크게 바뀐 뒤에만 부르고, 방금 본 화면이 그대로면 drive_screenshot 을 다시 부르지 말고 바로 조작하세요. "
+    "Ctrl+L→입력→Enter 처럼 키·문자 입력은 캡처 1장으로 연속 3동작까지 할 수 있고, 클릭은 캡처 직후 1회만 됩니다. "
+    "사용자가 요청한 대상만 조작하세요. 말하지 않은 메뉴·링크(예: 요청하지 않은 메일)를 찾거나 클릭하지 말고, 목표 화면이 이미 열렸으면 추가 클릭 없이 바로 respond 로 끝내세요. "
     "사용자가 마우스 클릭·키보드 입력을 하면 멈추고, Esc 두 번으로 즉시 정지합니다(마우스 단순 이동은 멈추지 않음). "
     "Win 키 조합과 터미널·실행 창 입력은 보안 규칙으로 차단됩니다. "
     "browser_takeover·browser_login_request 로 사용자에게 직접 조작을 떠넘기지 마세요(이 모드에서는 거부됩니다). "
@@ -296,6 +297,95 @@ def _strip_old_drive_images(messages: list[dict]) -> None:
             msg["content"] = "\n".join(str(p.get("text") or "") for p in new_parts if str(p.get("text") or ""))
         else:
             msg["content"] = new_parts
+
+
+def _simple_open_goal(goal: str) -> dict | None:
+    """'네이버 열어줘, 네이버.' 같은 단순 사이트 열기 요청인지 — freefall 파서 기준으로 판별."""
+    try:
+        text = freefall.normalize(str(goal or ""))
+        act = freefall.parse(text)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(act, dict) or act.get("kind") != "open":
+        return None
+    args = act.get("args") if isinstance(act.get("args"), dict) else {}
+    if str(args.get("kind") or "") != "url":
+        return None
+    target = str(args.get("target") or "").strip()
+    if not target:
+        return None
+    label = str(act.get("label") or "").strip()
+    name = label[:-2].strip() if label.endswith(" 열기") else label
+    return {"label": label, "name": name or target, "target": target}
+
+
+def _same_site(url: str, target: str) -> bool:
+    from urllib.parse import urlparse
+    def host(u: str) -> str:
+        try:
+            h = (urlparse(str(u or "")).hostname or "").lower()
+        except ValueError:
+            h = ""
+        return h[4:] if h.startswith("www.") else h
+    hu, ht = host(url), host(target)
+    return bool(hu and ht and (hu == ht or hu.endswith("." + ht) or ht.endswith("." + hu)))
+
+
+def _drive_simple_open_click_blocked(goal: str, tool: str, args: dict | None) -> str:
+    """단순 사이트 열기 요청에서 요청하지 않은 클릭·탐색을 막는다(v0.9.3)."""
+    info = _simple_open_goal(goal)
+    if not info:
+        return ""
+    args = args if isinstance(args, dict) else {}
+    if tool == "browser_click":
+        return "요청한 작업은 사이트 열기뿐이에요. 추가로 클릭하지 말고 바로 열어 주세요."
+    if tool == "drive_find" and bool(args.get("click")):
+        return "요청한 작업은 사이트 열기뿐이에요. 화면의 다른 항목을 클릭하지 말고 주소로 바로 여세요."
+    if tool == "drive_mouse" and str(args.get("action") or "click") in ("click", "double", "right"):
+        return "요청한 작업은 사이트 열기뿐이에요. 좌표 클릭 대신 browser_open 이나 Ctrl+L 주소 입력을 쓰세요."
+    if tool == "browser_open":
+        url = str(args.get("url") or args.get("target") or "").strip()
+        if url and info.get("target") and not _same_site(url, info["target"]):
+            return f"요청한 사이트는 {info['name']}예요. 다른 주소 대신 요청한 주소로 여세요."
+    return ""
+
+
+def _drive_simple_open_completed(conn, run_id: str, goal: str) -> str:
+    """목표 사이트가 이미 열렸으면 추가 단계 없이 끝낼 수 있게 완료 문구를 돌려준다."""
+    info = _simple_open_goal(goal)
+    if not info:
+        return ""
+    try:
+        calls = repo.list_tool_calls(conn, run_id)
+    except Exception:  # noqa: BLE001
+        return ""
+    target = info["target"]
+    name = info["name"]
+    for c in reversed(calls or []):
+        if str(c.get("status") or "") != "succeeded":
+            continue
+        tool = str(c.get("tool") or "")
+        out = c.get("output") if isinstance(c.get("output"), dict) else {}
+        args = c.get("args") if isinstance(c.get("args"), dict) else {}
+        if tool == "browser_open":
+            url = str(out.get("url") or args.get("url") or args.get("target") or "")
+            if not url or _same_site(url, target):
+                return f"{name} 열었어요."
+        if tool == "app_recipe" and bool(out.get("ok", True)):
+            if not target.startswith("http") or any(k in name for k in ("카카오", "메모", "계산기", "설정")):
+                return f"{name} 열었어요."
+        if tool == "drive_verify" and out.get("matched") is True:
+            expect = str(args.get("expect") or "")
+            if not expect or any(tok in expect for tok in (name, target.split("//")[-1].split(".")[0])):
+                return f"{name} 열었어요."
+    return ""
+
+
+def _finish_drive_simple_open(conn, run: dict, run_id: str, message: str) -> None:
+    saved = repo.add_message(conn, run["session_id"], "assistant", message, run_id=run_id)
+    repo.add_event(conn, run_id, "message", {"text": message, "message_id": saved["id"]})
+    _finish(conn, run_id, "completed", None, extra={"message_id": saved["id"]})
+    conn.commit()
 
 
 def _shrink_last_image(messages: list[dict]) -> dict | None:
@@ -2849,6 +2939,11 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 step += 1
                 repo.update_run(conn, run_id, step_no=step)
                 _append_step(messages, plan_json, observation, cfg)
+                if cfg.get("drive_mode"):
+                    early = _drive_simple_open_completed(conn, run_id, str(run.get("goal") or ""))
+                    if early:
+                        _finish_drive_simple_open(conn, run, run_id, early)
+                        return
                 continue
 
             # (b) 계획 받기 — 형식이 깨졌으면 교정 요청.
@@ -3314,6 +3409,11 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 step += 1
                 repo.update_run(conn, run_id, step_no=step)
                 _append_step(messages, plan_json, observation, cfg)
+                if cfg.get("drive_mode"):
+                    early = _drive_simple_open_completed(conn, run_id, str(run.get("goal") or ""))
+                    if early:
+                        _finish_drive_simple_open(conn, run, run_id, early)
+                        return
                 continue
 
             # (e) 도구 호출 — 이름·인자·정책 검사
@@ -3333,6 +3433,27 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 step += 1
                 repo.update_run(conn, run_id, step_no=step)
                 continue
+
+            if cfg.get("drive_mode"):
+                blocked_click = _drive_simple_open_click_blocked(
+                    str(run.get("goal") or ""), spec.name, plan.args if isinstance(plan.args, dict) else {})
+                if blocked_click:
+                    blocked_hash = _args_hash(plan.args)
+                    blocked_key = repo.tool_call_idempotency_key(run_id, step, spec.name)
+                    call = repo.get_tool_call_by_key(conn, blocked_key) or repo.add_tool_call(
+                        conn, run_id, step, spec.name, plan.args, blocked_hash, status="denied")
+                    if call["status"] != "denied" or not call.get("error"):
+                        repo.update_tool_call(conn, call["id"], status="denied", error=blocked_click,
+                                              finished_at=repo.now_iso())
+                    observation = "실행할 수 없습니다: " + blocked_click
+                    _append_step(messages, plan_json, observation, cfg)
+                    repo.upsert_run_step(conn, run_id, step, plan_json, _obs_text(observation, cfg))
+                    repo.add_event(conn, run_id, "step", {"step_no": step, "tool": spec.name, "ok": False,
+                                                          "call_id": call["id"] if call else "",
+                                                          "summary": spec.summary(plan.args)})
+                    step += 1
+                    repo.update_run(conn, run_id, step_no=step)
+                    continue
 
             # v0.4.0: 허용 폴더 밖 경로 → 실패로 끝내지 않고 [이 폴더 허용하고 계속] 카드로 멈춘다
             allow_sug = outside_folder_suggestion(settings, cfg, spec.name, plan.args)
@@ -3644,6 +3765,10 @@ def execute_run(settings: Settings, run_id: str) -> None:
                 # (상태를 먼저 바꾸면 SSE 루프가 이벤트를 보기 전에 대기 상태로 판단해 스트림을 닫아 카드 표시가 지연된다)
                 repo.add_event(conn, run_id, "approval", approval_payload)
                 repo.update_run(conn, run_id, status="waiting_approval", pending_tool_call_id=call["id"])
+                try:
+                    alarm.play(settings, "approval")
+                except Exception:  # noqa: BLE001
+                    pass
                 return
 
             # (f) 허용된 도구 실행 (이미 성공한 호출은 다시 실행하지 않는다)
@@ -3693,6 +3818,11 @@ def execute_run(settings: Settings, run_id: str) -> None:
             obs_images = _observation_images(observation) if spec.name in ("fs_read", "drive_screenshot") else []
             _append_step(messages, plan_json, observation, cfg, images=obs_images or None,
                          image_source=(spec.name if obs_images else ""))
+            if cfg.get("drive_mode"):
+                early = _drive_simple_open_completed(conn, run_id, str(run.get("goal") or ""))
+                if early:
+                    _finish_drive_simple_open(conn, run, run_id, early)
+                    return
 
         if cfg.get("goal_mode"):
             _finish(conn, run_id, "failed", "max_steps_exceeded",
@@ -3711,6 +3841,16 @@ def execute_run(settings: Settings, run_id: str) -> None:
         except Exception:  # noqa: BLE001
             pass
     finally:
+        try:
+            final_row = repo.get_run(conn, run_id) if conn is not None else None
+            if final_row is not None:
+                final_status = str(final_row["status"] or "")
+                if final_status == "completed":
+                    alarm.play(settings, "done")
+                elif final_status == "failed":
+                    alarm.play(settings, "error")
+        except Exception:  # noqa: BLE001
+            pass
         clear_cancel_event(run_id)
         conn.close()
 

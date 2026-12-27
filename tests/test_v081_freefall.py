@@ -252,11 +252,11 @@ def test_danger_commands_need_one_second_confirm():
 
 
 def test_results_use_plain_korean_feedback():
-    assert freefall.dispatch("아래로 내려")["result"] == "스크롤 내렸습니다"
-    assert freefall.dispatch("위로 올려")["result"] == "스크롤 올렸습니다"
-    assert freefall.dispatch("창 닫아", confirm_danger=False)["result"] == "닫았습니다"
-    assert freefall.dispatch("다른 모니터로 옮겨")["result"] == "옮겼습니다"
-    assert freefall.dispatch("볼륨 올려")["result"].endswith("올렸습니다")
+    assert freefall.dispatch("아래로 내려")["result"] == "스크롤 내렸어요"
+    assert freefall.dispatch("위로 올려")["result"] == "스크롤 올렸어요"
+    assert freefall.dispatch("창 닫아", confirm_danger=False)["result"] == "닫았어요"
+    assert freefall.dispatch("다른 모니터로 옮겨")["result"] == "옮겼어요"
+    assert freefall.dispatch("볼륨 올려")["result"].endswith("올렸어요")
 
 
 def test_open_only_allowlisted_targets():
